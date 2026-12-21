@@ -972,7 +972,12 @@ export function handleTutorialMessage(
   if (msg.t === 'makeover_accept') {
     player.appearance = sanitizeAppearance(msg.appearance);
     player.makeoverDone = true;
-    player.metaVersion++;
+    player.metaVersion = ((player.metaVersion + 1) & 0xffff) || 1;
+    player.metaSlab = null;
+    world.sendJson(player, {
+      t: 'state_sync',
+      state: { appearance: player.appearance },
+    });
     if (player.tutorialStep === 0) {
       player.tutorialStep = 1;
       world.addChat(

@@ -177,7 +177,7 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
     typeId: 'goblin_lvl5',
     name: 'Goblin',
     examine: 'A tougher goblin armed for a fight.',
-    modelId: 'goblin',
+    modelId: 'goblin_lvl5',
     combatLevel: 5,
     maxHp: 8,
     size: 1,

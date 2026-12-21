@@ -1,9 +1,11 @@
 /* ==========================================================================
    Open OldRune — Live Highscores & Grand Exchange Market Portal
    Connects to GET /api/highscores, /api/highscores/player/:username, /api/ge/market
+   Multi-language aware (EN | PT-BR | ES) — Item names & player names stay verbatim!
    ========================================================================== */
 
 import { renderSkillIcon, renderUiIcon } from '../shared/customSvgIcons';
+import { formatNumber, onLangChange, t, tSkill } from '../i18n/index.js';
 
 export interface PlayableSkillDef {
   id: string;
@@ -136,8 +138,6 @@ interface GeMarketResponse {
   error?: string;
 }
 
-const numFmt = new Intl.NumberFormat('en-US');
-
 const ADMIN_CROWN_SVG = renderUiIcon('crown', 16, 'portal-admin-crown');
 
 function escapeHtml(value: string): string {
@@ -157,25 +157,24 @@ function formatCoins(amount: number | null | undefined): { text: string; tier: '
     return { text: `${(amount / 1_000_000).toFixed(amount >= 100_000_000 ? 0 : 1)}M gp`, tier: 'green' };
   }
   if (amount >= 100_000) {
-    return { text: `${Math.floor(amount / 1_000).toLocaleString('en-US')}K gp`, tier: 'white' };
+    return { text: `${formatNumber(Math.floor(amount / 1_000))}K gp`, tier: 'white' };
   }
-  return { text: `${numFmt.format(Math.floor(amount))} gp`, tier: 'gold' };
+  return { text: `${formatNumber(Math.floor(amount))} gp`, tier: 'gold' };
 }
 
 function formatRelativeTime(raw: number | string | undefined): string {
-  if (raw === undefined || raw === null) return 'Recently';
+  if (raw === undefined || raw === null) return t('site.ge.recently');
   const ms = typeof raw === 'number'
     ? raw < 1e12 ? raw * 1000 : raw
     : Date.parse(raw);
-  if (!Number.isFinite(ms)) return 'Recently';
+  if (!Number.isFinite(ms)) return t('site.ge.recently');
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return `${Math.floor(diffSec / 86400)}d ago`;
+  if (diffSec < 60) return t('site.ge.justNow');
+  if (diffSec < 3600) return t('site.ge.minsAgo', { n: Math.floor(diffSec / 60) });
+  if (diffSec < 86400) return t('site.ge.hoursAgo', { n: Math.floor(diffSec / 3600) });
+  return t('site.ge.daysAgo', { n: Math.floor(diffSec / 86400) });
 }
 
-// Optional lazy atlas cache in case `/api/ge/market` passes string icon keys
 let atlasFramesPromise: Promise<Record<string, SpriteFrame> | null> | null = null;
 function loadAtlasFrames(): Promise<Record<string, SpriteFrame> | null> {
   if (!atlasFramesPromise) {
@@ -208,8 +207,7 @@ function renderSpriteHtml(
 }
 
 function skillDisplayName(skillId: string): string {
-  const found = PLAYABLE_SKILLS.find((s) => s.id === skillId.toLowerCase());
-  return found ? found.name : skillId.charAt(0).toUpperCase() + skillId.slice(1);
+  return tSkill(skillId);
 }
 
 /* ==========================================================================
@@ -226,7 +224,6 @@ function initHighscoresPortal(): void {
   const levelColHeader = document.getElementById('hs-col-level');
   const xpColHeader = document.getElementById('hs-col-xp');
 
-  // Player breakdown modal elements
   const modal = document.getElementById('player-modal');
   const modalClose = document.getElementById('player-modal-close');
   const modalBody = document.getElementById('player-modal-body');
@@ -238,12 +235,16 @@ function initHighscoresPortal(): void {
   let fetchSeq = 0;
   let debounceTimer = 0;
   let lastFocused: HTMLElement | null = null;
+  let lastRows: HighscoreRow[] | null = null;
+  let lastTotalAccounts: number | undefined;
+  let lastFetchFailed = false;
 
-  // Render skill pills cleanly with handcrafted SVG skill icons
-  filterWrap.innerHTML = PLAYABLE_SKILLS.map(
-    (s) =>
-      `<button type="button" class="portal-skill-pill${s.id === activeSkill ? ' is-active' : ''}" data-hs-skill="${s.id}" aria-pressed="${s.id === activeSkill ? 'true' : 'false'}">${renderSkillIcon(s.id, 16)}<span>${escapeHtml(s.name)}</span></button>`
-  ).join('');
+  const renderSkillPills = (): void => {
+    filterWrap.innerHTML = PLAYABLE_SKILLS.map((s) => {
+      const label = skillDisplayName(s.id);
+      return `<button type="button" class="portal-skill-pill${s.id === activeSkill ? ' is-active' : ''}" data-hs-skill="${s.id}" aria-pressed="${s.id === activeSkill ? 'true' : 'false'}" title="${escapeHtml(label)}">${renderSkillIcon(s.id, 16)}<span>${escapeHtml(label)}</span></button>`;
+    }).join('');
+  };
 
   const updateActivePill = (): void => {
     filterWrap.querySelectorAll<HTMLButtonElement>('[data-hs-skill]').forEach((btn) => {
@@ -252,63 +253,90 @@ function initHighscoresPortal(): void {
       btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
     });
     if (levelColHeader) {
-      const label = activeSkill === 'overall' ? 'Total Level' : `${skillDisplayName(activeSkill)} Lvl`;
+      const label =
+        activeSkill === 'overall'
+          ? t('site.hs.colTotalLevel')
+          : t('site.hs.colSkillLevel', { skill: skillDisplayName(activeSkill) });
       levelColHeader.innerHTML = `<span class="hs-col-level-inner">${renderSkillIcon(activeSkill, 15)}<span>${escapeHtml(label)}</span></span>`;
     }
     if (xpColHeader) {
-      xpColHeader.textContent = activeSkill === 'overall' ? 'Total XP' : `${skillDisplayName(activeSkill)} XP`;
+      xpColHeader.textContent =
+        activeSkill === 'overall'
+          ? t('site.hs.colTotalXp')
+          : t('site.hs.colSkillXp', { skill: skillDisplayName(activeSkill) });
     }
   };
 
   const renderRows = (rows: HighscoreRow[], totalAccounts?: number): void => {
+    lastRows = rows;
+    lastTotalAccounts = totalAccounts;
+    lastFetchFailed = false;
+
     if (statusEl) {
-      const countText = typeof totalAccounts === 'number'
-        ? `${numFmt.format(totalAccounts)} ranked adventurers`
-        : `${numFmt.format(rows.length)} ranked adventurers`;
-      statusEl.innerHTML = `Showing <strong>${escapeHtml(skillDisplayName(activeSkill))}</strong> leaderboard &bull; ${countText}`;
+      const count = typeof totalAccounts === 'number' ? totalAccounts : rows.length;
+      statusEl.textContent = t('site.hs.showing', {
+        skill: skillDisplayName(activeSkill),
+        count: formatNumber(count),
+      });
     }
 
     if (!rows.length) {
       const emptyMsg = searchQuery
-        ? `No adventurer matching "${escapeHtml(searchQuery)}" found on the ${escapeHtml(skillDisplayName(activeSkill))} leaderboard.`
-        : 'No ranked adventurers yet — launch the client and claim Rank #1!';
+        ? escapeHtml(
+            t('site.hs.emptySearch', {
+              query: searchQuery,
+              skill: skillDisplayName(activeSkill),
+            })
+          )
+        : escapeHtml(t('site.hs.emptyNone'));
       tbody.innerHTML = `<tr><td colspan="5" class="portal-empty-cell">${emptyMsg}</td></tr>`;
       return;
     }
 
+    const onlineTitle = escapeHtml(t('site.hs.onlineNow'));
     tbody.innerHTML = rows
       .map((row) => {
         const rankClass =
           row.rank === 1 ? ' rank-1' : row.rank === 2 ? ' rank-2' : row.rank === 3 ? ' rank-3' : '';
-        const levelVal = activeSkill === 'overall'
-          ? row.totalLevel
-          : typeof row.skillLevel === 'number'
-            ? row.skillLevel
-            : row.totalLevel;
-        const xpVal = activeSkill === 'overall'
-          ? row.totalXp
-          : typeof row.skillXp === 'number'
-            ? row.skillXp
-            : row.totalXp;
+        const levelVal =
+          activeSkill === 'overall'
+            ? row.totalLevel
+            : typeof row.skillLevel === 'number'
+              ? row.skillLevel
+              : row.totalLevel;
+        const xpVal =
+          activeSkill === 'overall'
+            ? row.totalXp
+            : typeof row.skillXp === 'number'
+              ? row.skillXp
+              : row.totalXp;
 
         const onlineBadge = row.online
-          ? '<span class="portal-online-dot" title="Currently Online" aria-label="Online"></span>'
+          ? `<span class="portal-online-dot" title="${onlineTitle}" aria-label="${onlineTitle}"></span>`
           : '';
         const crown = row.isAdmin ? ADMIN_CROWN_SVG : '';
 
         return `<tr>
-          <td class="portal-col-rank"><span class="portal-rank-badge${rankClass}">#${numFmt.format(row.rank)}</span></td>
+          <td class="portal-col-rank"><span class="portal-rank-badge${rankClass}">#${formatNumber(row.rank)}</span></td>
           <td class="portal-col-player">
             <button type="button" class="portal-player-btn" data-inspect-player="${escapeHtml(row.username)}">
               ${onlineBadge}${crown}<span class="portal-player-name">${escapeHtml(row.username)}</span>
             </button>
           </td>
-          <td class="portal-col-num">Cb ${numFmt.format(row.combatLevel)}</td>
-          <td class="portal-col-num portal-level-val">${numFmt.format(levelVal)}</td>
-          <td class="portal-col-num portal-xp-val">${numFmt.format(Math.floor(xpVal))}</td>
+          <td class="portal-col-num">Cb ${formatNumber(row.combatLevel)}</td>
+          <td class="portal-col-num portal-level-val">${formatNumber(levelVal)}</td>
+          <td class="portal-col-num portal-xp-val">${formatNumber(Math.floor(xpVal))}</td>
         </tr>`;
       })
       .join('');
+  };
+
+  const renderOffline = (): void => {
+    lastFetchFailed = true;
+    if (statusEl) {
+      statusEl.textContent = t('site.hs.offlineBar');
+    }
+    tbody.innerHTML = `<tr><td colspan="5" class="portal-empty-cell">${escapeHtml(t('site.hs.offlineRow'))}</td></tr>`;
   };
 
   const loadHighscores = async (): Promise<void> => {
@@ -332,11 +360,7 @@ function initHighscoresPortal(): void {
       renderRows(Array.isArray(data.rows) ? data.rows : [], data.totalAccounts);
     } catch {
       if (seq !== fetchSeq) return;
-      if (statusEl) {
-        statusEl.textContent = 'Live highscores connect automatically when the realm server is online.';
-      }
-      tbody.innerHTML =
-        '<tr><td colspan="5" class="portal-empty-cell">Highscores will appear here as soon as the live realm API responds.</td></tr>';
+      renderOffline();
     }
   };
 
@@ -354,7 +378,7 @@ function initHighscoresPortal(): void {
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
-    modalBody.innerHTML = `<div class="portal-modal-loading">Loading skill records for <strong>${escapeHtml(username)}</strong>&hellip;</div>`;
+    modalBody.innerHTML = `<div class="portal-modal-loading">${escapeHtml(t('site.hs.loadingProfile', { name: username }))}</div>`;
     modalClose?.focus();
 
     try {
@@ -364,7 +388,7 @@ function initHighscoresPortal(): void {
       });
       const raw = (await res.json()) as PlayerProfileResponse;
       if (!res.ok || raw.ok === false) {
-        modalBody.innerHTML = `<div class="portal-modal-error">${escapeHtml(raw.error || `Adventurer "${username}" was not found.`)}</div>`;
+        modalBody.innerHTML = `<div class="portal-modal-error">${escapeHtml(raw.error || t('site.hs.notFound', { name: username }))}</div>`;
         return;
       }
 
@@ -375,7 +399,6 @@ function initHighscoresPortal(): void {
       const combatLevel = p.combatLevel ?? 3;
       const totalXp = p.totalXp ?? 0;
 
-      // Normalize skills from either Array or Record format
       const skillList: PlayerSkillEntry[] = [];
       const playableOrder = PLAYABLE_SKILLS.filter((s) => s.id !== 'overall');
 
@@ -385,7 +408,7 @@ function initHighscoresPortal(): void {
           const hit = byId.get(def.id);
           skillList.push({
             id: def.id,
-            name: def.name,
+            name: skillDisplayName(def.id),
             level: hit?.level ?? (def.id === 'hitpoints' ? 10 : 1),
             xp: hit?.xp ?? 0,
             rank: hit?.rank ?? null,
@@ -396,7 +419,7 @@ function initHighscoresPortal(): void {
           const hit = p.skills[def.id];
           skillList.push({
             id: def.id,
-            name: def.name,
+            name: skillDisplayName(def.id),
             level: hit?.level ?? (def.id === 'hitpoints' ? 10 : 1),
             xp: hit?.xp ?? 0,
             rank: hit?.rank ?? null,
@@ -407,16 +430,16 @@ function initHighscoresPortal(): void {
       const skillsGridHtml = skillList
         .map((sk) => {
           const pct = Math.min(100, Math.max(2, Math.round((sk.level / 99) * 100)));
-          const rankLabel = typeof sk.rank === 'number' && sk.rank > 0 ? `#${numFmt.format(sk.rank)}` : '—';
+          const rankLabel = typeof sk.rank === 'number' && sk.rank > 0 ? `#${formatNumber(sk.rank)}` : '—';
           return `<div class="player-skill-card">
             <div class="player-skill-top">
               <span class="player-skill-name-wrap">${renderSkillIcon(sk.id, 18)}<span class="player-skill-name">${escapeHtml(sk.name ?? skillDisplayName(sk.id))}</span></span>
-              <span class="player-skill-level">${numFmt.format(sk.level)}<small>/99</small></span>
+              <span class="player-skill-level">${formatNumber(sk.level)}<small>/99</small></span>
             </div>
             <div class="player-skill-bar"><span style="width:${pct}%"></span></div>
             <div class="player-skill-meta">
-              <span>${numFmt.format(Math.floor(sk.xp))} XP</span>
-              <span>Rank ${rankLabel}</span>
+              <span>${formatNumber(Math.floor(sk.xp))} XP</span>
+              <span>${escapeHtml(t('site.hs.rankLabel', { rank: rankLabel }))}</span>
             </div>
           </div>`;
         })
@@ -428,32 +451,32 @@ function initHighscoresPortal(): void {
             ${p.isAdmin ? ADMIN_CROWN_SVG : ''}
             <h3 id="player-modal-title">${escapeHtml(name)}</h3>
             <span class="player-presence-pill${p.online ? ' is-online' : ''}">
-              ${p.online ? 'Online Now' : 'Offline'}
+              ${escapeHtml(p.online ? t('site.hs.onlineNow') : t('site.hs.offline'))}
             </span>
           </div>
           <div class="player-modal-summary">
             <div class="player-summary-box">
-              <span>Overall Rank</span>
-              <strong>${overallRank ? `#${numFmt.format(overallRank)}` : '—'}</strong>
+              <span>${escapeHtml(t('site.hs.overallRank'))}</span>
+              <strong>${overallRank ? `#${formatNumber(overallRank)}` : '—'}</strong>
             </div>
             <div class="player-summary-box">
-              <span>Total Level</span>
-              <strong>${numFmt.format(totalLevel)}</strong>
+              <span>${escapeHtml(t('site.hs.colTotalLevel'))}</span>
+              <strong>${formatNumber(totalLevel)}</strong>
             </div>
             <div class="player-summary-box">
-              <span>Combat Level</span>
-              <strong>${numFmt.format(combatLevel)}</strong>
+              <span>${escapeHtml(t('site.hs.combatLevel'))}</span>
+              <strong>${formatNumber(combatLevel)}</strong>
             </div>
             <div class="player-summary-box">
-              <span>Total XP</span>
-              <strong>${numFmt.format(Math.floor(totalXp))}</strong>
+              <span>${escapeHtml(t('site.hs.colTotalXp'))}</span>
+              <strong>${formatNumber(Math.floor(totalXp))}</strong>
             </div>
           </div>
         </div>
         <div class="player-skills-grid">${skillsGridHtml}</div>
       `;
     } catch {
-      modalBody.innerHTML = `<div class="portal-modal-error">Could not reach the realm server to inspect "${escapeHtml(username)}".</div>`;
+      modalBody.innerHTML = `<div class="portal-modal-error">${escapeHtml(t('site.hs.profileError', { name: username }))}</div>`;
     }
   };
 
@@ -502,6 +525,19 @@ function initHighscoresPortal(): void {
     }
   });
 
+  onLangChange(() => {
+    renderSkillPills();
+    updateActivePill();
+    if (lastRows !== null) {
+      renderRows(lastRows, lastTotalAccounts);
+    } else if (lastFetchFailed) {
+      renderOffline();
+    } else if (statusEl) {
+      statusEl.textContent = t('site.hs.loading');
+    }
+  });
+
+  renderSkillPills();
   updateActivePill();
   void loadHighscores();
 }
@@ -528,6 +564,8 @@ function initMarketPortal(): void {
   let searchQuery = '';
   let fetchSeq = 0;
   let debounceTimer = 0;
+  let hasLoadedOnce = false;
+  let lastFetchFailed = false;
 
   const renderMarket = (): void => {
     const activeOnly = Boolean(activeOnlyToggle?.checked);
@@ -543,7 +581,6 @@ function initMarketPortal(): void {
       if (sortBy === 'price-asc') return (a.guidePrice || 0) - (b.guidePrice || 0);
       if (sortBy === 'volume') return (b.volume24h || 0) - (a.volume24h || 0) || (b.guidePrice || 0) - (a.guidePrice || 0);
       if (sortBy === 'name') return a.name.localeCompare(b.name);
-      // default: active offers first, then 24h volume, then guide price
       const oa = (a.activeBuyOffers || 0) + (a.activeSellOffers || 0);
       const ob = (b.activeBuyOffers || 0) + (b.activeSellOffers || 0);
       return ob - oa || (b.volume24h || 0) - (a.volume24h || 0) || (b.guidePrice || 0) - (a.guidePrice || 0);
@@ -551,24 +588,27 @@ function initMarketPortal(): void {
 
     if (!items.length) {
       const msg = activeOnly
-        ? 'No items currently have open Grand Exchange listings matching your filter. Uncheck "Active Offers Only" to browse all guide prices.'
+        ? escapeHtml(t('site.ge.emptyActive'))
         : searchQuery.trim()
-          ? `No tradeable items matching "${escapeHtml(searchQuery.trim())}".`
-          : 'Grand Exchange listings will appear once the live realm server connects.';
+          ? escapeHtml(t('site.ge.emptySearch', { query: searchQuery.trim() }))
+          : escapeHtml(t('site.ge.emptyOffline'));
       tbody.innerHTML = `<tr><td colspan="5" class="portal-empty-cell">${msg}</td></tr>`;
     } else {
+      const bidLbl = escapeHtml(t('site.ge.bid'));
+      const askLbl = escapeHtml(t('site.ge.ask'));
       tbody.innerHTML = items
         .map((item) => {
           const guide = formatCoins(item.guidePrice);
           const bid = formatCoins(item.bestBuyPrice);
           const ask = formatCoins(item.bestSellPrice);
           const last = formatCoins(item.lastTradePrice);
-          const vol = typeof item.volume24h === 'number' && item.volume24h > 0 ? numFmt.format(item.volume24h) : '0';
+          const vol = typeof item.volume24h === 'number' && item.volume24h > 0 ? formatNumber(item.volume24h) : '0';
           const spriteHtml = renderSpriteHtml(item.icon, item.id, cachedAtlas);
           const examineHtml = item.examine
             ? `<span class="ge-item-examine">${escapeHtml(item.examine)}</span>`
             : '';
 
+          // Item names ALWAYS stay verbatim original English!
           return `<tr>
             <td class="ge-col-item">
               <div class="ge-item-cell">
@@ -584,20 +624,20 @@ function initMarketPortal(): void {
             </td>
             <td class="portal-col-num">
               <div class="ge-bid-ask">
-                <span class="ge-bid">Bid: <strong class="coin-${bid.tier}">${bid.text}</strong></span>
-                <span class="ge-ask">Ask: <strong class="coin-${ask.tier}">${ask.text}</strong></span>
+                <span class="ge-bid">${bidLbl}: <strong class="coin-${bid.tier}">${bid.text}</strong></span>
+                <span class="ge-ask">${askLbl}: <strong class="coin-${ask.tier}">${ask.text}</strong></span>
               </div>
             </td>
             <td class="portal-col-num">
               <div class="ge-offer-pills">
-                <span class="ge-pill ge-pill-buy">${numFmt.format(item.activeBuyOffers || 0)} Buy</span>
-                <span class="ge-pill ge-pill-sell">${numFmt.format(item.activeSellOffers || 0)} Sell</span>
+                <span class="ge-pill ge-pill-buy">${escapeHtml(t('site.ge.buyPill', { n: formatNumber(item.activeBuyOffers || 0) }))}</span>
+                <span class="ge-pill ge-pill-sell">${escapeHtml(t('site.ge.sellPill', { n: formatNumber(item.activeSellOffers || 0) }))}</span>
               </div>
             </td>
             <td class="portal-col-num">
               <div class="ge-vol-cell">
-                <span>${vol} traded</span>
-                <small>${last.tier !== 'none' ? `Last: ${last.text}` : 'Guide active'}</small>
+                <span>${escapeHtml(t('site.ge.traded', { vol }))}</span>
+                <small>${escapeHtml(last.tier !== 'none' ? t('site.ge.lastPrice', { price: last.text }) : t('site.ge.guideActive'))}</small>
               </div>
             </td>
           </tr>`;
@@ -607,8 +647,7 @@ function initMarketPortal(): void {
 
     if (tradesList) {
       if (!cachedTrades.length) {
-        tradesList.innerHTML =
-          '<li class="ge-trade-empty">No recent trades yet — visit the Grand Exchange in Varrock to place the first buy or sell offer!</li>';
+        tradesList.innerHTML = `<li class="ge-trade-empty">${escapeHtml(t('site.ge.noTrades'))}</li>`;
       } else {
         tradesList.innerHTML = cachedTrades
           .slice(0, 10)
@@ -623,13 +662,21 @@ function initMarketPortal(): void {
               ${spriteHtml}
               <div class="ge-trade-info">
                 <a href="/wiki#items/${encodeURIComponent(id)}" class="ge-trade-name">${escapeHtml(name)}</a>
-                <span class="ge-trade-meta">${numFmt.format(qty)}&times; at <strong class="coin-${price.tier}">${price.text}</strong></span>
+                <span class="ge-trade-meta">${escapeHtml(t('site.ge.qtyAt', { qty: formatNumber(qty) }))} <strong class="coin-${price.tier}">${price.text}</strong></span>
               </div>
               <span class="ge-trade-time">${escapeHtml(when)}</span>
             </li>`;
           })
           .join('');
       }
+    }
+  };
+
+  const renderOffline = (): void => {
+    lastFetchFailed = true;
+    tbody.innerHTML = `<tr><td colspan="5" class="portal-empty-cell">${escapeHtml(t('site.ge.emptyOffline'))}</td></tr>`;
+    if (tradesList) {
+      tradesList.innerHTML = `<li class="ge-trade-empty">${escapeHtml(t('site.ge.awaitingFeed'))}</li>`;
     }
   };
 
@@ -651,15 +698,18 @@ function initMarketPortal(): void {
 
       cachedItems = Array.isArray(data.items) ? data.items : [];
       cachedTrades = Array.isArray(data.recentTrades) ? data.recentTrades : [];
+      hasLoadedOnce = true;
+      lastFetchFailed = false;
 
       if (summaryTotal && typeof data.totalTradeable === 'number') {
-        summaryTotal.textContent = numFmt.format(data.totalTradeable);
+        summaryTotal.textContent = formatNumber(data.totalTradeable);
       }
       if (summaryOffers && typeof data.activeOffersCount === 'number') {
-        summaryOffers.textContent = numFmt.format(data.activeOffersCount);
+        summaryOffers.textContent = formatNumber(data.activeOffersCount);
       }
 
-      const needsAtlas = cachedItems.some((it) => !it.icon || typeof it.icon === 'string') ||
+      const needsAtlas =
+        cachedItems.some((it) => !it.icon || typeof it.icon === 'string') ||
         cachedTrades.some((tr) => !tr.icon || typeof tr.icon === 'string');
       if (needsAtlas && !cachedAtlas) {
         cachedAtlas = await loadAtlasFrames();
@@ -669,11 +719,7 @@ function initMarketPortal(): void {
       renderMarket();
     } catch {
       if (seq !== fetchSeq) return;
-      tbody.innerHTML =
-        '<tr><td colspan="5" class="portal-empty-cell">Live Grand Exchange market data connects automatically when the realm server is online.</td></tr>';
-      if (tradesList) {
-        tradesList.innerHTML = '<li class="ge-trade-empty">Awaiting live Grand Exchange feed&hellip;</li>';
-      }
+      renderOffline();
     }
   };
 
@@ -689,6 +735,14 @@ function initMarketPortal(): void {
   activeOnlyToggle?.addEventListener('change', renderMarket);
   refreshBtn?.addEventListener('click', () => {
     void loadMarket();
+  });
+
+  onLangChange(() => {
+    if (hasLoadedOnce) {
+      renderMarket();
+    } else if (lastFetchFailed) {
+      renderOffline();
+    }
   });
 
   void loadMarket();

@@ -12,6 +12,14 @@ import type {
 } from '../../../shared/index.js';
 import type { SpellId } from '../../../shared/spells.js';
 import type { AudioEngineState } from '../audio/AudioEngine.js';
+import { getLang, onLangChange, setLang, SUPPORTED_LANGS, t } from '../i18n/index.js';
+
+export interface SpectatorHudState {
+  spectator: boolean;
+  flyY: number;
+  flySpeed: number;
+  plane: Plane;
+}
 
 export type ScreenMode = 'resizable' | 'fixed';
 export type UiScale = 1 | 1.25 | 1.5;
@@ -175,6 +183,27 @@ export interface SailingOverlayState {
 
 export type MakeoverSalonMode = 'tutorial' | 'hairdresser' | 'thessalia' | 'makeover_mage';
 
+export interface GroundMarkerDef {
+  x: number;
+  z: number;
+  plane: Plane;
+  color: string;
+  label?: string;
+}
+
+export interface ShortestPathTile {
+  x: number;
+  z: number;
+  plane: Plane;
+}
+
+export interface QuestBeaconTarget {
+  x: number;
+  z: number;
+  plane: Plane;
+  label: string;
+}
+
 export interface HudCallbacks {
   onSend: (msg: C2SMessage) => void;
   onLogin?: (
@@ -200,6 +229,20 @@ export interface HudCallbacks {
   onStressBots?: (count: number) => void;
   onActiveUseChange?: (active: ActiveUseTarget | null) => void;
   onMakeoverPreviewChange?: (appearance: PlayerAppearance, yawDeg: number) => void;
+  onGroundMarkersChange?: (
+    markers: readonly GroundMarkerDef[],
+    opts: { showMinimap: boolean; borderWidth: number; fillOpacity: number }
+  ) => void;
+  onComputeShortestPath?: (
+    from: ShortestPathTile,
+    to: ShortestPathTile,
+    opts?: { avoidWilderness?: boolean }
+  ) => ShortestPathTile[];
+  onSetShortestPath?: (
+    tiles: readonly ShortestPathTile[] | null,
+    opts: { show3d: boolean; showMinimap: boolean; showWorldMap: boolean; autoClear: boolean; color: string }
+  ) => void;
+  onQuestHelperTargetChange?: (target: QuestBeaconTarget | null) => void;
   onSfx?: (sound: string) => void;
 }
 
@@ -247,3 +290,75 @@ export const GOLD_CROWN_SVG =
   '<circle cx="3.8" cy="6.7" r="0.75" fill="#2CA0FF"/>' +
   '<circle cx="10.2" cy="6.7" r="0.75" fill="#2CA0FF"/>' +
   '</svg>';
+
+export const GLOBE_SVG =
+  '<svg class="osrs-globe-svg" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">' +
+  '<circle cx="8" cy="8" r="6.2" fill="none" stroke="#FFD848" stroke-width="1.25"/>' +
+  '<ellipse cx="8" cy="8" rx="3.1" ry="6.2" fill="none" stroke="#FFD848" stroke-width="1.05"/>' +
+  '<line x1="2" y1="8" x2="14" y2="8" stroke="#FFD848" stroke-width="1.05"/>' +
+  '<path d="M3.2 4.8h9.6M3.2 11.2h9.6" stroke="#FFD848" stroke-width="0.9"/>' +
+  '</svg>';
+
+export const EYE_OFF_SPECTATOR_SVG =
+  '<svg class="osrs-spectator-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' +
+  '<path d="M1.6 8C3.3 4.8 5.5 3.5 8 3.5s4.7 1.3 6.4 4.5c-1.7 3.2-3.9 4.5-6.4 4.5S3.3 11.2 1.6 8z" fill="none" stroke="#66EEFF" stroke-width="1.35"/>' +
+  '<circle cx="8" cy="8" r="1.8" fill="#66EEFF"/>' +
+  '<line x1="2.4" y1="2.4" x2="13.6" y2="13.6" stroke="#FFD848" stroke-width="1.6" stroke-linecap="round"/>' +
+  '</svg>';
+
+export const LOCK_SVG =
+  '<svg class="osrs-lock-svg" viewBox="0 0 14 14" width="12" height="12" aria-hidden="true">' +
+  '<path d="M4.2 6.2V4.4a2.8 2.8 0 0 1 5.6 0v1.8" fill="none" stroke="#E6D8B5" stroke-width="1.4" stroke-linecap="round"/>' +
+  '<rect x="2.8" y="6.2" width="8.4" height="6.2" rx="1" fill="#C8962E" stroke="#181209" stroke-width="1.1"/>' +
+  '<circle cx="7" cy="9.2" r="1" fill="#181209"/>' +
+  '</svg>';
+
+/**
+ * Reusable compact EN | PT | ES language switcher pill bar (custom SVG globe, ZERO emojis).
+ * Returns `{ el, destroy }` so persistent mounts (like LoginScreen) can cleanly unsubscribe.
+ */
+export function createLangSwitcher(opts?: {
+  compact?: boolean;
+  onSfx?: (sound: string) => void;
+}): { el: HTMLDivElement; destroy: () => void } {
+  const wrap = document.createElement('div');
+  wrap.className = `osrs-lang-switcher${opts?.compact ? ' compact' : ''}`;
+  wrap.dataset.langSwitcher = 'true';
+  wrap.setAttribute('role', 'group');
+  wrap.setAttribute('aria-label', t('lang.switchAria'));
+
+  const globeWrap = document.createElement('span');
+  globeWrap.className = 'osrs-lang-globe';
+  globeWrap.innerHTML = GLOBE_SVG;
+  wrap.appendChild(globeWrap);
+
+  const btns = new Map<string, HTMLButtonElement>();
+  for (const meta of SUPPORTED_LANGS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.langBtn = meta.code;
+    btn.className = `osrs-stone-btn osrs-lang-btn${getLang() === meta.code ? ' active' : ''}`;
+    btn.textContent = meta.shortLabel;
+    btn.title = meta.nativeName;
+    btn.setAttribute('aria-pressed', String(getLang() === meta.code));
+    btn.addEventListener('click', () => {
+      opts?.onSfx?.('ui_click');
+      setLang(meta.code);
+    });
+    btns.set(meta.code, btn);
+    wrap.appendChild(btn);
+  }
+
+  const sync = () => {
+    const cur = getLang();
+    wrap.setAttribute('aria-label', t('lang.switchAria'));
+    for (const [code, btn] of btns) {
+      const on = code === cur;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+  };
+
+  const unsub = onLangChange(sync);
+  return { el: wrap, destroy: unsub };
+}

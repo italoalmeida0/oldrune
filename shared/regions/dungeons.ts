@@ -1238,7 +1238,7 @@ function buildTutorialCave(wb: WorldBuilder): void {
       { cx: 861, cz: 46, rx: 5.5, rz: 7.0, h: 5.2, flat: 0.4 },
     ],
     guaranteedWalkable: [
-      [846, 22, 2.5], [846, 24, 2.5], [850, 26, 2.5],
+      [846, 22, 1.4], [846, 24, 2.2], [848, 22, 1.2], [850, 26, 2.5],
       [845, 30, 2.0], [844, 32, 2.0], [840, 36, 2.0],
       [854, 30, 2.0], [855, 32, 2.0], [854, 26, 2.0],
       [849, 36, 3.0], [855, 36, 2.5],
@@ -1246,6 +1246,89 @@ function buildTutorialCave(wb: WorldBuilder): void {
       [868, 28, 2.5], [871, 40, 5.5], [878, 46, 2.5],
     ],
   });
+
+  // Smooth Tutorial Cavern cliff-to-floor transitions (eliminates razor-sharp 3.2m single-corner knife-edge
+  // spikes behind the entry ladder `(846,22)` / barrel `(848,21)` and ensures 100% solid sculpted canyon walls!)
+  const tutX1 = 824, tutZ1 = 12, tutX2 = 892, tutZ2 = 56;
+  const tutAnchors: readonly [number, number, number][] = [
+    [846, 22, 1.6], [846, 24, 2.2], [848, 21, 1.3], [842, 22, 1.4], [850, 22, 1.4], [850, 26, 2.4],
+    [840, 23, 1.4], [842, 23, 1.4], [836, 26, 1.6],
+    [845, 30, 1.8], [844, 32, 1.8], [840, 36, 1.8],
+    [854, 30, 1.8], [855, 32, 1.8], [854, 26, 1.8],
+    [849, 36, 2.8], [855, 36, 2.4],
+    [861, 32, 2.4],
+    [868, 28, 2.4], [871, 40, 5.4], [878, 46, 2.4],
+  ];
+  const isLockedFloorVert = (vx: number, vz: number): boolean => {
+    for (let i = 0; i < tutAnchors.length; i++) {
+      const [ax, az, r] = tutAnchors[i];
+      if (Math.hypot(vx - (ax + 0.5), vz - (az + 0.5)) <= r) return true;
+    }
+    return false;
+  };
+  for (let pass = 0; pass < 4; pass++) {
+    const snap = new Float32Array((tutZ2 - tutZ1 + 2) * (tutX2 - tutX1 + 2));
+    const sw = tutX2 - tutX1 + 2;
+    for (let vz = tutZ1; vz <= tutZ2 + 1; vz++) {
+      for (let vx = tutX1; vx <= tutX2 + 1; vx++) {
+        snap[(vz - tutZ1) * sw + (vx - tutX1)] = wb.heights[vz * HEIGHT_STRIDE + vx];
+      }
+    }
+    for (let vz = tutZ1 + 2; vz <= tutZ2 - 1; vz++) {
+      for (let vx = tutX1 + 2; vx <= tutX2 - 1; vx++) {
+        if (isLockedFloorVert(vx, vz)) continue;
+        const lx = vx - tutX1;
+        const lz = vz - tutZ1;
+        const cur = snap[lz * sw + lx];
+        const n = snap[(lz - 1) * sw + lx];
+        const s = snap[(lz + 1) * sw + lx];
+        const w = snap[lz * sw + (lx - 1)];
+        const e = snap[lz * sw + (lx + 1)];
+        const maxDiff = Math.max(Math.abs(cur - n), Math.abs(cur - s), Math.abs(cur - w), Math.abs(cur - e));
+        // Only relax abrupt cliff-base folds & single-vertex spikes (>1.35m jump); keep flat valley floor (0.0m) & solid rim (>=4.8m) crisp!
+        if (maxDiff > 1.35 && (cur > 0.01 || Math.max(n, s, w, e) > 1.65)) {
+          const avg4 = (n + s + w + e) * 0.25;
+          const next = cur * 0.45 + avg4 * 0.55;
+          wb.heights[vz * HEIGHT_STRIDE + vx] = cur < 0.01 && next < 0.25 ? 0 : next;
+        }
+      }
+    }
+  }
+  // Re-bake Tutorial Cavern cliff collision so NO sloped wall tile (avgH >= 1.15 or corner span >= 0.85m)
+  // is ever marked walkable or spawns mid-cliff ground pebbles!
+  for (let z = tutZ1; z <= tutZ2; z++) {
+    const row = z * 1024;
+    const isOuterZ = z === tutZ1 || z === tutZ2;
+    for (let x = tutX1; x <= tutX2; x++) {
+      const idx = row + x;
+      const isOuter = isOuterZ || x === tutX1 || x === tutX2;
+      const h00 = wb.heights[z * HEIGHT_STRIDE + x];
+      const h10 = wb.heights[z * HEIGHT_STRIDE + x + 1];
+      const h01 = wb.heights[(z + 1) * HEIGHT_STRIDE + x];
+      const h11 = wb.heights[(z + 1) * HEIGHT_STRIDE + x + 1];
+      const avgH = (h00 + h10 + h01 + h11) * 0.25;
+      const spanH = Math.max(h00, h10, h01, h11) - Math.min(h00, h10, h01, h11);
+      if (isOuter || avgH >= 1.15 || spanH >= 0.85) {
+        wb.underlays[idx] = TileUnderlay.CANYON_SANDSTONE;
+        wb.overlays[idx] = TileOverlay.NONE;
+        wb.overlayShapes[idx] = 0;
+        wb.collision[idx] =
+          (wb.collision[idx] & ~CollisionFlag.WATER) |
+          CollisionFlag.UNWALKABLE |
+          CollisionFlag.PROJECTILE_BLOCK;
+      } else {
+        wb.underlays[idx] = TileUnderlay.CANYON_SANDSTONE;
+        wb.overlays[idx] = TileOverlay.NONE;
+        wb.overlayShapes[idx] = 0;
+        wb.collision[idx] &= ~(
+          CollisionFlag.WATER |
+          CollisionFlag.UNWALKABLE |
+          CollisionFlag.PROJECTILE_BLOCK |
+          CollisionFlag.OBJECT_SOLID
+        );
+      }
+    }
+  }
 
   // Warm compacted dirt cavern path linking ladders, furnace, central gate & combat pen
   wb.paintWindingRoad([[846, 24], [848, 32], [861, 32], [870, 32], [878, 45]], TileOverlay.DIRT_PATH, 3);

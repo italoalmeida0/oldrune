@@ -1,8 +1,18 @@
-// Open OldRune Wiki (`/wiki`) — Client Application, Hash Router & Global Instant Search
+// Open OldRune Wiki (`/wiki`) — Client Application, Hash Router, Global Search & Multi-Language i18n (EN | PT-BR | ES)
 import './styles.css';
 import type { WikiData } from './types.js';
 import { renderSkillIcon, renderUiIcon, type UiIconName } from '../shared/customSvgIcons.js';
 import { renderGuidePage, renderHomeOverview } from './guides.js';
+import {
+  SUPPORTED_LANGS,
+  formatNumber,
+  getLang,
+  onLangChange,
+  setLang,
+  t,
+  tQuest,
+  tSkill,
+} from '../i18n/index.js';
 import {
   escapeHtml,
   makeSpriteHelper,
@@ -57,31 +67,60 @@ function runGlobalSearch(data: WikiData, raw: string): SearchHit[] {
   const hits: SearchHit[] = [];
 
   const guideEntries: { title: string; keywords: string; href: string; icon: UiIconName }[] = [
-    { title: 'Getting Started in Gielinor', keywords: 'tutorial start beginner lumbridge bank ge', href: '#guides/getting-started', icon: 'book' },
-    { title: 'Controls & Home Teleport (H)', keywords: 'controls keys hotkey camera home teleport ritual chat wave glow mobile', href: '#guides/controls', icon: 'keyboard' },
-    { title: 'Account Security, Email Reset & 2FA', keywords: '2fa totp qr backup password reset email security authenticator', href: '#guides/security', icon: 'shieldLock' },
-    { title: 'World Regions, Travel & Wilderness', keywords: 'travel canoe ship obelisk lever fairy ring wilderness skull pvp', href: '#guides/travel', icon: 'compass' },
+    {
+      title: t('wiki.side.gettingStarted'),
+      keywords: 'tutorial start beginner lumbridge bank ge primeiros passos inicio primeros pasos',
+      href: '#guides/getting-started',
+      icon: 'book',
+    },
+    {
+      title: t('wiki.side.controls'),
+      keywords: 'controls keys hotkey camera home teleport ritual chat controles teclas atalhos atajos',
+      href: '#guides/controls',
+      icon: 'keyboard',
+    },
+    {
+      title: t('wiki.side.security'),
+      keywords: '2fa totp qr backup password reset email security seguranca senha seguridad clave correo',
+      href: '#guides/security',
+      icon: 'shieldLock',
+    },
+    {
+      title: t('wiki.side.travel'),
+      keywords: 'travel canoe ship obelisk lever fairy ring wilderness pvp viagem viagens viajes barco',
+      href: '#guides/travel',
+      icon: 'compass',
+    },
   ];
+  const grpGuides = t('wiki.side.guides');
   for (const g of guideEntries) {
     if (g.title.toLowerCase().includes(q) || g.keywords.includes(q)) {
-      hits.push({ group: 'Guides', title: g.title, meta: 'Guide', href: g.href, uiIcon: g.icon });
+      hits.push({ group: grpGuides, title: g.title, meta: grpGuides, href: g.href, uiIcon: g.icon });
     }
   }
 
   let count = 0;
+  const grpItems = t('wiki.side.items');
   for (const it of data.items) {
     if (it.name.toLowerCase().includes(q) || it.id.includes(q)) {
-      hits.push({ group: 'Items', title: it.name, meta: `${it.value.toLocaleString('en-US')} gp`, href: `#items/${encodeURIComponent(it.id)}`, itemId: it.id });
+      hits.push({
+        group: grpItems,
+        title: it.name, // Item names ALWAYS stay original English!
+        meta: `${formatNumber(it.value)} gp`,
+        href: `#items/${encodeURIComponent(it.id)}`,
+        itemId: it.id,
+      });
       if (++count >= 8) break;
     }
   }
 
   count = 0;
+  const grpNpcs = t('wiki.side.npcs');
   for (const n of data.npcs) {
     if (n.name.toLowerCase().includes(q) || n.typeId.includes(q)) {
       hits.push({
-        group: 'NPCs & Bosses',
-        title: n.name,
+        group: grpNpcs,
+        title: n.name, // NPC names ALWAYS stay original English!
         meta: n.combatLevel > 0 ? `Lv ${n.combatLevel}` : 'NPC',
         href: `#npcs/${encodeURIComponent(n.typeId)}`,
         thumb: n.portrait,
@@ -91,12 +130,19 @@ function runGlobalSearch(data: WikiData, raw: string): SearchHit[] {
   }
 
   count = 0;
+  const grpQuests = t('wiki.side.quests');
   for (const qst of data.quests) {
-    if (qst.name.toLowerCase().includes(q) || qst.startNpcName.toLowerCase().includes(q)) {
+    const loc = tQuest(qst.id);
+    const displayName = loc?.name ?? qst.name;
+    if (
+      qst.name.toLowerCase().includes(q) ||
+      displayName.toLowerCase().includes(q) ||
+      qst.startNpcName.toLowerCase().includes(q)
+    ) {
       hits.push({
-        group: 'Quests',
-        title: qst.name,
-        meta: `${qst.questPoints} QP`,
+        group: grpQuests,
+        title: displayName,
+        meta: `${qst.questPoints} ${t('wiki.quests.colQp')}`,
         href: `#quests/${encodeURIComponent(qst.id)}`,
         thumb: qst.startNpcPortrait,
       });
@@ -105,10 +151,11 @@ function runGlobalSearch(data: WikiData, raw: string): SearchHit[] {
   }
 
   count = 0;
+  const grpDungeons = t('wiki.side.dungeons');
   for (const d of data.dungeons) {
     if (d.name.toLowerCase().includes(q) || d.category.toLowerCase().includes(q)) {
       hits.push({
-        group: 'Dungeons & Realms',
+        group: grpDungeons,
         title: d.name,
         meta: d.category,
         href: `#dungeons/${encodeURIComponent(d.id)}`,
@@ -120,12 +167,13 @@ function runGlobalSearch(data: WikiData, raw: string): SearchHit[] {
   }
 
   count = 0;
+  const grpShops = t('wiki.side.shops');
   for (const sh of data.shops) {
     if (sh.name.toLowerCase().includes(q)) {
       hits.push({
-        group: 'Shops',
+        group: grpShops,
         title: sh.name,
-        meta: `${sh.stock.length} items`,
+        meta: `${sh.stock.length} ${t('wiki.side.items').toLowerCase()}`,
         href: `#shops/${encodeURIComponent(sh.id)}`,
         thumb: sh.keepers[0]?.portrait ?? '/assets/wiki/npcs/shopkeeper.webp',
       });
@@ -134,28 +182,44 @@ function runGlobalSearch(data: WikiData, raw: string): SearchHit[] {
   }
 
   count = 0;
+  const grpSpells = t('wiki.side.spells');
   for (const sp of data.spells) {
     if (sp.name.toLowerCase().includes(q)) {
-      hits.push({ group: 'Spells', title: sp.name, meta: `Lvl ${sp.level} Magic`, href: '#spells', uiIcon: 'sparkles' });
+      hits.push({
+        group: grpSpells,
+        title: sp.name,
+        meta: `${t('wiki.spells.colLvl')} ${sp.level} ${tSkill('magic')}`,
+        href: '#spells',
+        uiIcon: 'sparkles',
+      });
       if (++count >= 4) break;
     }
   }
 
   count = 0;
+  const grpPrayers = t('wiki.side.prayers');
   for (const pr of data.prayers) {
     if (pr.name.toLowerCase().includes(q)) {
-      hits.push({ group: 'Prayers', title: pr.name, meta: `Lvl ${pr.level} Prayer`, href: '#prayers', uiIcon: 'prayerChalice' });
+      hits.push({
+        group: grpPrayers,
+        title: pr.name,
+        meta: `${t('wiki.spells.colLvl')} ${pr.level} ${tSkill('prayer')}`,
+        href: '#prayers',
+        uiIcon: 'prayerChalice',
+      });
       if (++count >= 4) break;
     }
   }
 
   count = 0;
+  const grpSkills = t('wiki.side.skills');
   for (const sk of data.skills) {
-    if (sk.name.toLowerCase().includes(q)) {
+    const locName = tSkill(sk.id);
+    if (sk.name.toLowerCase().includes(q) || locName.toLowerCase().includes(q)) {
       hits.push({
-        group: 'Skills',
-        title: sk.name,
-        meta: sk.playable ? 'Playable' : 'Coming Soon',
+        group: grpSkills,
+        title: locName,
+        meta: sk.playable ? t('wiki.skills.playable') : t('wiki.skills.comingSoon'),
         href: sk.playable ? `#skills/${encodeURIComponent(sk.id)}` : '#skills',
         skillId: sk.id,
       });
@@ -175,6 +239,19 @@ function parseHash(): { section: string; slug: string } {
     section: raw.slice(0, idx).toLowerCase(),
     slug: decodeURIComponent(raw.slice(idx + 1)),
   };
+}
+
+function renderLangSwitcherHtml(extraClass = ''): string {
+  const active = getLang();
+  return `
+    <div class="wiki-lang-switcher${extraClass ? ` ${extraClass}` : ''}" role="group" aria-label="${escapeHtml(t('lang.switchAria'))}">
+      <span class="wiki-lang-globe" aria-hidden="true">${renderUiIcon('globe', 14)}</span>
+      ${SUPPORTED_LANGS.map(
+        (m) =>
+          `<button type="button" class="wiki-lang-btn${m.code === active ? ' active' : ''}" data-wiki-lang="${m.code}" title="${escapeHtml(m.nativeName)}" aria-pressed="${m.code === active ? 'true' : 'false'}">${m.shortLabel}</button>`
+      ).join('')}
+    </div>
+  `;
 }
 
 async function bootWiki(): Promise<void> {
@@ -203,14 +280,14 @@ async function bootWiki(): Promise<void> {
   const sideIcon = (name: UiIconName) =>
     `<span class="wiki-side-icon" aria-hidden="true">${renderUiIcon(name, 16)}</span>`;
 
-  root.innerHTML = `
+  const renderShellHtml = (): string => `
     <header class="wiki-header">
       <button class="wiki-menu-btn" id="wiki-menu-btn" aria-label="Toggle navigation">${renderUiIcon('menu', 20)}</button>
       <a class="wiki-brand" href="#home">
         <span class="wiki-brand-emblem" aria-hidden="true">${renderUiIcon('crest', 22)}</span>
         <span class="wiki-brand-text">
           <span class="wiki-brand-title">Open OldRune</span>
-          <span class="wiki-brand-sub">Official Wiki</span>
+          <span class="wiki-brand-sub" data-wiki-t="wiki.subtitle">${escapeHtml(t('wiki.subtitle'))}</span>
         </span>
       </a>
       <div class="wiki-search-wrap">
@@ -219,16 +296,17 @@ async function bootWiki(): Promise<void> {
           id="wiki-global-search"
           class="wiki-search-input"
           type="search"
-          placeholder="Search items, bosses, quests, shops, spells, dungeons…"
+          placeholder="${escapeHtml(t('wiki.searchPlaceholder'))}"
           autocomplete="off"
         />
         <span class="wiki-search-kbd">/</span>
         <div id="wiki-search-results" class="wiki-search-results"></div>
       </div>
       <div class="wiki-header-links">
-        <a class="wiki-nav-link" href="/">Home</a>
+        ${renderLangSwitcherHtml('wiki-lang-desktop')}
+        <a class="wiki-nav-link" href="/" data-wiki-t="wiki.home">${escapeHtml(t('wiki.home'))}</a>
         <a class="wiki-nav-link" href="${escapeHtml(data.meta.github)}" target="_blank" rel="noopener">GitHub</a>
-        <a class="wiki-play-cta" href="/play">${renderUiIcon('swords', 15)}<span>Play Now</span></a>
+        <a class="wiki-play-cta" href="/play">${renderUiIcon('swords', 15)}<span data-wiki-t="wiki.playNow">${escapeHtml(t('wiki.playNow'))}</span></a>
       </div>
     </header>
 
@@ -236,32 +314,34 @@ async function bootWiki(): Promise<void> {
 
     <div class="wiki-shell">
       <nav class="wiki-sidebar" id="wiki-sidebar" aria-label="Wiki sections">
+        <div class="wiki-side-lang-wrap">${renderLangSwitcherHtml('wiki-lang-mobile')}</div>
+
         <div class="wiki-side-section">
-          <div class="wiki-side-heading">Guides</div>
-          <a class="wiki-side-link" data-nav="home" href="#home">${sideIcon('castle')}<span>Overview</span></a>
-          <a class="wiki-side-link" data-nav="guides/getting-started" href="#guides/getting-started">${sideIcon('book')}<span>Getting Started</span></a>
-          <a class="wiki-side-link" data-nav="guides/controls" href="#guides/controls">${sideIcon('keyboard')}<span>Controls &amp; Home TP (H)</span></a>
-          <a class="wiki-side-link" data-nav="guides/security" href="#guides/security">${sideIcon('shieldLock')}<span>Security &amp; 2FA</span></a>
-          <a class="wiki-side-link" data-nav="guides/travel" href="#guides/travel">${sideIcon('compass')}<span>Travel &amp; Wilderness</span></a>
+          <div class="wiki-side-heading" data-wiki-t="wiki.side.guides">${escapeHtml(t('wiki.side.guides'))}</div>
+          <a class="wiki-side-link" data-nav="home" href="#home">${sideIcon('castle')}<span data-wiki-t="wiki.side.overview">${escapeHtml(t('wiki.side.overview'))}</span></a>
+          <a class="wiki-side-link" data-nav="guides/getting-started" href="#guides/getting-started">${sideIcon('book')}<span data-wiki-t="wiki.side.gettingStarted">${escapeHtml(t('wiki.side.gettingStarted'))}</span></a>
+          <a class="wiki-side-link" data-nav="guides/controls" href="#guides/controls">${sideIcon('keyboard')}<span data-wiki-t="wiki.side.controls">${escapeHtml(t('wiki.side.controls'))}</span></a>
+          <a class="wiki-side-link" data-nav="guides/security" href="#guides/security">${sideIcon('shieldLock')}<span data-wiki-t="wiki.side.security">${escapeHtml(t('wiki.side.security'))}</span></a>
+          <a class="wiki-side-link" data-nav="guides/travel" href="#guides/travel">${sideIcon('compass')}<span data-wiki-t="wiki.side.travel">${escapeHtml(t('wiki.side.travel'))}</span></a>
         </div>
 
         <div class="wiki-side-section">
-          <div class="wiki-side-heading">Game Database</div>
-          <a class="wiki-side-link" data-nav="items" href="#items">${sideIcon('swords')}<span>Items</span><span class="wiki-side-badge">${c.items}</span></a>
-          <a class="wiki-side-link" data-nav="npcs" href="#npcs">${sideIcon('dragon')}<span>NPCs &amp; Bosses</span><span class="wiki-side-badge">${c.npcs}</span></a>
-          <a class="wiki-side-link" data-nav="quests" href="#quests">${sideIcon('scroll')}<span>Quests</span><span class="wiki-side-badge">${c.quests}</span></a>
-          <a class="wiki-side-link" data-nav="skills" href="#skills">${sideIcon('pickaxe')}<span>Skills</span><span class="wiki-side-badge">${c.playableSkills}</span></a>
-          <a class="wiki-side-link" data-nav="shops" href="#shops">${sideIcon('coins')}<span>Shops</span><span class="wiki-side-badge">${c.shops}</span></a>
-          <a class="wiki-side-link" data-nav="spells" href="#spells">${sideIcon('sparkles')}<span>Spells</span><span class="wiki-side-badge">${c.spells}</span></a>
-          <a class="wiki-side-link" data-nav="prayers" href="#prayers">${sideIcon('prayerChalice')}<span>Prayers</span><span class="wiki-side-badge">${c.prayers}</span></a>
-          <a class="wiki-side-link" data-nav="dungeons" href="#dungeons">${sideIcon('dungeonArch')}<span>Dungeons</span><span class="wiki-side-badge">${c.dungeons}</span></a>
+          <div class="wiki-side-heading" data-wiki-t="wiki.side.database">${escapeHtml(t('wiki.side.database'))}</div>
+          <a class="wiki-side-link" data-nav="items" href="#items">${sideIcon('swords')}<span data-wiki-t="wiki.side.items">${escapeHtml(t('wiki.side.items'))}</span><span class="wiki-side-badge">${c.items}</span></a>
+          <a class="wiki-side-link" data-nav="npcs" href="#npcs">${sideIcon('dragon')}<span data-wiki-t="wiki.side.npcs">${escapeHtml(t('wiki.side.npcs'))}</span><span class="wiki-side-badge">${c.npcs}</span></a>
+          <a class="wiki-side-link" data-nav="quests" href="#quests">${sideIcon('scroll')}<span data-wiki-t="wiki.side.quests">${escapeHtml(t('wiki.side.quests'))}</span><span class="wiki-side-badge">${c.quests}</span></a>
+          <a class="wiki-side-link" data-nav="skills" href="#skills">${sideIcon('pickaxe')}<span data-wiki-t="wiki.side.skills">${escapeHtml(t('wiki.side.skills'))}</span><span class="wiki-side-badge">${c.playableSkills}</span></a>
+          <a class="wiki-side-link" data-nav="shops" href="#shops">${sideIcon('coins')}<span data-wiki-t="wiki.side.shops">${escapeHtml(t('wiki.side.shops'))}</span><span class="wiki-side-badge">${c.shops}</span></a>
+          <a class="wiki-side-link" data-nav="spells" href="#spells">${sideIcon('sparkles')}<span data-wiki-t="wiki.side.spells">${escapeHtml(t('wiki.side.spells'))}</span><span class="wiki-side-badge">${c.spells}</span></a>
+          <a class="wiki-side-link" data-nav="prayers" href="#prayers">${sideIcon('prayerChalice')}<span data-wiki-t="wiki.side.prayers">${escapeHtml(t('wiki.side.prayers'))}</span><span class="wiki-side-badge">${c.prayers}</span></a>
+          <a class="wiki-side-link" data-nav="dungeons" href="#dungeons">${sideIcon('dungeonArch')}<span data-wiki-t="wiki.side.dungeons">${escapeHtml(t('wiki.side.dungeons'))}</span><span class="wiki-side-badge">${c.dungeons}</span></a>
         </div>
 
         <div class="wiki-side-section">
-          <div class="wiki-side-heading">Links</div>
-          <a class="wiki-side-link" href="/">${sideIcon('globe')}<span>oldrune.cc Home</span></a>
-          <a class="wiki-side-link" href="/play">${sideIcon('play')}<span>Play Open OldRune</span></a>
-          <a class="wiki-side-link" href="${escapeHtml(data.meta.github)}" target="_blank" rel="noopener">${sideIcon('github')}<span>GitHub Repository</span></a>
+          <div class="wiki-side-heading" data-wiki-t="wiki.side.links">${escapeHtml(t('wiki.side.links'))}</div>
+          <a class="wiki-side-link" href="/">${sideIcon('globe')}<span data-wiki-t="wiki.side.siteHome">${escapeHtml(t('wiki.side.siteHome'))}</span></a>
+          <a class="wiki-side-link" href="/play">${sideIcon('play')}<span data-wiki-t="wiki.side.playGame">${escapeHtml(t('wiki.side.playGame'))}</span></a>
+          <a class="wiki-side-link" href="${escapeHtml(data.meta.github)}" target="_blank" rel="noopener">${sideIcon('github')}<span data-wiki-t="wiki.side.githubRepo">${escapeHtml(t('wiki.side.githubRepo'))}</span></a>
         </div>
       </nav>
 
@@ -269,13 +349,13 @@ async function bootWiki(): Promise<void> {
         <div id="wiki-content"></div>
         <footer class="wiki-footer">
           <div>
-            <strong>Open OldRune</strong> · Licensed under
+            <strong>Open OldRune</strong> · <span data-wiki-t="wiki.licensedUnder">${escapeHtml(t('wiki.licensedUnder'))}</span>
             <a href="${escapeHtml(data.meta.github)}/blob/main/LICENSE" target="_blank" rel="noopener">${escapeHtml(data.meta.license)}</a>
           </div>
           <div class="wiki-footer-links">
-            <a href="/">Website</a>
-            <a href="/play">Play Now</a>
-            <a href="#home">Wiki Home</a>
+            <a href="/" data-wiki-t="wiki.website">${escapeHtml(t('wiki.website'))}</a>
+            <a href="/play" data-wiki-t="wiki.playNow">${escapeHtml(t('wiki.playNow'))}</a>
+            <a href="#home" data-wiki-t="wiki.wikiHome">${escapeHtml(t('wiki.wikiHome'))}</a>
             <a href="${escapeHtml(data.meta.github)}" target="_blank" rel="noopener">GitHub</a>
           </div>
         </footer>
@@ -283,12 +363,39 @@ async function bootWiki(): Promise<void> {
     </div>
   `;
 
+  root.innerHTML = renderShellHtml();
+
   const contentEl = document.getElementById('wiki-content')!;
   const sidebarEl = document.getElementById('wiki-sidebar')!;
   const backdropEl = document.getElementById('wiki-sidebar-backdrop')!;
   const menuBtn = document.getElementById('wiki-menu-btn')!;
   const searchInput = document.getElementById('wiki-global-search') as HTMLInputElement;
   const searchResultsEl = document.getElementById('wiki-search-results')!;
+
+  const syncShellI18n = (): void => {
+    const active = getLang();
+    searchInput.placeholder = t('wiki.searchPlaceholder');
+    root.querySelectorAll<HTMLElement>('[data-wiki-t]').forEach((el) => {
+      const key = el.dataset.wikiT;
+      if (key) {
+        const text = t(key);
+        el.textContent = text;
+        el.title = text;
+      }
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-wiki-lang]').forEach((btn) => {
+      const isAct = btn.dataset.wikiLang === active;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    });
+  };
+
+  root.addEventListener('click', (e) => {
+    const langBtn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-wiki-lang]');
+    if (langBtn?.dataset.wikiLang) {
+      setLang(langBtn.dataset.wikiLang);
+    }
+  });
 
   const closeSidebar = () => {
     sidebarEl.classList.remove('open');
@@ -300,7 +407,6 @@ async function bootWiki(): Promise<void> {
   });
   backdropEl.addEventListener('click', closeSidebar);
 
-  // Global Instant Search
   const renderSearch = () => {
     const hits = runGlobalSearch(data, searchInput.value);
     if (!searchInput.value.trim()) {
@@ -310,7 +416,7 @@ async function bootWiki(): Promise<void> {
     }
     searchResultsEl.classList.add('open');
     if (hits.length === 0) {
-      searchResultsEl.innerHTML = `<div class="wiki-search-empty">No matches for “${escapeHtml(searchInput.value)}”.</div>`;
+      searchResultsEl.innerHTML = `<div class="wiki-search-empty">${escapeHtml(t('wiki.noMatches', { q: searchInput.value }))}</div>`;
       return;
     }
     const groups = new Map<string, SearchHit[]>();
@@ -369,24 +475,23 @@ async function bootWiki(): Promise<void> {
     const { section, slug } = parseHash();
     closeSidebar();
 
-    // Active sidebar highlight
     const activeKey = section === 'guides' ? `guides/${slug}` : section;
     sidebarEl.querySelectorAll<HTMLElement>('.wiki-side-link[data-nav]').forEach((el) => {
       el.classList.toggle('active', el.dataset.nav === activeKey);
     });
 
-    let titleSuffix = 'Complete Guide to Gielinor';
+    let titleSuffix = t('wiki.subtitle');
     let html = '';
 
     if (section === 'guides') {
       titleSuffix =
         slug === 'getting-started'
-          ? 'Getting Started'
+          ? t('wiki.side.gettingStarted')
           : slug === 'controls'
-            ? 'Controls & Home Teleport'
+            ? t('wiki.side.controls')
             : slug === 'security'
-              ? 'Account Security & 2FA'
-              : 'World Regions & Travel';
+              ? t('wiki.side.security')
+              : t('wiki.side.travel');
       html = renderGuidePage(slug, sprite);
     } else if (section === 'items') {
       if (slug) {
@@ -398,7 +503,7 @@ async function bootWiki(): Promise<void> {
           html = renderItemsList(data, getFilterState('items'), sprite);
         }
       } else {
-        titleSuffix = 'Items Database';
+        titleSuffix = t('wiki.side.items');
         html = renderItemsList(data, getFilterState('items'), sprite);
       }
     } else if (section === 'npcs') {
@@ -411,33 +516,33 @@ async function bootWiki(): Promise<void> {
           html = renderNpcsList(data, getFilterState('npcs'));
         }
       } else {
-        titleSuffix = 'NPCs & Bosses';
+        titleSuffix = t('wiki.side.npcs');
         html = renderNpcsList(data, getFilterState('npcs'));
       }
     } else if (section === 'quests') {
       if (slug) {
         const quest = data.quests.find((x) => x.id === slug);
         if (quest) {
-          titleSuffix = quest.name;
+          titleSuffix = tQuest(quest.id)?.name ?? quest.name;
           html = renderQuestDetail(quest, sprite);
         } else {
           html = renderQuestsList(data, getFilterState('quests'));
         }
       } else {
-        titleSuffix = 'Quests';
+        titleSuffix = t('wiki.side.quests');
         html = renderQuestsList(data, getFilterState('quests'));
       }
     } else if (section === 'skills') {
       if (slug) {
         const sk = data.skills.find((x) => x.id === slug);
         if (sk) {
-          titleSuffix = `${sk.name} Guide`;
+          titleSuffix = t('skillguide.title', { skill: tSkill(sk.id) });
           html = renderSkillDetail(sk, sprite);
         } else {
           html = renderSkillsList(data);
         }
       } else {
-        titleSuffix = 'Skills';
+        titleSuffix = t('wiki.side.skills');
         html = renderSkillsList(data);
       }
     } else if (section === 'shops') {
@@ -450,14 +555,14 @@ async function bootWiki(): Promise<void> {
           html = renderShopsList(data, getFilterState('shops'));
         }
       } else {
-        titleSuffix = 'Shops';
+        titleSuffix = t('wiki.side.shops');
         html = renderShopsList(data, getFilterState('shops'));
       }
     } else if (section === 'spells') {
-      titleSuffix = 'Standard Spellbook';
+      titleSuffix = t('wiki.side.spells');
       html = renderSpellsPage(data, getFilterState('spells'), sprite);
     } else if (section === 'prayers') {
-      titleSuffix = 'Prayer Book';
+      titleSuffix = t('wiki.side.prayers');
       html = renderPrayersPage(data);
     } else if (section === 'dungeons') {
       if (slug) {
@@ -469,7 +574,7 @@ async function bootWiki(): Promise<void> {
           html = renderDungeonsList(data, getFilterState('dungeons'));
         }
       } else {
-        titleSuffix = 'Dungeons & Realms';
+        titleSuffix = t('wiki.side.dungeons');
         html = renderDungeonsList(data, getFilterState('dungeons'));
       }
     } else {
@@ -479,7 +584,6 @@ async function bootWiki(): Promise<void> {
     document.title = `${titleSuffix} — Open OldRune Wiki`;
     contentEl.innerHTML = html;
 
-    // Bind interactive list filters/sorts/pagination
     const st = getFilterState(section);
     const qInput = contentEl.querySelector<HTMLInputElement>('[data-filter-q]');
     if (qInput) {
@@ -523,7 +627,14 @@ async function bootWiki(): Promise<void> {
     if (scrollToTop) window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
+  onLangChange(() => {
+    syncShellI18n();
+    renderRoute(false);
+    if (searchInput.value.trim()) renderSearch();
+  });
+
   window.addEventListener('hashchange', () => renderRoute(true));
+  syncShellI18n();
   renderRoute(false);
 }
 

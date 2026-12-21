@@ -10,8 +10,10 @@
 // - Classic OSRS Report Abuse Modal
 
 import type { C2SMessage, EquipmentMap, ItemStack } from '../../../shared/index.js';
+import { CLUE_I18N } from '../../../shared/i18n.js';
 import { getItem } from '../../../shared/items.js';
 import type { SkillId } from '../../../shared/skills.js';
+import { getLang, t, tClue } from '../i18n/index.js';
 import { escapeHtml } from './hudTypes.js';
 import { formatGp, formatOsrsStack, spriteAtlas } from './spriteAtlas.js';
 
@@ -823,6 +825,7 @@ export function buildJewelleryBody(
 // 5. BEGINNER CLUE SCROLL PARCHMENT & HAND-DRAWN MAP CLUE READER
 // ============================================================================
 export interface ClueScrollModalPayload {
+  clueId?: string;
   title: string;
   hint: string;
   stepIndex: number;
@@ -830,16 +833,38 @@ export interface ClueScrollModalPayload {
   mapRegion?: string;
 }
 
+function resolveLocalizedClueHint(clue: ClueScrollModalPayload): string {
+  if (clue.clueId) {
+    const loc = tClue(clue.clueId);
+    if (loc && loc !== clue.clueId) return loc;
+  }
+  const normalized = clue.hint.trim().toLowerCase();
+  for (const [id, entry] of Object.entries(CLUE_I18N)) {
+    if (entry.en.trim().toLowerCase() === normalized) {
+      return tClue(id);
+    }
+  }
+  return clue.hint;
+}
+
 export function buildClueScrollBody(clue: ClueScrollModalPayload): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'osrs-clue-parchment-body';
 
+  const lang = getLang();
   const stepBadge = document.createElement('div');
   stepBadge.style.fontSize = '11px';
   stepBadge.style.color = '#6a4b22';
   stepBadge.style.fontWeight = '700';
   stepBadge.style.marginBottom = '8px';
-  stepBadge.textContent = `Clue Step ${clue.stepIndex + 1} of ${Math.max(1, clue.totalSteps)}`;
+  const stepNum = clue.stepIndex + 1;
+  const totalNum = Math.max(1, clue.totalSteps);
+  stepBadge.textContent =
+    lang === 'pt-BR'
+      ? `Pista ${stepNum} de ${totalNum}`
+      : lang === 'es'
+        ? `Pista ${stepNum} de ${totalNum}`
+        : `Clue Step ${stepNum} of ${totalNum}`;
   wrap.appendChild(stepBadge);
 
   if (clue.mapRegion) {
@@ -854,7 +879,7 @@ export function buildClueScrollBody(clue: ClueScrollModalPayload): HTMLDivElemen
 
   const textEl = document.createElement('div');
   textEl.className = 'osrs-clue-text';
-  textEl.textContent = clue.hint;
+  textEl.textContent = resolveLocalizedClueHint(clue);
   wrap.appendChild(textEl);
 
   return wrap;
@@ -1060,7 +1085,7 @@ export function buildCanoeBody(
     row.innerHTML = `
       <span style="color:${dest.wildy ? '#FF6666' : '#FFFFFF'}">${escapeHtml(dest.name)}</span>
       <span style="color:${isHere ? '#FFFF00' : reachable ? '#00FF00' : '#999999'}">${
-        isHere ? 'You are here' : reachable ? 'Paddle Here ►' : dest.wildy ? 'Needs Waka (57)' : 'Out of range'
+        isHere ? escapeHtml(t('worldmap.youAreHere')) : reachable ? 'Paddle Here ►' : dest.wildy ? 'Needs Waka (57)' : 'Out of range'
       }</span>
     `;
     row.addEventListener('click', () => onTravel(curStation.id, tierDef.tier, dest.id));

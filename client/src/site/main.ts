@@ -1,6 +1,16 @@
 import './site.css';
-import { GALLERY_SCREENSHOTS } from './media';
+import { getGalleryScreenshots } from './media';
 import { initLivePortals } from './portal';
+import { renderUiIcon } from '../shared/customSvgIcons';
+import {
+  SUPPORTED_LANGS,
+  formatNumber,
+  getLang,
+  onLangChange,
+  setLang,
+  t,
+  type SupportedLang,
+} from '../i18n/index.js';
 
 interface PublicStatsResponse {
   ok?: boolean;
@@ -16,7 +26,7 @@ interface PublicStatsResponse {
   uptimeSec?: number;
 }
 
-const numberFmt = new Intl.NumberFormat('en-US');
+let realmOnlineReceived = false;
 
 /**
  * Forward password reset links arriving at `/` straight to `/play`
@@ -47,6 +57,460 @@ function setStatElements(key: string, value: string): void {
   });
 }
 
+/**
+ * Replaces the trailing text node inside an element without removing leading <svg> icons.
+ */
+function setLabelPreservingSvg(el: Element | null, text: string): void {
+  if (!el) return;
+  const svg = el.querySelector('svg');
+  if (!svg) {
+    el.textContent = text;
+    return;
+  }
+  const clonedSvg = svg.cloneNode(true);
+  el.textContent = '';
+  el.appendChild(clonedSvg);
+  el.appendChild(document.createTextNode(` ${text}`));
+}
+
+/**
+ * Updates trailing text inside a metric badge while preserving its <strong data-stat="..."> value.
+ */
+function setMetricSuffix(metricEl: Element | null, suffix: string): void {
+  if (!metricEl) return;
+  const strong = metricEl.querySelector('strong');
+  if (!strong) return;
+  const kept = strong.cloneNode(true);
+  metricEl.textContent = '';
+  metricEl.appendChild(kept);
+  metricEl.appendChild(document.createTextNode(` ${suffix}`));
+}
+
+function buildLangSwitcher(extraClass = ''): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = `lang-switcher${extraClass ? ` ${extraClass}` : ''}`;
+  wrap.setAttribute('role', 'group');
+  wrap.setAttribute('aria-label', t('lang.switchAria'));
+
+  const globeSpan = document.createElement('span');
+  globeSpan.className = 'lang-switcher-globe';
+  globeSpan.setAttribute('aria-hidden', 'true');
+  globeSpan.innerHTML = renderUiIcon('globe', 14);
+  wrap.appendChild(globeSpan);
+
+  for (const meta of SUPPORTED_LANGS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lang-btn';
+    btn.dataset.langCode = meta.code;
+    btn.textContent = meta.shortLabel;
+    btn.title = meta.nativeName;
+    btn.setAttribute('aria-label', meta.nativeName);
+    btn.addEventListener('click', () => {
+      setLang(meta.code);
+    });
+    wrap.appendChild(btn);
+  }
+
+  return wrap;
+}
+
+function syncLangSwitcherButtons(lang: SupportedLang): void {
+  document.querySelectorAll<HTMLElement>('.lang-switcher').forEach((sw) => {
+    sw.setAttribute('aria-label', t('lang.switchAria'));
+  });
+  document.querySelectorAll<HTMLButtonElement>('.lang-btn[data-lang-code]').forEach((btn) => {
+    const active = btn.dataset.langCode === lang;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function initLanguageSwitchers(): void {
+  const navActions = document.querySelector('.nav-actions');
+  if (navActions && !navActions.querySelector('.lang-switcher')) {
+    const desktopSwitcher = buildLangSwitcher('lang-switcher-nav');
+    navActions.insertBefore(desktopSwitcher, navActions.firstChild);
+  }
+
+  const drawer = document.getElementById('mobile-drawer');
+  if (drawer && !drawer.querySelector('.lang-switcher')) {
+    const mobileWrap = document.createElement('div');
+    mobileWrap.className = 'mobile-lang-row';
+    mobileWrap.appendChild(buildLangSwitcher('lang-switcher-mobile'));
+    drawer.insertBefore(mobileWrap, drawer.firstChild);
+  }
+
+  syncLangSwitcherButtons(getLang());
+}
+
+function applySiteTranslations(): void {
+  const lang = getLang();
+  syncLangSwitcherButtons(lang);
+  document.title = t('site.metaTitle');
+
+  // 1. Desktop Navigation
+  const navLinks = document.querySelectorAll<HTMLAnchorElement>('.nav-links > .nav-link');
+  const navKeys = [
+    'site.nav.highscores',
+    'site.nav.market',
+    'site.nav.wiki',
+    'site.nav.license',
+    'site.nav.github',
+  ] as const;
+  navLinks.forEach((a, i) => {
+    const key = navKeys[i];
+    if (key) {
+      const label = t(key);
+      setLabelPreservingSvg(a, label);
+      a.title = label;
+    }
+  });
+  const navPlayBtn = document.querySelector<HTMLAnchorElement>('.nav-actions > a.btn');
+  setLabelPreservingSvg(navPlayBtn, t('site.nav.playNow'));
+
+  // 2. Mobile Drawer
+  const drawerLinks = document.querySelectorAll<HTMLAnchorElement>('#mobile-drawer > .mobile-drawer-link');
+  const drawerKeys = [
+    'site.drawer.highscores',
+    'site.drawer.market',
+    'site.drawer.features',
+    'site.drawer.media',
+    'site.drawer.wiki',
+    'site.drawer.license',
+    'site.drawer.github',
+  ] as const;
+  drawerLinks.forEach((a, i) => {
+    const key = drawerKeys[i];
+    if (key) a.textContent = t(key);
+  });
+  setLabelPreservingSvg(
+    document.querySelector('#mobile-drawer > .mobile-drawer-cta'),
+    t('site.hero.ctaPlay')
+  );
+
+  // 3. Hero Section
+  const statusLabel = document.getElementById('live-status-label');
+  if (statusLabel) {
+    statusLabel.textContent = realmOnlineReceived
+      ? t('site.hero.realmOnline')
+      : t('site.hero.liveRealm');
+  }
+  const heroVideo = document.getElementById('hero-bg-video') as HTMLVideoElement | null;
+  const bgToggleLabel = document.getElementById('hero-bg-toggle-label');
+  if (bgToggleLabel) {
+    bgToggleLabel.textContent =
+      heroVideo && heroVideo.paused ? t('site.hero.playBackdrop') : t('site.hero.pauseBackdrop');
+  }
+
+  const pillMetrics = document.querySelectorAll('.live-telemetry-pill .pill-metric');
+  const pillKeys = [
+    'site.hero.online',
+    'site.hero.adventurers',
+    'site.hero.npcs',
+    'site.hero.dungeons',
+  ] as const;
+  pillMetrics.forEach((el, i) => {
+    const key = pillKeys[i];
+    if (key) setMetricSuffix(el, t(key));
+  });
+
+  const eyebrow = document.querySelector('.hero-eyebrow');
+  if (eyebrow) eyebrow.textContent = t('site.hero.eyebrow');
+  const heroSub = document.querySelector('.hero-subtitle');
+  if (heroSub) heroSub.textContent = t('site.hero.subtitle');
+
+  const heroCtas = document.querySelectorAll('.hero .hero-cta-row > a');
+  setLabelPreservingSvg(heroCtas[0] ?? null, t('site.hero.ctaPlay'));
+  setLabelPreservingSvg(heroCtas[1] ?? null, t('site.hero.ctaWiki'));
+  setLabelPreservingSvg(heroCtas[2] ?? null, t('site.hero.ctaWatch'));
+
+  const subnotes = document.querySelectorAll('.hero-subnote > span');
+  setLabelPreservingSvg(subnotes[0] ?? null, t('site.hero.noteFree'));
+  setLabelPreservingSvg(subnotes[1] ?? null, t('site.hero.noteZero'));
+  setLabelPreservingSvg(subnotes[2] ?? null, t('site.hero.noteSec'));
+
+  const statLabels = document.querySelectorAll('.stats-strip .stat-label');
+  const statKeys = [
+    'site.stats.quests',
+    'site.stats.skills',
+    'site.stats.realms',
+    'site.stats.items',
+    'site.stats.fps',
+    'site.stats.engine',
+  ] as const;
+  statLabels.forEach((el, i) => {
+    const key = statKeys[i];
+    if (key) el.textContent = t(key);
+  });
+
+  // 4. Features Section
+  const featHeader = document.querySelector('#features .section-header');
+  if (featHeader) {
+    const k = featHeader.querySelector('.section-kicker');
+    const ti = featHeader.querySelector('.section-title');
+    const le = featHeader.querySelector('.section-lead');
+    if (k) k.textContent = t('site.features.kicker');
+    if (ti) ti.textContent = t('site.features.title');
+    if (le) le.textContent = t('site.features.lead');
+  }
+  const featureCards = document.querySelectorAll('#features .feature-card');
+  const featureCardPairs = [
+    ['site.features.c1.title', 'site.features.c1.body'],
+    ['site.features.c2.title', 'site.features.c2.body'],
+    ['site.features.c3.title', 'site.features.c3.body'],
+    ['site.features.c4.title', 'site.features.c4.body'],
+    ['site.features.c5.title', 'site.features.c5.body'],
+    ['site.features.c6.title', 'site.features.c6.body'],
+  ] as const;
+  featureCards.forEach((card, i) => {
+    const pair = featureCardPairs[i];
+    if (!pair) return;
+    const h3 = card.querySelector('h3');
+    const p = card.querySelector('p');
+    if (h3) h3.textContent = t(pair[0]);
+    if (p) p.textContent = t(pair[1]);
+  });
+
+  // 5. Media & Gallery Section
+  const mediaHeader = document.querySelector('#media .section-header');
+  if (mediaHeader) {
+    const k = mediaHeader.querySelector('.section-kicker');
+    const ti = mediaHeader.querySelector('.section-title');
+    const le = mediaHeader.querySelector('.section-lead');
+    if (k) k.textContent = t('site.media.kicker');
+    if (ti) ti.textContent = t('site.media.title');
+    if (le) le.textContent = t('site.media.lead');
+  }
+  const vidTitle = document.querySelector('.cinema-caption-title');
+  const vidDesc = document.querySelector('.cinema-caption-desc');
+  const vidBadge = document.querySelector('.cinema-badge');
+  if (vidTitle) vidTitle.textContent = t('site.media.videoTitle');
+  if (vidDesc) vidDesc.textContent = t('site.media.videoDesc');
+  setLabelPreservingSvg(vidBadge, t('site.media.videoBadge'));
+
+  const galHeading = document.querySelector('.gallery-heading');
+  const galHint = document.querySelector('.gallery-hint');
+  if (galHeading) galHeading.textContent = t('site.media.galleryHeading');
+  if (galHint) galHint.textContent = t('site.media.galleryHint');
+
+  const shots = getGalleryScreenshots(lang);
+  document.querySelectorAll<HTMLElement>('[data-gallery-index]').forEach((card) => {
+    const idx = Number(card.dataset.galleryIndex ?? -1);
+    const shot = shots[idx];
+    if (!shot) return;
+    const badge = card.querySelector('.gallery-overlay-badge');
+    const h4 = card.querySelector('.gallery-meta h4');
+    const p = card.querySelector('.gallery-meta p');
+    if (badge) badge.textContent = shot.region;
+    if (h4) h4.textContent = shot.title;
+    if (p) p.textContent = shot.caption;
+  });
+
+  // 6. Highscores Chrome
+  const hsHeader = document.querySelector('#highscores .section-header');
+  if (hsHeader) {
+    const k = hsHeader.querySelector('.section-kicker');
+    const ti = hsHeader.querySelector('.section-title');
+    const le = hsHeader.querySelector('.section-lead');
+    if (k) k.textContent = t('site.hs.kicker');
+    if (ti) ti.textContent = t('site.hs.title');
+    if (le) le.textContent = t('site.hs.lead');
+  }
+  const hsInput = document.getElementById('hs-search-input') as HTMLInputElement | null;
+  if (hsInput) hsInput.placeholder = t('site.hs.searchPlaceholder');
+  const hsSubmit = document.querySelector('#hs-search-form button[type="submit"]');
+  if (hsSubmit) hsSubmit.textContent = t('site.hs.inspectBtn');
+  setLabelPreservingSvg(document.getElementById('hs-refresh-btn'), t('site.hs.refresh'));
+
+  const hsThs = document.querySelectorAll('#highscores thead th');
+  if (hsThs[0]) hsThs[0].textContent = t('site.hs.colRank');
+  if (hsThs[1]) hsThs[1].textContent = t('site.hs.colPlayer');
+  if (hsThs[2]) hsThs[2].textContent = t('site.hs.colCombat');
+
+  // 7. Grand Exchange Market Chrome
+  const geHeader = document.querySelector('#market .section-header');
+  if (geHeader) {
+    const k = geHeader.querySelector('.section-kicker');
+    const ti = geHeader.querySelector('.section-title');
+    const le = geHeader.querySelector('.section-lead');
+    if (k) k.textContent = t('site.ge.kicker');
+    if (ti) ti.textContent = t('site.ge.title');
+    if (le) le.textContent = t('site.ge.lead');
+  }
+  const geSummarySpans = document.querySelectorAll('.ge-summary-metrics > span');
+  setMetricSuffix(geSummarySpans[0] ?? null, t('site.ge.tradeableItems'));
+  setMetricSuffix(geSummarySpans[1] ?? null, t('site.ge.activeOffers'));
+  setLabelPreservingSvg(document.getElementById('ge-refresh-btn'), t('site.ge.refreshPrices'));
+
+  const geInput = document.getElementById('ge-search-input') as HTMLInputElement | null;
+  if (geInput) geInput.placeholder = t('site.ge.searchPlaceholder');
+  const geActiveLabel = document.querySelector('.portal-checkbox > span');
+  if (geActiveLabel) geActiveLabel.textContent = t('site.ge.activeOnly');
+
+  const geSort = document.getElementById('ge-sort-select') as HTMLSelectElement | null;
+  if (geSort) {
+    const optMap: Record<string, string> = {
+      offers: t('site.ge.sortOffers'),
+      'price-desc': t('site.ge.sortPriceDesc'),
+      'price-asc': t('site.ge.sortPriceAsc'),
+      volume: t('site.ge.sortVolume'),
+      name: t('site.ge.sortName'),
+    };
+    Array.from(geSort.options).forEach((opt) => {
+      if (optMap[opt.value]) opt.textContent = optMap[opt.value];
+    });
+  }
+
+  const geThs = document.querySelectorAll('#market thead th');
+  const geColKeys = [
+    'site.ge.colItem',
+    'site.ge.colGuide',
+    'site.ge.colBidAsk',
+    'site.ge.colOffers',
+    'site.ge.colVolume',
+  ] as const;
+  geThs.forEach((th, i) => {
+    const key = geColKeys[i];
+    if (key) th.textContent = t(key);
+  });
+  const geTradesH3 = document.querySelector('.ge-trades-header h3');
+  if (geTradesH3) geTradesH3.textContent = t('site.ge.recentTrades');
+
+  // 8. Wiki & Self-Host Split Panels (#world)
+  const worldPanels = document.querySelectorAll('#world .stone-panel');
+  const wikiPanel = worldPanels[0];
+  if (wikiPanel) {
+    const k = wikiPanel.querySelector('.section-kicker');
+    const h3 = wikiPanel.querySelector('h3');
+    const p = wikiPanel.querySelector('p');
+    const lis = wikiPanel.querySelectorAll('.checklist li > span');
+    const btn = wikiPanel.querySelector('.panel-actions a');
+    if (k) k.textContent = t('site.world.wikiKicker');
+    if (h3) h3.textContent = t('site.world.wikiTitle');
+    if (p) p.textContent = t('site.world.wikiDesc');
+    if (lis[0]) lis[0].textContent = t('site.world.wikiB1');
+    if (lis[1]) lis[1].textContent = t('site.world.wikiB2');
+    if (lis[2]) lis[2].textContent = t('site.world.wikiB3');
+    setLabelPreservingSvg(btn, t('site.world.wikiBtn'));
+  }
+  const hostPanel = worldPanels[1];
+  if (hostPanel) {
+    const k = hostPanel.querySelector('.section-kicker');
+    const h3 = hostPanel.querySelector('h3');
+    const p = hostPanel.querySelector('p');
+    const lis = hostPanel.querySelectorAll('.checklist li > span');
+    const btns = hostPanel.querySelectorAll('.panel-actions a');
+    if (k) k.textContent = t('site.world.hostKicker');
+    if (h3) h3.textContent = t('site.world.hostTitle');
+    if (p) p.textContent = t('site.world.hostDesc');
+    if (lis[0]) lis[0].textContent = t('site.world.hostB1');
+    if (lis[1]) lis[1].textContent = t('site.world.hostB2');
+    if (lis[2]) lis[2].textContent = t('site.world.hostB3');
+    setLabelPreservingSvg(btns[0] ?? null, t('site.world.hostGithub'));
+    if (btns[1]) btns[1].textContent = t('site.world.hostEnter');
+  }
+
+  // 9. License & Fair-Play Section (#license)
+  const licHeader = document.querySelector('#license .section-header');
+  if (licHeader) {
+    const k = licHeader.querySelector('.section-kicker');
+    const ti = licHeader.querySelector('.section-title');
+    const le = licHeader.querySelector('.section-lead');
+    if (k) k.textContent = t('site.license.kicker');
+    if (ti) ti.textContent = t('site.license.title');
+    if (le) le.textContent = t('site.license.lead');
+  }
+  const licPanels = document.querySelectorAll('#license .stone-panel');
+  const ccPanel = licPanels[0];
+  if (ccPanel) {
+    const h3 = ccPanel.querySelector('h3');
+    if (h3) h3.textContent = t('site.license.ccTitle');
+  }
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+    const key = el.dataset.i18n;
+    if (key) el.textContent = t(key);
+  });
+  if (ccPanel) {
+    const pillars = ccPanel.querySelectorAll('.license-pillar');
+    const pillarPairs = [
+      ['site.license.p1Title', 'site.license.p1Body'],
+      ['site.license.p2Title', 'site.license.p2Body'],
+      ['site.license.p3Title', 'site.license.p3Body'],
+      ['site.license.p4Title', 'site.license.p4Body'],
+    ] as const;
+    pillars.forEach((pil, i) => {
+      const pair = pillarPairs[i];
+      if (!pair) return;
+      const h4 = pil.querySelector('h4');
+      const p = pil.querySelector('p');
+      if (h4) h4.textContent = t(pair[0]);
+      if (p) p.textContent = t(pair[1]);
+    });
+    const acts = ccPanel.querySelectorAll('.panel-actions a');
+    if (acts[0]) acts[0].textContent = t('site.license.readGithub');
+    if (acts[1]) acts[1].textContent = t('site.license.legalDeed');
+  }
+  const rulesPanel = licPanels[1];
+  if (rulesPanel) {
+    const k = rulesPanel.querySelector('.section-kicker');
+    const h3 = rulesPanel.querySelector('h3');
+    const lead = rulesPanel.querySelector('p');
+    if (k) k.textContent = t('site.license.rulesKicker');
+    if (h3) h3.textContent = t('site.license.rulesTitle');
+    if (lead) lead.textContent = t('site.license.rulesLead');
+    const rules = rulesPanel.querySelectorAll('.rules-list li > div');
+    const rulePairs = [
+      ['site.license.r1Title', 'site.license.r1Body'],
+      ['site.license.r2Title', 'site.license.r2Body'],
+      ['site.license.r3Title', 'site.license.r3Body'],
+      ['site.license.r4Title', 'site.license.r4Body'],
+    ] as const;
+    rules.forEach((div, i) => {
+      const pair = rulePairs[i];
+      if (!pair) return;
+      div.textContent = '';
+      const strong = document.createElement('strong');
+      strong.textContent = t(pair[0]);
+      div.appendChild(strong);
+      div.appendChild(document.createTextNode(t(pair[1])));
+    });
+  }
+
+  // 10. Final CTA Banner
+  const ctaBanner = document.querySelector('.cta-banner');
+  if (ctaBanner) {
+    const h2 = ctaBanner.querySelector('h2');
+    const p = ctaBanner.querySelector('p');
+    const btns = ctaBanner.querySelectorAll('.hero-cta-row a');
+    if (h2) h2.textContent = t('site.cta.title');
+    if (p) p.textContent = t('site.cta.desc');
+    setLabelPreservingSvg(btns[0] ?? null, t('site.cta.play'));
+    if (btns[1]) btns[1].textContent = t('site.cta.wiki');
+  }
+
+  // 11. Footer
+  const footerAbout = document.querySelector('.footer-about p');
+  if (footerAbout) footerAbout.textContent = t('site.footer.about');
+  const footerCols = document.querySelectorAll('.footer-col');
+  if (footerCols[0]) {
+    const h4 = footerCols[0].querySelector('h4');
+    if (h4) h4.textContent = t('site.footer.gameGuides');
+    const links = footerCols[0].querySelectorAll('a');
+    if (links[0]) links[0].textContent = t('site.footer.playClient');
+    if (links[1]) links[1].textContent = t('site.drawer.highscores');
+    if (links[2]) links[2].textContent = t('site.drawer.market');
+    if (links[3]) links[3].textContent = t('site.footer.officialWiki');
+    if (links[4]) links[4].textContent = t('site.footer.videoShots');
+  }
+  if (footerCols[1]) {
+    const h4 = footerCols[1].querySelector('h4');
+    if (h4) h4.textContent = t('site.footer.project');
+    const links = footerCols[1].querySelectorAll('a');
+    if (links[1]) links[1].textContent = t('site.drawer.license');
+  }
+}
+
 async function fetchLiveStats(): Promise<void> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 5000);
@@ -67,34 +531,35 @@ async function fetchLiveStats(): Promise<void> {
         : null;
 
     if (online !== null) {
-      setStatElements('onlinePlayers', numberFmt.format(online));
+      setStatElements('onlinePlayers', formatNumber(online));
     }
     if (typeof data.totalAccounts === 'number') {
-      setStatElements('totalAccounts', numberFmt.format(data.totalAccounts));
+      setStatElements('totalAccounts', formatNumber(data.totalAccounts));
     }
     const npcs = typeof data.npcs === 'number' ? data.npcs : data.npcCount;
     if (typeof npcs === 'number') {
-      setStatElements('npcs', numberFmt.format(npcs));
+      setStatElements('npcs', formatNumber(npcs));
     }
     if (typeof data.quests === 'number') {
-      setStatElements('quests', numberFmt.format(data.quests));
+      setStatElements('quests', formatNumber(data.quests));
     }
     if (typeof data.skills === 'number') {
-      setStatElements('skills', numberFmt.format(data.skills));
+      setStatElements('skills', formatNumber(data.skills));
     }
     if (typeof data.dungeons === 'number') {
-      setStatElements('dungeons', numberFmt.format(data.dungeons));
+      setStatElements('dungeons', formatNumber(data.dungeons));
     }
     if (typeof data.items === 'number') {
-      setStatElements('items', numberFmt.format(data.items));
+      setStatElements('items', formatNumber(data.items));
     }
     if (typeof data.uptimeSec === 'number') {
       setStatElements('uptime', formatUptime(data.uptimeSec));
     }
 
+    realmOnlineReceived = true;
     const statusLabel = document.getElementById('live-status-label');
     if (statusLabel) {
-      statusLabel.textContent = 'Realm Online';
+      statusLabel.textContent = t('site.hero.realmOnline');
     }
   } catch {
     // Graceful fallback: static default realm counts remain visible.
@@ -170,7 +635,9 @@ function initHeroBackdropVideo(): void {
 
   const updateToggleLabel = (): void => {
     if (!toggleLabel) return;
-    toggleLabel.textContent = heroVideo.paused ? 'Play Backdrop' : 'Pause Backdrop';
+    toggleLabel.textContent = heroVideo.paused
+      ? t('site.hero.playBackdrop')
+      : t('site.hero.pauseBackdrop');
     toggleBtn.setAttribute('aria-pressed', heroVideo.paused ? 'true' : 'false');
   };
 
@@ -201,14 +668,12 @@ function initHeroBackdropVideo(): void {
     }
   });
 
-  // Pause hero video while main showcase video plays
   if (showcaseVideo) {
     showcaseVideo.addEventListener('play', () => {
       if (!heroVideo.paused) heroVideo.pause();
     });
   }
 
-  // Pause hero video when scrolled out of view
   const heroEl = document.getElementById('hero');
   if (heroEl && 'IntersectionObserver' in window) {
     const observer = new IntersectionObserver(
@@ -226,11 +691,9 @@ function initHeroBackdropVideo(): void {
     observer.observe(heroEl);
   }
 
-  // Kick off ambient muted playback once DOM is settled
   heroVideo.muted = true;
   heroVideo.playsInline = true;
   void heroVideo.play().catch(() => {
-    // Autoplay blocked by browser policy — poster image remains crisp
     toggleBtn.classList.add('is-hidden');
   });
 }
@@ -399,16 +862,18 @@ function initLightbox(): void {
   let touchStartX = 0;
 
   const preloadNeighbor = (idx: number): void => {
-    const item = GALLERY_SCREENSHOTS[(idx + GALLERY_SCREENSHOTS.length) % GALLERY_SCREENSHOTS.length];
+    const shots = getGalleryScreenshots(getLang());
+    const item = shots[(idx + shots.length) % shots.length];
     if (!item) return;
     const pre = new Image();
     pre.src = item.src;
   };
 
   const renderSlide = (index: number): void => {
-    const total = GALLERY_SCREENSHOTS.length;
+    const shots = getGalleryScreenshots(getLang());
+    const total = shots.length;
     currentIndex = ((index % total) + total) % total;
-    const shot = GALLERY_SCREENSHOTS[currentIndex];
+    const shot = shots[currentIndex];
     if (!shot) return;
 
     img.src = shot.src;
@@ -489,17 +954,29 @@ function initLightbox(): void {
       renderSlide(currentIndex + 1);
     }
   });
+
+  onLangChange(() => {
+    if (modal.classList.contains('is-open')) {
+      renderSlide(currentIndex);
+    }
+  });
 }
 
 function bootstrap(): void {
   if (handleResetTokenRedirect()) return;
 
+  initLanguageSwitchers();
   initHeaderAndMobileNav();
   initHeroBackdropVideo();
   initHeroEmbers();
   initScrollReveal();
   initLightbox();
   initLivePortals();
+
+  applySiteTranslations();
+  onLangChange(() => {
+    applySiteTranslations();
+  });
 
   if (window.location.hash.length > 1) {
     const target = document.getElementById(window.location.hash.slice(1));

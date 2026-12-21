@@ -1067,6 +1067,10 @@ export const MAX_SECTOR_GROUND = 48;
 export const MAX_SECTOR_HITSPLATS = 48;
 export const MAX_SECTOR_PROJECTILES = 32;
 export const MAX_SECTOR_OVERHEADS = 24;
+export const SPECTATOR_MAX_FLY_Y = 45;
+export const SPECTATOR_MIN_SPEED = 1;
+export const SPECTATOR_MAX_SPEED = 5;
+export const SPECTATOR_DEFAULT_SPEED = 2;
 
 export interface NpcPublicState {
   id: number;

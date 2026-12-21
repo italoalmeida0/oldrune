@@ -10,11 +10,86 @@ import {
   SKIN_COLORS,
   TORSO_COLORS,
 } from '../../../shared/types.js';
+import { formatNumber, getLang, onLangChange, t } from '../i18n/index.js';
 
-const BEARD_LABELS = ['Clean', 'Full Beard', 'Trimmed'] as const;
-const TORSO_LABELS = ['Tunic', 'Vest', 'Shirt', 'Jerkin'] as const;
-const LEGS_LABELS = ['Trousers', 'Flared', 'Breeches', 'Skirt'] as const;
-const HAIR_LABELS = ['Short', 'Long', 'Spiky', 'Ponytail', 'Bald'] as const;
+const BEARD_LABELS_BY_LANG = {
+  en: ['Clean', 'Full Beard', 'Trimmed'],
+  'pt-BR': ['Liso', 'Cheia', 'Aparada'],
+  es: ['Afeitado', 'Completa', 'Recortada'],
+} as const;
+const TORSO_LABELS_BY_LANG = {
+  en: ['Tunic', 'Vest', 'Shirt', 'Jerkin'],
+  'pt-BR': ['Túnica', 'Colete', 'Camisa', 'Gibão'],
+  es: ['Túnica', 'Chaleco', 'Camisa', 'Jubón'],
+} as const;
+const LEGS_LABELS_BY_LANG = {
+  en: ['Trousers', 'Flared', 'Breeches', 'Skirt'],
+  'pt-BR': ['Calça', 'Larga', 'Culote', 'Saia'],
+  es: ['Pantalón', 'Ancho', 'Calzas', 'Falda'],
+} as const;
+const HAIR_LABELS_BY_LANG = {
+  en: ['Short', 'Long', 'Spiky', 'Ponytail', 'Bald'],
+  'pt-BR': ['Curto', 'Longo', 'Espetado', 'Rabo', 'Careca'],
+  es: ['Corto', 'Largo', 'Puntiagudo', 'Coleta', 'Calvo'],
+} as const;
+
+const MAKEOVER_COPY = {
+  en: {
+    design: 'Design',
+    colours: 'Colours',
+    headHair: 'Head / Hair',
+    jawBeard: 'Jaw / Beard',
+    feet: 'Feet',
+    randomize: 'Randomize',
+    rotateL: '◄ Rotate',
+    rotateR: 'Rotate ►',
+    male: '♂ Male',
+    female: '♀ Female',
+    none: 'None',
+    free: 'Free',
+    fee: 'Fee',
+    confirm: 'Confirm',
+    skipTip: 'Skip Tutorial Island and go straight to Lumbridge',
+  },
+  'pt-BR': {
+    design: 'Estilo',
+    colours: 'Cores',
+    headHair: 'Cabeça / Cabelo',
+    jawBeard: 'Barba',
+    feet: 'Pés',
+    randomize: 'Aleatório',
+    rotateL: '◄ Girar',
+    rotateR: 'Girar ►',
+    male: '♂ Masc.',
+    female: '♀ Fem.',
+    none: 'Nenhuma',
+    free: 'Grátis',
+    fee: 'Taxa',
+    confirm: 'Confirmar',
+    skipTip: 'Pular Tutorial Island e ir direto para Lumbridge',
+  },
+  es: {
+    design: 'Diseño',
+    colours: 'Colores',
+    headHair: 'Cabeza / Pelo',
+    jawBeard: 'Barba',
+    feet: 'Pies',
+    randomize: 'Aleatorio',
+    rotateL: '◄ Girar',
+    rotateR: 'Girar ►',
+    male: '♂ Masc.',
+    female: '♀ Fem.',
+    none: 'Ninguna',
+    free: 'Gratis',
+    fee: 'Costo',
+    confirm: 'Confirmar',
+    skipTip: 'Saltar Tutorial Island e ir directo a Lumbridge',
+  },
+} as const;
+
+function mCopy() {
+  return MAKEOVER_COPY[getLang()];
+}
 
 export type MakeoverSalonKind = 'tutorial' | 'hair' | 'clothes' | 'makeover';
 
@@ -33,6 +108,11 @@ export class MakeoverModal {
   private readonly skipTutorialBtn: HTMLButtonElement;
   private readonly closeBtn: HTMLButtonElement;
   private readonly acceptBtn: HTMLButtonElement;
+  private readonly leftTitleEl: HTMLDivElement;
+  private readonly colorTitleEl: HTMLDivElement;
+  private readonly randBtn: HTMLButtonElement;
+  private readonly rotLBtn: HTMLButtonElement;
+  private readonly rotRBtn: HTMLButtonElement;
   private readonly fallback2dCanvas: HTMLCanvasElement;
   private readonly preview3dCanvas: HTMLCanvasElement;
   private appearance: PlayerAppearance = { ...DEFAULT_APPEARANCE };
@@ -43,10 +123,13 @@ export class MakeoverModal {
   private useExternal3dPreview = false;
 
   private partLabels = new Map<string, HTMLSpanElement>();
+  private partTitles = new Map<string, HTMLElement>();
   private colorSwatches = new Map<string, HTMLDivElement>();
+  private colorTitles = new Map<string, HTMLSpanElement>();
   private maleBtn!: HTMLButtonElement;
   private femaleBtn!: HTMLButtonElement;
   private beardRow!: HTMLDivElement;
+  private unsubLang: () => void;
 
   constructor(private readonly hostStage: HTMLElement, private readonly cb: MakeoverCallbacks) {
     this.root = document.createElement('div');
@@ -56,7 +139,7 @@ export class MakeoverModal {
     const titlebar = document.createElement('div');
     titlebar.className = 'osrs-modal-titlebar';
     this.titleSpan = document.createElement('span');
-    this.titleSpan.textContent = 'Design Your Character';
+    this.titleSpan.textContent = t('makeover.title');
     const rightHdr = document.createElement('div');
     rightHdr.style.display = 'flex';
     rightHdr.style.alignItems = 'center';
@@ -69,8 +152,8 @@ export class MakeoverModal {
     this.skipTutorialBtn.type = 'button';
     this.skipTutorialBtn.className = 'osrs-stone-btn osrs-skip-tutorial-banner-btn';
     this.skipTutorialBtn.dataset.skipTutorialBtn = 'makeover';
-    this.skipTutorialBtn.textContent = 'Skip Tutorial';
-    this.skipTutorialBtn.title = 'Skip Tutorial Island and go straight to Lumbridge';
+    this.skipTutorialBtn.textContent = t('settings.skipTutorialNow');
+    this.skipTutorialBtn.title = mCopy().skipTip;
     this.skipTutorialBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.skipTutorialBtn.disabled = true;
@@ -99,51 +182,76 @@ export class MakeoverModal {
     leftCol.style.flexDirection = 'column';
     leftCol.style.gap = '7px';
 
-    const leftTitle = document.createElement('div');
-    leftTitle.className = 'osrs-b12 osrs-shadow';
-    leftTitle.style.textAlign = 'center';
-    leftTitle.style.color = '#FFFF00';
-    leftTitle.textContent = 'Design';
-    leftCol.appendChild(leftTitle);
+    this.leftTitleEl = document.createElement('div');
+    this.leftTitleEl.className = 'osrs-b12 osrs-shadow';
+    this.leftTitleEl.style.textAlign = 'center';
+    this.leftTitleEl.style.color = '#FFFF00';
+    this.leftTitleEl.textContent = mCopy().design;
+    leftCol.appendChild(this.leftTitleEl);
 
     leftCol.appendChild(
-      this.createCyclerRow('Head / Hair', 'hairStyle', () => HAIR_LABELS[this.appearance.hairStyle] ?? 'Short', (dir) => {
-        this.appearance.hairStyle = (this.appearance.hairStyle + dir + HAIR_STYLE_NAMES.length) % HAIR_STYLE_NAMES.length;
-      })
+      this.createCyclerRow(
+        mCopy().headHair,
+        'hairStyle',
+        () => HAIR_LABELS_BY_LANG[getLang()][this.appearance.hairStyle] ?? 'Short',
+        (dir) => {
+          this.appearance.hairStyle =
+            (this.appearance.hairStyle + dir + HAIR_STYLE_NAMES.length) % HAIR_STYLE_NAMES.length;
+        }
+      )
     );
 
-    this.beardRow = this.createCyclerRow('Jaw / Beard', 'beardStyle', () => BEARD_LABELS[this.appearance.beardStyle] ?? 'Clean', (dir) => {
-      if (this.appearance.gender === 1) return;
-      this.appearance.beardStyle = (this.appearance.beardStyle + dir + BEARD_LABELS.length) % BEARD_LABELS.length;
-    });
+    this.beardRow = this.createCyclerRow(
+      mCopy().jawBeard,
+      'beardStyle',
+      () => BEARD_LABELS_BY_LANG[getLang()][this.appearance.beardStyle] ?? 'Clean',
+      (dir) => {
+        if (this.appearance.gender === 1) return;
+        const count = BEARD_LABELS_BY_LANG.en.length;
+        this.appearance.beardStyle = (this.appearance.beardStyle + dir + count) % count;
+      }
+    );
     leftCol.appendChild(this.beardRow);
 
     leftCol.appendChild(
-      this.createCyclerRow('Torso', 'torsoStyle', () => TORSO_LABELS[this.appearance.torsoStyle] ?? 'Tunic', (dir) => {
-        this.appearance.torsoStyle = (this.appearance.torsoStyle + dir + TORSO_LABELS.length) % TORSO_LABELS.length;
-      })
+      this.createCyclerRow(
+        t('makeover.torso'),
+        'torsoStyle',
+        () => TORSO_LABELS_BY_LANG[getLang()][this.appearance.torsoStyle] ?? 'Tunic',
+        (dir) => {
+          const count = TORSO_LABELS_BY_LANG.en.length;
+          this.appearance.torsoStyle = (this.appearance.torsoStyle + dir + count) % count;
+        }
+      )
     );
 
     leftCol.appendChild(
-      this.createCyclerRow('Legs', 'legsStyle', () => LEGS_LABELS[this.appearance.legsStyle] ?? 'Trousers', (dir) => {
-        this.appearance.legsStyle = (this.appearance.legsStyle + dir + LEGS_LABELS.length) % LEGS_LABELS.length;
-      })
+      this.createCyclerRow(
+        t('makeover.legs'),
+        'legsStyle',
+        () => LEGS_LABELS_BY_LANG[getLang()][this.appearance.legsStyle] ?? 'Trousers',
+        (dir) => {
+          const count = LEGS_LABELS_BY_LANG.en.length;
+          this.appearance.legsStyle = (this.appearance.legsStyle + dir + count) % count;
+        }
+      )
     );
 
     // Randomize button
-    const randBtn = document.createElement('button');
-    randBtn.type = 'button';
-    randBtn.className = 'osrs-stone-btn';
-    randBtn.style.marginTop = '4px';
-    randBtn.textContent = 'Randomize';
-    randBtn.addEventListener('click', () => {
+    this.randBtn = document.createElement('button');
+    this.randBtn.type = 'button';
+    this.randBtn.className = 'osrs-stone-btn';
+    this.randBtn.dataset.makeoverCtrl = 'randomize';
+    this.randBtn.style.marginTop = '4px';
+    this.randBtn.textContent = mCopy().randomize;
+    this.randBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.appearance = {
         gender: this.appearance.gender,
         hairStyle: Math.floor(Math.random() * HAIR_STYLE_NAMES.length),
-        beardStyle: this.appearance.gender === 0 ? Math.floor(Math.random() * BEARD_LABELS.length) : 0,
-        torsoStyle: Math.floor(Math.random() * TORSO_LABELS.length),
-        legsStyle: Math.floor(Math.random() * LEGS_LABELS.length),
+        beardStyle: this.appearance.gender === 0 ? Math.floor(Math.random() * BEARD_LABELS_BY_LANG.en.length) : 0,
+        torsoStyle: Math.floor(Math.random() * TORSO_LABELS_BY_LANG.en.length),
+        legsStyle: Math.floor(Math.random() * LEGS_LABELS_BY_LANG.en.length),
         skinColor: Math.floor(Math.random() * SKIN_COLORS.length),
         hairColor: Math.floor(Math.random() * HAIR_COLORS.length),
         torsoColor: Math.floor(Math.random() * TORSO_COLORS.length),
@@ -152,7 +260,7 @@ export class MakeoverModal {
       };
       this.syncUi();
     });
-    leftCol.appendChild(randBtn);
+    leftCol.appendChild(this.randBtn);
 
     // --- CENTER COLUMN: Live Character Preview + Rotate + Accept ---
     const centerCol = document.createElement('div');
@@ -200,28 +308,30 @@ export class MakeoverModal {
     rotRow.style.display = 'flex';
     rotRow.style.gap = '8px';
 
-    const rotL = document.createElement('button');
-    rotL.type = 'button';
-    rotL.className = 'osrs-stone-btn';
-    rotL.textContent = '◄ Rotate';
-    rotL.addEventListener('click', () => {
+    this.rotLBtn = document.createElement('button');
+    this.rotLBtn.type = 'button';
+    this.rotLBtn.className = 'osrs-stone-btn';
+    this.rotLBtn.dataset.makeoverCtrl = 'rotateLeft';
+    this.rotLBtn.textContent = mCopy().rotateL;
+    this.rotLBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.yawDeg = (this.yawDeg - 45 + 360) % 360;
       this.renderPreview();
     });
 
-    const rotR = document.createElement('button');
-    rotR.type = 'button';
-    rotR.className = 'osrs-stone-btn';
-    rotR.textContent = 'Rotate ►';
-    rotR.addEventListener('click', () => {
+    this.rotRBtn = document.createElement('button');
+    this.rotRBtn.type = 'button';
+    this.rotRBtn.className = 'osrs-stone-btn';
+    this.rotRBtn.dataset.makeoverCtrl = 'rotateRight';
+    this.rotRBtn.textContent = mCopy().rotateR;
+    this.rotRBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.yawDeg = (this.yawDeg + 45) % 360;
       this.renderPreview();
     });
 
-    rotRow.appendChild(rotL);
-    rotRow.appendChild(rotR);
+    rotRow.appendChild(this.rotLBtn);
+    rotRow.appendChild(this.rotRBtn);
     centerCol.appendChild(rotRow);
 
     this.acceptBtn = document.createElement('button');
@@ -230,7 +340,7 @@ export class MakeoverModal {
     this.acceptBtn.style.width = '144px';
     this.acceptBtn.style.height = '28px';
     this.acceptBtn.style.fontSize = '12px';
-    this.acceptBtn.textContent = 'Accept';
+    this.acceptBtn.textContent = t('makeover.accept');
     this.acceptBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       const snap = { ...this.appearance };
@@ -257,8 +367,9 @@ export class MakeoverModal {
 
     this.maleBtn = document.createElement('button');
     this.maleBtn.type = 'button';
+    this.maleBtn.dataset.makeoverCtrl = 'genderMale';
     this.maleBtn.className = 'osrs-stone-btn active';
-    this.maleBtn.textContent = '♂ Male';
+    this.maleBtn.textContent = mCopy().male;
     this.maleBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.appearance.gender = 0;
@@ -267,8 +378,9 @@ export class MakeoverModal {
 
     this.femaleBtn = document.createElement('button');
     this.femaleBtn.type = 'button';
+    this.femaleBtn.dataset.makeoverCtrl = 'genderFemale';
     this.femaleBtn.className = 'osrs-stone-btn';
-    this.femaleBtn.textContent = '♀ Female';
+    this.femaleBtn.textContent = mCopy().female;
     this.femaleBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.appearance.gender = 1;
@@ -280,36 +392,36 @@ export class MakeoverModal {
     genderRow.appendChild(this.femaleBtn);
     rightCol.appendChild(genderRow);
 
-    const colorTitle = document.createElement('div');
-    colorTitle.className = 'osrs-b12 osrs-shadow';
-    colorTitle.style.textAlign = 'center';
-    colorTitle.style.color = '#FFFF00';
-    colorTitle.style.marginTop = '2px';
-    colorTitle.textContent = 'Colours';
-    rightCol.appendChild(colorTitle);
+    this.colorTitleEl = document.createElement('div');
+    this.colorTitleEl.className = 'osrs-b12 osrs-shadow';
+    this.colorTitleEl.style.textAlign = 'center';
+    this.colorTitleEl.style.color = '#FFFF00';
+    this.colorTitleEl.style.marginTop = '2px';
+    this.colorTitleEl.textContent = mCopy().colours;
+    rightCol.appendChild(this.colorTitleEl);
 
     rightCol.appendChild(
-      this.createColorRow('Skin', 'skinColor', SKIN_COLORS, (dir) => {
+      this.createColorRow(t('makeover.skin'), 'skinColor', SKIN_COLORS, (dir) => {
         this.appearance.skinColor = (this.appearance.skinColor + dir + SKIN_COLORS.length) % SKIN_COLORS.length;
       })
     );
     rightCol.appendChild(
-      this.createColorRow('Hair', 'hairColor', HAIR_COLORS, (dir) => {
+      this.createColorRow(t('makeover.hair'), 'hairColor', HAIR_COLORS, (dir) => {
         this.appearance.hairColor = (this.appearance.hairColor + dir + HAIR_COLORS.length) % HAIR_COLORS.length;
       })
     );
     rightCol.appendChild(
-      this.createColorRow('Torso', 'torsoColor', TORSO_COLORS, (dir) => {
+      this.createColorRow(t('makeover.torso'), 'torsoColor', TORSO_COLORS, (dir) => {
         this.appearance.torsoColor = (this.appearance.torsoColor + dir + TORSO_COLORS.length) % TORSO_COLORS.length;
       })
     );
     rightCol.appendChild(
-      this.createColorRow('Legs', 'legsColor', LEGS_COLORS, (dir) => {
+      this.createColorRow(t('makeover.legs'), 'legsColor', LEGS_COLORS, (dir) => {
         this.appearance.legsColor = (this.appearance.legsColor + dir + LEGS_COLORS.length) % LEGS_COLORS.length;
       })
     );
     rightCol.appendChild(
-      this.createColorRow('Feet', 'feetColor', FEET_COLORS, (dir) => {
+      this.createColorRow(mCopy().feet, 'feetColor', FEET_COLORS, (dir) => {
         this.appearance.feetColor = (this.appearance.feetColor + dir + FEET_COLORS.length) % FEET_COLORS.length;
       })
     );
@@ -320,7 +432,61 @@ export class MakeoverModal {
     this.root.appendChild(body);
     this.hostStage.appendChild(this.root);
 
+    this.unsubLang = onLangChange(() => {
+      this.applyLocaleLabels();
+      this.syncUi();
+    });
+
     this.syncUi();
+  }
+
+  private applyLocaleLabels(): void {
+    const c = mCopy();
+    this.leftTitleEl.textContent = c.design;
+    this.colorTitleEl.textContent = c.colours;
+    this.randBtn.textContent = c.randomize;
+    this.rotLBtn.textContent = c.rotateL;
+    this.rotRBtn.textContent = c.rotateR;
+    this.maleBtn.textContent = c.male;
+    this.femaleBtn.textContent = c.female;
+    this.skipTutorialBtn.textContent = t('settings.skipTutorialNow');
+    this.skipTutorialBtn.title = c.skipTip;
+
+    const setTitle = (k: string, text: string) => {
+      const el = this.partTitles.get(k);
+      if (el) el.textContent = text;
+    };
+    setTitle('hairStyle', c.headHair);
+    setTitle('beardStyle', c.jawBeard);
+    setTitle('torsoStyle', t('makeover.torso'));
+    setTitle('legsStyle', t('makeover.legs'));
+
+    const setColTitle = (k: string, text: string) => {
+      const el = this.colorTitles.get(k);
+      if (el) el.textContent = text;
+    };
+    setColTitle('skinColor', t('makeover.skin'));
+    setColTitle('hairColor', t('makeover.hair'));
+    setColTitle('torsoColor', t('makeover.torso'));
+    setColTitle('legsColor', t('makeover.legs'));
+    setColTitle('feetColor', c.feet);
+
+    if (this.mode === 'tutorial') {
+      this.titleSpan.textContent = t('makeover.title');
+      this.subtitleSpan.textContent = 'Tutorial Island';
+      this.acceptBtn.textContent = t('makeover.accept');
+    } else {
+      this.titleSpan.textContent =
+        this.mode === 'hair'
+          ? 'Falador Hairdresser'
+          : this.mode === 'clothes'
+            ? "Thessalia's Fine Clothes"
+            : 'Makeover Mage';
+      this.subtitleSpan.textContent =
+        this.costGp > 0 ? `${c.fee}: ${formatNumber(this.costGp)} gp` : c.free;
+      this.acceptBtn.textContent =
+        this.costGp > 0 ? `${c.confirm} (${formatNumber(this.costGp)} gp)` : c.confirm;
+    }
   }
 
   private createCyclerRow(
@@ -339,6 +505,7 @@ export class MakeoverModal {
     head.style.color = '#FF981F';
     head.style.textAlign = 'center';
     head.textContent = title;
+    this.partTitles.set(key, head);
     wrap.appendChild(head);
 
     const row = document.createElement('div');
@@ -349,6 +516,7 @@ export class MakeoverModal {
 
     const prev = document.createElement('button');
     prev.type = 'button';
+    prev.dataset.makeoverCtrl = `${key}:prev`;
     prev.className = 'osrs-stone-btn';
     prev.style.padding = '1px 6px';
     prev.textContent = '<';
@@ -366,6 +534,7 @@ export class MakeoverModal {
 
     const next = document.createElement('button');
     next.type = 'button';
+    next.dataset.makeoverCtrl = `${key}:next`;
     next.className = 'osrs-stone-btn';
     next.style.padding = '1px 6px';
     next.textContent = '>';
@@ -398,6 +567,7 @@ export class MakeoverModal {
 
     const prev = document.createElement('button');
     prev.type = 'button';
+    prev.dataset.makeoverCtrl = `${key}:prev`;
     prev.className = 'osrs-stone-btn';
     prev.style.padding = '1px 5px';
     prev.textContent = '<';
@@ -423,12 +593,14 @@ export class MakeoverModal {
     name.className = 'osrs-p11 osrs-shadow';
     name.style.color = '#E6D8B5';
     name.textContent = title;
+    this.colorTitles.set(key, name);
 
     mid.appendChild(swatch);
     mid.appendChild(name);
 
     const next = document.createElement('button');
     next.type = 'button';
+    next.dataset.makeoverCtrl = `${key}:next`;
     next.className = 'osrs-stone-btn';
     next.style.padding = '1px 5px';
     next.textContent = '>';
@@ -457,12 +629,10 @@ export class MakeoverModal {
   open(initial?: PlayerAppearance): void {
     this.mode = 'tutorial';
     this.costGp = 0;
-    this.titleSpan.textContent = 'Design Your Character';
-    this.subtitleSpan.textContent = 'Tutorial Island';
     this.skipTutorialBtn.style.display = 'inline-flex';
     this.skipTutorialBtn.disabled = false;
     this.closeBtn.style.display = 'none';
-    this.acceptBtn.textContent = 'Accept';
+    this.applyLocaleLabels();
     this.appearance = initial ? { ...initial } : { ...DEFAULT_APPEARANCE };
     this.visible = true;
     if (!this.root.isConnected) {
@@ -476,15 +646,8 @@ export class MakeoverModal {
     this.mode = mode;
     this.costGp = Math.max(0, costGp);
     this.skipTutorialBtn.style.display = 'none';
-    this.titleSpan.textContent =
-      mode === 'hair'
-        ? 'Falador Hairdresser'
-        : mode === 'clothes'
-          ? "Thessalia's Fine Clothes"
-          : 'Makeover Mage';
-    this.subtitleSpan.textContent = this.costGp > 0 ? `Fee: ${this.costGp.toLocaleString('en-US')} gp` : 'Free';
     this.closeBtn.style.display = 'inline-flex';
-    this.acceptBtn.textContent = this.costGp > 0 ? `Confirm (${this.costGp} gp)` : 'Confirm';
+    this.applyLocaleLabels();
     this.appearance = initial ? { ...initial } : { ...DEFAULT_APPEARANCE };
     this.visible = true;
     if (!this.root.isConnected) {
@@ -504,6 +667,7 @@ export class MakeoverModal {
   }
 
   private syncUi(): void {
+    const lang = getLang();
     this.maleBtn.classList.toggle('active', this.appearance.gender === 0);
     this.femaleBtn.classList.toggle('active', this.appearance.gender === 1);
     this.beardRow.style.opacity = this.appearance.gender === 1 ? '0.45' : '1';
@@ -512,10 +676,15 @@ export class MakeoverModal {
       const el = this.partLabels.get(k);
       if (el) el.textContent = text;
     };
-    setLbl('hairStyle', HAIR_LABELS[this.appearance.hairStyle] ?? 'Short');
-    setLbl('beardStyle', this.appearance.gender === 1 ? 'None' : BEARD_LABELS[this.appearance.beardStyle] ?? 'Clean');
-    setLbl('torsoStyle', TORSO_LABELS[this.appearance.torsoStyle] ?? 'Tunic');
-    setLbl('legsStyle', LEGS_LABELS[this.appearance.legsStyle] ?? 'Trousers');
+    setLbl('hairStyle', HAIR_LABELS_BY_LANG[lang][this.appearance.hairStyle] ?? 'Short');
+    setLbl(
+      'beardStyle',
+      this.appearance.gender === 1
+        ? mCopy().none
+        : BEARD_LABELS_BY_LANG[lang][this.appearance.beardStyle] ?? 'Clean'
+    );
+    setLbl('torsoStyle', TORSO_LABELS_BY_LANG[lang][this.appearance.torsoStyle] ?? 'Tunic');
+    setLbl('legsStyle', LEGS_LABELS_BY_LANG[lang][this.appearance.legsStyle] ?? 'Trousers');
 
     const setSwatch = (k: string, col: string) => {
       const el = this.colorSwatches.get(k);
@@ -710,6 +879,7 @@ export class MakeoverModal {
   }
 
   destroy(): void {
+    this.unsubLang();
     this.root.remove();
   }
 }

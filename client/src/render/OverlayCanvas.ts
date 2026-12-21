@@ -6,10 +6,12 @@
 // - Iconic 2007 Overhead Public Chat (12 colors x 6 effects, stored<=48 LRU preserving selfId, drawn<=18 w/ 2-row vertical de-overlap!)
 // - Animated 4-Frame Yellow X (walk) & Red X (action) Click Crosshairs (cap 16)!
 
-import { HitsplatEvent, HitsplatKind, OverheadChat } from '../../../shared/index.js';
+import { HitsplatEvent, HitsplatKind, OverheadChat, Plane, WorldMapData, getTileHeight } from '../../../shared/index.js';
 import type { SceneManager, ScreenProjectionOut } from './SceneManager.js';
 import type { TrackedPlayerVisual } from './CharacterRenderer.js';
 import type { TrackedNpcVisual } from './NpcRenderer.js';
+import type { TrackedGroundItemVisual } from './GroundItemRenderer.js';
+import type { GroundMarkerDef, QuestBeaconTarget } from './VfxRenderer.js';
 
 interface ActiveHitsplat {
   targetKind: 0 | 1;
@@ -121,8 +123,34 @@ const MAX_DRAWN_ADMIN_BADGES = 16;
 const MAX_STORED_HITSPLATS = 96;
 const MAX_DRAWN_HITSPLATS = 48;
 const MAX_CLICK_CROSSHAIRS = 16;
+const MAX_DRAWN_GROUND_ITEM_LABELS = 28;
+const MAX_GROUND_LABELS_PER_TILE = 5;
 const CHAT_MAX_STACK_ROWS = 2;
 const CHAT_ROW_STEP_PX = 15;
+
+interface GroundLabelEntry {
+  item: TrackedGroundItemVisual;
+  totalGp: number;
+  label: string;
+  color: string;
+  tileKey: number;
+}
+
+function formatCompactGp(n: number): string {
+  if (n >= 10_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(Math.round(n));
+}
+
+function resolveGroundItemTierColor(totalGp: number): string {
+  if (totalGp >= 1_000_000) return '#FFD700'; // 1M+ Gold
+  if (totalGp >= 100_000) return '#D070FF'; // 100K+ Violet
+  if (totalGp >= 10_000) return '#44E5FF'; // 10K+ Cyan
+  if (totalGp >= 1_000) return '#66FF66'; // 1K+ Green
+  return '#FFFFFF'; // <1K Crisp White
+}
 
 interface ScreenBox {
   x1: number;
@@ -158,6 +186,14 @@ export class OverlayCanvas {
   private lastDrawnHpBars = 0;
   private lastDrawnHitsplats = 0;
   private touchHoldRing: { x: number; y: number; progress: number } | null = null;
+  private groundItemsOverlayEnabled = true;
+  private readonly groundLabelsBuf: GroundLabelEntry[] = [];
+  private readonly groundTileStacks = new Map<number, number>();
+  private readonly groundTileAnchors = new Map<number, { x: number; y: number } | null>();
+  private worldMap: WorldMapData | null = null;
+  private activePlane: Plane = 0;
+  private groundMarkers: readonly GroundMarkerDef[] = [];
+  private questHelperTarget: QuestBeaconTarget | null = null;
 
   constructor(parent: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -354,12 +390,33 @@ export class OverlayCanvas {
     return Math.max(0.35, this.getNpcHeadHeight(n) * 0.56);
   }
 
+  public setGroundItemsOverlayEnabled(enabled: boolean): void {
+    this.groundItemsOverlayEnabled = enabled;
+  }
+
+  public setWorldMap(worldMap: WorldMapData): void {
+    this.worldMap = worldMap;
+  }
+
+  public setActivePlane(plane: Plane): void {
+    this.activePlane = plane;
+  }
+
+  public setGroundMarkers(markers: readonly GroundMarkerDef[]): void {
+    this.groundMarkers = markers;
+  }
+
+  public setQuestHelperTarget(target: QuestBeaconTarget | null): void {
+    this.questHelperTarget = target;
+  }
+
   public render(
     sceneManager: SceneManager,
     players: Iterable<TrackedPlayerVisual>,
     npcs: Iterable<TrackedNpcVisual>,
     getPlayer: (id: number) => TrackedPlayerVisual | undefined,
-    getNpc: (id: number) => TrackedNpcVisual | undefined
+    getNpc: (id: number) => TrackedNpcVisual | undefined,
+    groundItems?: Iterable<TrackedGroundItemVisual>
   ): void {
     // Auto-sync canvas size & DPR on live Mobile orientation flips, Desktop<->Mobile switch, or monitor DPR change!
     const clientW = Math.round(this.canvas.clientWidth);
@@ -617,7 +674,20 @@ export class OverlayCanvas {
     }
     this.lastDrawnChats = placedChatCount;
 
-    // 5. Animated Yellow X & Red X Click Crosshairs
+    // 5. RuneLite Ground Items Value Overlay (value-tiered floating tags w/ same-tile stacking!)
+    if (this.groundItemsOverlayEnabled && groundItems) {
+      this.drawGroundItemsOverlay(ctx, sceneManager, groundItems);
+    }
+
+    // 5b. Wave 15 RuneLite Ground Marker Custom Labels & Quest Helper Directional Pointer Pill
+    if (this.groundMarkers.length > 0) {
+      this.drawGroundMarkerLabels(ctx, sceneManager);
+    }
+    if (this.questHelperTarget) {
+      this.drawQuestHelperIndicator(ctx, sceneManager, this.questHelperTarget);
+    }
+
+    // 6. Animated Yellow X & Red X Click Crosshairs
     for (let i = this.crosshairs.length - 1; i >= 0; i--) {
       const ch = this.crosshairs[i];
       const elapsed = now - ch.createdMs;
@@ -628,10 +698,271 @@ export class OverlayCanvas {
       this.drawClickCrosshair(ctx, ch.x, ch.y, ch.kind, elapsed / ch.durationMs);
     }
 
-    // 6. Crisp Mobile Touch Long-Press Expanding Ring Feedback (#638)
+    // 7. Crisp Mobile Touch Long-Press Expanding Ring Feedback (#638)
     if (this.touchHoldRing) {
       this.drawTouchHoldRing(ctx, this.touchHoldRing.x, this.touchHoldRing.y, this.touchHoldRing.progress);
     }
+  }
+
+  private drawGroundItemsOverlay(
+    ctx: CanvasRenderingContext2D,
+    sceneManager: SceneManager,
+    groundItems: Iterable<TrackedGroundItemVisual>
+  ): void {
+    this.groundLabelsBuf.length = 0;
+    for (const g of groundItems) {
+      if (!g.mesh.visible) continue;
+      const def = g.itemDef;
+      const isCoins = def?.id === 'coins';
+      const unitVal = isCoins ? 1 : Math.max(0, def?.value ?? 0);
+      const totalGp = unitVal * g.state.qty;
+      const baseName = def ? (g.state.noted ? `${def.name} (noted)` : def.name) : `Item #${g.state.itemId}`;
+      let label: string;
+      if (isCoins) {
+        label = `Coins (${formatCompactGp(g.state.qty)})`;
+      } else {
+        const qtyStr = g.state.qty > 1 ? ` (${formatCompactGp(g.state.qty)})` : '';
+        const gpStr = totalGp >= 50 ? ` (${formatCompactGp(totalGp)} gp)` : '';
+        label = `${baseName}${qtyStr}${gpStr}`;
+      }
+      this.groundLabelsBuf.push({
+        item: g,
+        totalGp,
+        label,
+        color: resolveGroundItemTierColor(totalGp),
+        tileKey: (g.state.z << 12) | g.state.x,
+      });
+    }
+    if (this.groundLabelsBuf.length === 0) return;
+
+    // Sort highest GP value first so rare/valuable loot ALWAYS displays on top of busy piles!
+    this.groundLabelsBuf.sort((a, b) => b.totalGp - a.totalGp);
+    this.groundTileStacks.clear();
+    this.groundTileAnchors.clear();
+
+    ctx.save();
+    ctx.font = 'bold 11px Verdana, Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    let drawn = 0;
+    for (let i = 0; i < this.groundLabelsBuf.length && drawn < MAX_DRAWN_GROUND_ITEM_LABELS; i++) {
+      const entry = this.groundLabelsBuf[i];
+      const stackIdx = this.groundTileStacks.get(entry.tileKey) ?? 0;
+      if (stackIdx >= MAX_GROUND_LABELS_PER_TILE) continue;
+
+      const g = entry.item;
+      let anchor = this.groundTileAnchors.get(entry.tileKey);
+      if (anchor === undefined) {
+        // Project exact shared tile center once per tileKey -> 0px horizontal wobble & exact -17px/row vertical stack!
+        const pos = this.project(sceneManager, g.state.x + 0.5, g.worldY + 0.34, g.state.z + 0.5);
+        if (
+          !pos.visible ||
+          pos.x < -80 ||
+          pos.x > this.width + 80 ||
+          pos.y < -30 ||
+          pos.y > this.height + 30
+        ) {
+          this.groundTileAnchors.set(entry.tileKey, null);
+          continue;
+        }
+        anchor = { x: Math.round(pos.x), y: Math.round(pos.y) };
+        this.groundTileAnchors.set(entry.tileKey, anchor);
+      } else if (anchor === null) {
+        continue;
+      }
+
+      this.groundTileStacks.set(entry.tileKey, stackIdx + 1);
+      const sx = anchor.x;
+      const sy = anchor.y - 8 - stackIdx * 17;
+      const textW = ctx.measureText(entry.label).width;
+      const pillW = Math.round(textW + 8);
+      const pillH = 14;
+
+      ctx.fillStyle = 'rgba(10, 9, 7, 0.56)';
+      ctx.fillRect(sx - Math.round(pillW * 0.5), sy - Math.round(pillH * 0.5), pillW, pillH);
+
+      ctx.fillStyle = '#000000';
+      ctx.fillText(entry.label, sx + 1, sy + 1);
+      ctx.fillStyle = entry.color;
+      ctx.fillText(entry.label, sx, sy);
+      drawn++;
+    }
+    ctx.restore();
+  }
+
+  private drawGroundMarkerLabels(ctx: CanvasRenderingContext2D, sceneManager: SceneManager): void {
+    const fx = sceneManager.focusTarget.x;
+    const fz = sceneManager.focusTarget.z;
+    const maxDistSq = 56 * 56;
+    ctx.save();
+    ctx.font = 'bold 11px Verdana, Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    let drawn = 0;
+    for (let i = 0; i < this.groundMarkers.length && drawn < 24; i++) {
+      const m = this.groundMarkers[i];
+      if (!m.label || m.plane !== this.activePlane) continue;
+      const text = m.label.trim();
+      if (!text) continue;
+      const wx = m.x + 0.5;
+      const wz = m.z + 0.5;
+      const dx = wx - fx;
+      const dz = wz - fz;
+      if (dx * dx + dz * dz > maxDistSq) continue;
+      const wy = this.worldMap ? getTileHeight(this.worldMap, m.plane, wx, wz) : 0;
+      const pos = this.project(sceneManager, wx, wy + 0.42, wz);
+      if (!pos.visible || pos.x < -80 || pos.x > this.width + 80 || pos.y < -30 || pos.y > this.height + 30) {
+        continue;
+      }
+
+      const sx = Math.round(pos.x);
+      const sy = Math.round(pos.y - 10);
+      const tw = ctx.measureText(text).width;
+      const pw = Math.round(tw + 12);
+      const ph = 15;
+      const accent = m.color || '#FFD54F';
+
+      ctx.fillStyle = 'rgba(12, 10, 8, 0.72)';
+      ctx.fillRect(sx - Math.round(pw * 0.5), sy - Math.round(ph * 0.5), pw, ph);
+      ctx.fillStyle = accent;
+      ctx.fillRect(sx - Math.round(pw * 0.5), sy - Math.round(ph * 0.5), 2.5, ph);
+
+      ctx.fillStyle = '#000000';
+      ctx.fillText(text, sx + 1.5, sy + 1);
+      ctx.fillStyle = accent;
+      ctx.fillText(text, sx + 0.5, sy);
+      drawn++;
+    }
+    ctx.restore();
+  }
+
+  private drawQuestHelperIndicator(
+    ctx: CanvasRenderingContext2D,
+    sceneManager: SceneManager,
+    target: QuestBeaconTarget
+  ): void {
+    const fx = sceneManager.focusTarget.x;
+    const fz = sceneManager.focusTarget.z;
+    const wx = target.x + 0.5;
+    const wz = target.z + 0.5;
+    const dx = wx - fx;
+    const dz = wz - fz;
+    const dist = Math.round(Math.hypot(dx, dz));
+    const samePlane = target.plane === this.activePlane;
+    const wy = this.worldMap ? getTileHeight(this.worldMap, target.plane, wx, wz) : 0;
+    const pos = this.project(sceneManager, wx, wy + 1.55, wz);
+
+    const safeMinX = 64;
+    const safeMaxX = Math.max(safeMinX + 40, this.width - 64);
+    const safeMinY = 66;
+    const safeMaxY = Math.max(safeMinY + 40, this.height - 155);
+    const onScreen =
+      samePlane &&
+      pos.visible &&
+      pos.x >= safeMinX &&
+      pos.x <= safeMaxX &&
+      pos.y >= safeMinY &&
+      pos.y <= safeMaxY;
+
+    ctx.save();
+    ctx.font = 'bold 11px Verdana, Tahoma, sans-serif';
+    ctx.textBaseline = 'middle';
+
+    if (onScreen && dist <= 38) {
+      // Crisp floating golden objective tag cleanly above the 3D pulsing golden beacon
+      const tag = target.label;
+      const sx = Math.round(pos.x);
+      const sy = Math.round(pos.y - 16);
+      const tw = ctx.measureText(tag).width;
+      const pw = Math.round(tw + 14);
+      const ph = 18;
+      ctx.fillStyle = 'rgba(20, 15, 8, 0.82)';
+      ctx.fillRect(sx - Math.round(pw * 0.5), sy - Math.round(ph * 0.5), pw, ph);
+      ctx.strokeStyle = '#FFD54F';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(sx - Math.round(pw * 0.5) + 0.5, sy - Math.round(ph * 0.5) + 0.5, pw - 1, ph - 1);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(tag, sx + 1, sy + 1);
+      ctx.fillStyle = '#FFE47A';
+      ctx.fillText(tag, sx, sy);
+      ctx.restore();
+      return;
+    }
+
+    // Off-screen or distant objective -> edge-of-viewport directional golden pointer pill!
+    const yaw = sceneManager.getYaw();
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    let dirX = dx * cosY - dz * sinY;
+    let dirY = dx * sinY + dz * cosY;
+    const dirLen = Math.hypot(dirX, dirY);
+    if (dirLen < 1e-4) {
+      dirX = 0;
+      dirY = -1;
+    } else {
+      dirX /= dirLen;
+      dirY /= dirLen;
+    }
+
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.46;
+    const isNarrow = this.width <= 520;
+    const padX = isNarrow ? 76 : 118;
+    const padTop = isNarrow ? 112 : 76;
+    const padBot = isNarrow ? 148 : 178;
+    const halfW = Math.max(40, cx - padX);
+    const halfH = Math.max(40, Math.min(cy - padTop, this.height - padBot - cy));
+    const scaleX = Math.abs(dirX) > 1e-4 ? halfW / Math.abs(dirX) : 1e6;
+    const scaleY = Math.abs(dirY) > 1e-4 ? halfH / Math.abs(dirY) : 1e6;
+    const tEdge = Math.min(scaleX, scaleY);
+    const px = Math.round(Math.max(padX, Math.min(this.width - padX, cx + dirX * tEdge)));
+    const py = Math.round(Math.max(padTop, Math.min(this.height - padBot, cy + dirY * tEdge)));
+
+    const planeSuffix = samePlane ? '' : ` · F${target.plane}`;
+    const shortLabel = target.label.length > 26 ? `${target.label.slice(0, 24)}..` : target.label;
+    const pillText = `Quest: ${shortLabel} (${dist}m${planeSuffix})`;
+    const tw = ctx.measureText(pillText).width;
+    const pw = Math.round(tw + 24);
+    const ph = 20;
+
+    // Dark carved-stone pill with gold border
+    ctx.fillStyle = 'rgba(18, 13, 8, 0.86)';
+    ctx.fillRect(px - Math.round(pw * 0.5), py - Math.round(ph * 0.5), pw, ph);
+    ctx.strokeStyle = '#FFD54F';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(px - Math.round(pw * 0.5) + 0.5, py - Math.round(ph * 0.5) + 0.5, pw - 1, ph - 1);
+
+    // Directional golden arrowhead right on the edge pointing toward the objective!
+    const arrowDistX = Math.round(pw * 0.5) + 10;
+    const arrowDistY = Math.round(ph * 0.5) + 10;
+    const ax = px + dirX * Math.min(arrowDistX, Math.abs(dirX) > 0.2 ? arrowDistX : arrowDistY);
+    const ay = py + dirY * Math.min(arrowDistY, Math.abs(dirY) > 0.2 ? arrowDistY : arrowDistX);
+    const angle = Math.atan2(dirY, dirX);
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-5, -5.5);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-5, 5.5);
+    ctx.closePath();
+    ctx.fillStyle = '#FFD54F';
+    ctx.fill();
+    ctx.strokeStyle = '#1A1208';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#000000';
+    ctx.fillText(pillText, px + 1, py + 1);
+    ctx.fillStyle = '#FFE47A';
+    ctx.fillText(pillText, px, py);
+    ctx.restore();
   }
 
   private drawHpBar(ctx: CanvasRenderingContext2D, cx: number, y: number, hp: number, maxHp: number): void {
@@ -1060,6 +1391,11 @@ export class OverlayCanvas {
     this.chats.clear();
     this.crosshairs.length = 0;
     this.splatStackCounts.clear();
+    this.groundTileStacks.clear();
+    this.groundTileAnchors.clear();
+    this.groundLabelsBuf.length = 0;
+    this.groundMarkers = [];
+    this.questHelperTarget = null;
     this.orderedChatsBuf.length = 0;
     this.touchHoldRing = null;
     this.canvas.remove();

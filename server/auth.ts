@@ -19,6 +19,7 @@ const API_SESSION_TTL_MS = 24 * 60 * 60_000; // 24h revocable HTTP Bearer token 
 const CHALLENGE_TTL_MS = 5 * 60_000; // 5-minute 2FA login challenge TTL
 const PENDING_TOTP_TTL_MS = 15 * 60_000; // 15-minute 2FA setup window
 const PASSWORD_RESET_TTL_MS = 30 * 60_000; // 30-minute password reset link/code TTL
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60_000; // 30-day rotating HttpOnly refresh token TTL
 const MAX_FAILED_LOGINS = 10;
 const FAILED_LOGIN_LOCKOUT_MS = 60_000; // 1-minute per-username lockout after 10 consecutive bad passwords
 const MAX_FAILED_LOGIN_RECORDS = 16_384;
@@ -44,8 +45,30 @@ interface TwoFaChallenge {
   accountId: number;
   username: string;
   attempts: number;
+  rememberMe: boolean;
   expiresAt: number;
 }
+
+export type RefreshTokenRotateResult =
+  | {
+      ok: true;
+      status: number;
+      newRefreshToken: string;
+      token: string;
+      apiToken: string;
+      accountId: number;
+      username: string;
+      role: 'admin' | 'player';
+      isAdmin: boolean;
+      email: string | null;
+      totpEnabled: boolean;
+    }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      reuseDetected?: boolean;
+    };
 
 interface PendingTotpSetup {
   secret: string;
@@ -63,6 +86,7 @@ export type AuthResult =
       email: string | null;
       totpEnabled: boolean;
       isAdmin: boolean;
+      rememberMe?: boolean;
       usedBackupCode?: boolean;
       backupCodesRemaining?: number;
     }
@@ -362,6 +386,145 @@ export class AuthService {
       }
     }
     this.pendingTotpByAccountId.delete(accountId);
+    this.db.revokeAllRefreshTokensForAccount(accountId, Date.now());
+  }
+
+  revokeBearerToken(authHeader: string | null): number | null {
+    if (!authHeader) return null;
+    const match = authHeader.match(/^Bearer\s+([A-Za-z0-9_-]{16,128})$/i);
+    if (!match) return null;
+    const rawToken = match[1];
+    const sess = this.apiSessions.get(rawToken);
+    this.apiSessions.delete(rawToken);
+    this.tokens.delete(rawToken);
+    return sess?.accountId ?? null;
+  }
+
+  /**
+   * Issues a brand-new 256-bit rotating refresh token (new family_id, 30-day TTL).
+   */
+  issueRefreshToken(accountId: number, userAgent?: string | null): string {
+    const raw = randomBytes(32).toString('hex');
+    const familyId = randomBytes(16).toString('hex');
+    const tokenHash = sha256Hex('oldrune:rt', raw);
+    const now = Date.now();
+    this.db.createRefreshToken(accountId, familyId, tokenHash, now + REFRESH_TOKEN_TTL_MS, userAgent ?? null);
+    return raw;
+  }
+
+  /**
+   * OWASP RFC 6749/9700 Rotating Refresh Token exchange with Theft / Reuse Detection:
+   * - If an already-rotated token is presented again, atomically revokes the ENTIRE family
+   *   and all active API sessions for that account!
+   */
+  rotateRefreshToken(rawToken: string | null, userAgent?: string | null): RefreshTokenRotateResult {
+    if (!rawToken || rawToken.length < 16 || rawToken.length > 128) {
+      return { ok: false, status: 401, error: 'No active session.' };
+    }
+    const now = Date.now();
+    const tokenHash = sha256Hex('oldrune:rt', rawToken);
+    const row = this.db.getRefreshTokenByHash(tokenHash);
+    if (!row) {
+      return { ok: false, status: 401, error: 'Session expired. Please sign in again.' };
+    }
+
+    // THEFT / REUSE DETECTION: replaying an already-rotated token immediately burns the whole family!
+    if (row.rotated_at !== null) {
+      this.db.revokeRefreshTokenFamily(row.family_id, now);
+      this.revokeAccountSessions(row.account_id);
+      return {
+        ok: false,
+        status: 401,
+        reuseDetected: true,
+        error: 'Session revoked for security. Please sign in again.',
+      };
+    }
+
+    if (row.revoked_at !== null || row.expires_at <= now) {
+      return { ok: false, status: 401, error: 'Session expired. Please sign in again.' };
+    }
+
+    const account = this.db.getAccountById(row.account_id);
+    if (!account) {
+      this.db.revokeRefreshTokenFamily(row.family_id, now);
+      return { ok: false, status: 401, error: 'Account not found.' };
+    }
+    if (account.banned === 1) {
+      this.db.revokeAllRefreshTokensForAccount(account.id, now);
+      return {
+        ok: false,
+        status: 403,
+        error: account.ban_reason
+          ? `This account has been banned: ${account.ban_reason}`
+          : 'This account has been banned.',
+      };
+    }
+
+    const newRaw = randomBytes(32).toString('hex');
+    const newHash = sha256Hex('oldrune:rt', newRaw);
+    const swapped = this.db.rotateRefreshTokenRow(
+      row.id,
+      account.id,
+      row.family_id,
+      newHash,
+      now + REFRESH_TOKEN_TTL_MS,
+      now,
+      userAgent ?? null
+    );
+    if (!swapped) {
+      // Concurrent replay race caught atomically inside SQLite transaction
+      this.db.revokeRefreshTokenFamily(row.family_id, now);
+      this.revokeAccountSessions(account.id);
+      return {
+        ok: false,
+        status: 401,
+        reuseDetected: true,
+        error: 'Session revoked for security. Please sign in again.',
+      };
+    }
+
+    this.db.updateLastLogin(account.id, now);
+    const { token, apiToken } = this.issueTokenPair(account.id, account.username, false);
+    const isAdmin = account.is_admin === 1;
+    return {
+      ok: true,
+      status: 200,
+      newRefreshToken: newRaw,
+      token,
+      apiToken,
+      accountId: account.id,
+      username: account.username,
+      role: isAdmin ? 'admin' : 'player',
+      isAdmin,
+      email: account.email,
+      totpEnabled: account.totp_enabled === 1,
+    };
+  }
+
+  /**
+   * Authenticates an active (unrotated, unrevoked, unexpired) refresh token WITHOUT rotating it
+   * (used for /api/auth/logout-all when caller authenticates via cookie).
+   */
+  getAccountIdForActiveRefreshToken(rawToken: string | null): number | null {
+    if (!rawToken || rawToken.length < 16 || rawToken.length > 128) return null;
+    const row = this.db.getRefreshTokenByHash(sha256Hex('oldrune:rt', rawToken));
+    if (!row) return null;
+    if (row.revoked_at !== null || row.rotated_at !== null || row.expires_at <= Date.now()) {
+      return null;
+    }
+    return row.account_id;
+  }
+
+  revokeRefreshToken(rawToken: string | null): number | null {
+    if (!rawToken || rawToken.length < 16 || rawToken.length > 128) return null;
+    const row = this.db.getRefreshTokenByHash(sha256Hex('oldrune:rt', rawToken));
+    if (!row) return null;
+    this.db.revokeRefreshTokenFamily(row.family_id, Date.now());
+    return row.account_id;
+  }
+
+  revokeAllRefreshTokens(accountId: number): void {
+    this.db.revokeAllRefreshTokensForAccount(accountId, Date.now());
   }
 
   /**
@@ -508,7 +671,8 @@ export class AuthService {
     rawUsername: unknown,
     rawPassword: unknown,
     rawTotpCode?: unknown,
-    rawChallengeToken?: unknown
+    rawChallengeToken?: unknown,
+    rememberMe = true
   ): Promise<AuthResult> {
     const now = Date.now();
 
@@ -583,6 +747,7 @@ export class AuthService {
         email: account.email,
         totpEnabled: true,
         isAdmin: account.is_admin === 1,
+        rememberMe: ch.rememberMe,
         usedBackupCode: verify.usedBackupCode,
         backupCodesRemaining: verify.backupCodesRemaining,
       };
@@ -637,6 +802,7 @@ export class AuthService {
           accountId: account.id,
           username: account.username,
           attempts: 0,
+          rememberMe,
           expiresAt: now + CHALLENGE_TTL_MS,
         });
         return {
@@ -669,6 +835,7 @@ export class AuthService {
         email: account.email,
         totpEnabled: true,
         isAdmin: account.is_admin === 1,
+        rememberMe,
         usedBackupCode: verify.usedBackupCode,
         backupCodesRemaining: verify.backupCodesRemaining,
       };
@@ -688,6 +855,7 @@ export class AuthService {
       email: account.email,
       totpEnabled: false,
       isAdmin: account.is_admin === 1,
+      rememberMe,
     };
   }
 
@@ -1006,6 +1174,7 @@ export class AuthService {
     this.db.updateAccountTotp(account.id, null, false, null);
     this.lastTotpStepByAccountId.delete(account.id);
     this.pendingTotpByAccountId.delete(account.id);
+    this.revokeAllRefreshTokens(account.id);
 
     return {
       ok: true,

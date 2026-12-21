@@ -287,11 +287,12 @@ const LUMBRIDGE_NPC_SPAWNS: readonly NpcSpawnDef[] = [
     [477, 764], [485, 765], [492, 766],
   ] as const).map(([cx, cz]) => lsp('cow', cx, cz, 0)),
 
-  // Ruined Goblin House & East Meadow (478..495, 786..816)
+  // Ruined Goblin House & East Meadow (478..495, 786..816) — incl. 4 prominent Wave 14 Level-5 Goblins along main road!
   ...([
     [480, 790, false], [487, 791, false], [492, 795, true], [484, 800, false],
     [490, 802, true], [481, 809, false], [488, 810, true], [494, 811, false],
     [487, 815, false], [492, 787, true],
+    [482, 804, true], [485, 812, true], [489, 797, true], [483, 793, true],
   ] as const).map(([gx, gz, lv5]) => lsp(lv5 ? 'goblin_lvl5' : 'goblin', gx, gz, 0)),
 
   // Swimming Ducks along River Lum & West Lumbridge Pond (100% pure open WATER tiles w/ 4 adjacent pure-water neighbors!)
@@ -665,7 +666,7 @@ export const lumbridgeRegion: RegionModule = {
         { modelId: 'pillar_stone', name: 'Foyer pillar', examine: 'Supports the castle vaults.', plane: 0, x: 437, z: 823 },
         { modelId: 'pillar_stone', name: 'Foyer pillar', examine: 'Supports the castle vaults.', plane: 0, x: 437, z: 827 },
         { modelId: 'statue_knight', name: 'Royal guard statue', examine: 'Carved stone knight of Lumbridge.', plane: 0, x: 440, z: 823 },
-        { modelId: 'statue_knight', name: 'Royal guard statue', examine: 'Carved stone knight of Lumbridge.', plane: 0, x: 440, z: 827 },
+        { modelId: 'statue_knight', name: 'Royal guard statue', examine: 'Carved stone knight of Lumbridge.', plane: 0, x: 440, z: 826 },
         { modelId: 'candelabra_stand', name: 'Royal candelabrum', examine: 'Ornate five-branch brass floor candelabrum.', plane: 0, x: 435, z: 823 },
         { modelId: 'candelabra_stand', name: 'Royal candelabrum', examine: 'Ornate five-branch brass floor candelabrum.', plane: 0, x: 435, z: 827 },
         { modelId: 'candelabra_stand', name: 'Foyer candelabrum', examine: 'Casts a warm golden light over the red carpet.', plane: 0, x: 442, z: 822 },
@@ -869,7 +870,7 @@ export const lumbridgeRegion: RegionModule = {
     wb.addProp({ modelId: 'castle_fountain', category: 'fountain', name: 'Lumbridge South Fountain', examine: 'Sparkling southern courtyard fountain.', x: 448, z: 830, actions: ['Fill-bucket', 'Examine'] });
     wb.addProp({ modelId: 'bush', name: 'Trimmed bush', examine: 'Neatly clipped courtyard shrub.', x: 454, z: 822 });
     wb.addProp({ modelId: 'bush', name: 'Trimmed bush', examine: 'Neatly clipped courtyard shrub.', x: 454, z: 828 });
-    wb.addProp({ modelId: 'lamp_post', name: 'Courtyard lantern', examine: 'Warm wrought-iron lamp.', x: 450, z: 830 });
+    wb.addProp({ modelId: 'lamp_post', name: 'Courtyard lantern', examine: 'Warm wrought-iron lamp.', x: 450, z: 829 });
     wb.addProp({ modelId: 'lamp_post', name: 'Courtyard lantern', examine: 'Warm wrought-iron lamp.', x: 450, z: 822 });
     wb.addProp({ modelId: 'standing_brazier', name: 'Gatehouse brazier', examine: 'Crackling wrought-iron fire bowl welcoming adventurers.', x: 450, z: 828 });
     wb.addProp({ modelId: 'standing_brazier', name: 'Courtyard brazier', examine: 'Warm iron castle brazier.', x: 447, z: 822 });
@@ -1595,7 +1596,7 @@ export const lumbridgeRegion: RegionModule = {
       doors: [{ plane: 0, x: 435, z: 897, edge: 'W', name: 'Shed door', examine: 'An oddly shimmering swamp shed door — wield a Dramen staff to enter Zanaris!' }],
       props: [
         {
-          modelId: 'runecraft_obelisk',
+          modelId: 'fairy_mushroom_ring',
           category: 'portal',
           name: 'Zanaris Shed Portal',
           examine: 'Hums with Dramen fairy magic — step inside while wielding a Dramen staff to reach Zanaris!',
@@ -1676,7 +1677,7 @@ export const lumbridgeRegion: RegionModule = {
         z: az,
         solid: true,
         actions: ['Mine', 'Prospect', 'Examine'],
-        resourceType: 'adamantite',
+        resourceType: 'adamant',
       });
     }
 

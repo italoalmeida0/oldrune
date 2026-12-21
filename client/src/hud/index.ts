@@ -46,6 +46,7 @@ export type {
   ContextMenuOption,
   ContextTargetKind,
   GraphicsQuality,
+  GroundMarkerDef,
   HoverTargetInfo,
   HudAudioSnapshot,
   HudCallbacks,
@@ -53,9 +54,18 @@ export type {
   HudPlayerState,
   HudSettings,
   MinimapEntitySnapshot,
+  QuestBeaconTarget,
   ScreenMode,
+  ShortestPathTile,
+  SpectatorHudState,
   TelemetrySnapshot,
   UiScale,
   WelcomeAccountSummary,
 } from './hudTypes.js';
-export { DEFAULT_HUD_SETTINGS, GOLD_CROWN_SVG } from './hudTypes.js';
+export {
+  DEFAULT_HUD_SETTINGS,
+  EYE_OFF_SPECTATOR_SVG,
+  GLOBE_SVG,
+  GOLD_CROWN_SVG,
+  createLangSwitcher,
+} from './hudTypes.js';

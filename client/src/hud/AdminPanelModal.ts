@@ -5,6 +5,7 @@
 import { ALL_ITEMS } from '../../../shared/items.js';
 import { NPC_ARCHETYPES } from '../../../shared/npcs.js';
 import { SKILL_IDS, SKILL_META } from '../../../shared/skills.js';
+import { onLangChange, t } from '../i18n/index.js';
 import { escapeHtml, GOLD_CROWN_SVG } from './hudTypes.js';
 import { spriteAtlas } from './spriteAtlas.js';
 
@@ -125,8 +126,11 @@ export class AdminPanelModal {
   private npcQuery = '';
   private broadcastDraft = '';
   private confirmKey: string | null = null;
+  private spectatorActive = false;
+  private spectatorToggleHandler: (() => void) | null = null;
 
   private keyHandler: (e: KeyboardEvent) => void;
+  private unsubLang: () => void;
 
   constructor(private readonly hostStage: HTMLElement, private readonly cb: AdminPanelCallbacks) {
     this.root = document.createElement('div');
@@ -141,6 +145,19 @@ export class AdminPanelModal {
       }
     };
     window.addEventListener('keydown', this.keyHandler);
+    this.unsubLang = onLangChange(() => {
+      if (this.visible) this.render();
+    });
+  }
+
+  setSpectatorToggleHandler(fn: (() => void) | null): void {
+    this.spectatorToggleHandler = fn;
+  }
+
+  setSpectatorActive(active: boolean): void {
+    if (this.spectatorActive === active) return;
+    this.spectatorActive = active;
+    if (this.visible) this.render();
   }
 
   isOpen(): boolean {
@@ -268,7 +285,7 @@ export class AdminPanelModal {
     bar.className = 'osrs-modal-titlebar';
     const titleSpan = document.createElement('span');
     titleSpan.className = 'osrs-admin-title-wrap';
-    titleSpan.innerHTML = `${GOLD_CROWN_SVG}<span>Open OldRune — Admin Panel</span>`;
+    titleSpan.innerHTML = `${GOLD_CROWN_SVG}<span>Open OldRune — ${escapeHtml(t('admin.title'))}</span>`;
 
     const hdrActions = document.createElement('div');
     hdrActions.style.display = 'flex';
@@ -303,10 +320,10 @@ export class AdminPanelModal {
     const tabBar = document.createElement('div');
     tabBar.className = 'osrs-admin-tabs';
     const tabs: { id: AdminPanelTab; label: string }[] = [
-      { id: 'players', label: `Players (${this.players.length})` },
-      { id: 'broadcast', label: 'Broadcast' },
-      { id: 'world', label: 'World & Items' },
-      { id: 'health', label: 'Server Health' },
+      { id: 'players', label: `${t('admin.players')} (${this.players.length})` },
+      { id: 'broadcast', label: t('admin.broadcast') },
+      { id: 'world', label: `${t('admin.teleport')} & ${t('admin.spawn')}` },
+      { id: 'health', label: 'Health' },
     ];
     for (const t of tabs) {
       const b = document.createElement('button');
@@ -476,14 +493,14 @@ export class AdminPanelModal {
           );
         }
         actions.appendChild(
-          mkBtn('Kick', '', () => void this.runAction({ action: 'kick', target: p.username }, true))
+          mkBtn(t('admin.kick'), '', () => void this.runAction({ action: 'kick', target: p.username }, true))
         );
 
         const banKey = `ban:${p.username}`;
         const banArmed = this.confirmKey === banKey;
         actions.appendChild(
           mkBtn(
-            banArmed ? 'Confirm BAN' : 'Ban',
+            banArmed ? `Confirm ${t('admin.ban')}` : t('admin.ban'),
             'red',
             () => {
               if (!banArmed) {
@@ -519,7 +536,7 @@ export class AdminPanelModal {
           mkBtn('Heal', 'green', () => void this.runAction({ action: 'heal' }, true))
         );
         actions.appendChild(
-          mkBtn('God Mode', '', () => void this.runAction({ action: 'god' }))
+          mkBtn(t('admin.godMode'), '', () => void this.runAction({ action: 'god' }))
         );
       }
 
@@ -631,6 +648,31 @@ export class AdminPanelModal {
       quickRow.appendChild(b);
     }
     quickSec.appendChild(quickRow);
+
+    // Admin Spectator / Invisible Fly toggle (1-click toggle for toggle_spectator!)
+    const specBtn = document.createElement('button');
+    specBtn.type = 'button';
+    specBtn.dataset.adminSpectatorBtn = 'true';
+    specBtn.className = `osrs-stone-btn osrs-admin-panel-btn${this.spectatorActive ? ' active green' : ''}`;
+    specBtn.style.width = '100%';
+    specBtn.style.marginTop = '4px';
+    specBtn.textContent = this.spectatorActive
+      ? `${t('admin.spectatorToggle')}: ${t('plugins.on')} (${t('spectator.exit')})`
+      : `${t('admin.spectatorToggle')} (${t('plugins.off')})`;
+    specBtn.title = t('spectator.controlsHint');
+    specBtn.disabled = this.busy;
+    specBtn.addEventListener('click', () => {
+      this.cb.onSfx?.('ui_click');
+      if (this.spectatorToggleHandler) {
+        this.spectatorToggleHandler();
+        this.statusMsg = `${t('admin.spectatorToggle')} — ${t('spectator.controlsHint')}`;
+        this.statusKind = 'ok';
+        this.render();
+      } else {
+        void this.runAction({ action: 'god' });
+      }
+    });
+    quickSec.appendChild(specBtn);
     body.appendChild(quickSec);
 
     // 2. Teleport Presets + Custom Coords
@@ -937,6 +979,7 @@ export class AdminPanelModal {
   }
 
   destroy(): void {
+    this.unsubLang();
     window.removeEventListener('keydown', this.keyHandler);
     this.root.remove();
   }

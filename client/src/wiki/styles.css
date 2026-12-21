@@ -1511,3 +1511,85 @@ a:hover {
     font-size: 18px;
   }
 }
+
+/* ==========================================================================
+   Wiki Multi-Language Switcher (EN | PT | ES) & Layout-Safe Guards
+   ========================================================================== */
+
+.wiki-nav-link,
+.wiki-play-cta,
+.wiki-pill,
+.wiki-side-link {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.wiki-side-link > span:not(.wiki-side-icon):not(.wiki-side-badge) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wiki-lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 7px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-gold);
+  flex-shrink: 0;
+}
+
+.wiki-lang-globe {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.wiki-lang-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  padding: 5px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.wiki-lang-btn:hover,
+.wiki-lang-btn:focus-visible {
+  color: var(--gold);
+  background: rgba(226, 190, 104, 0.14);
+  outline: none;
+}
+
+.wiki-lang-btn.active {
+  background: linear-gradient(180deg, #e7be62 0%, #b48228 100%);
+  color: #16110c;
+}
+
+.wiki-side-lang-wrap {
+  display: none;
+  padding: 4px 10px 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 900px) {
+  .wiki-lang-desktop {
+    display: none;
+  }
+
+  .wiki-side-lang-wrap {
+    display: flex;
+  }
+}

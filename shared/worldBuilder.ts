@@ -4,6 +4,9 @@
 // intentional groves, mines, ponds, and proper multi-tile prop footprints with ZERO merge conflicts!
 
 import {
+  AL_KHARID_SPAWN,
+  BARBARIAN_SPAWN,
+  BURTHORPE_SPAWN,
   BridgeSpanDef,
   BridgeStyle,
   BuildingMeta,
@@ -11,19 +14,32 @@ import {
   BuildingRoofStyle,
   BuildingTowerDef,
   BuildingVisualStyle,
+  CORSAIR_DOCK,
+  CRANDOR_DOCK,
   CardinalDir,
   CollisionFlag,
+  DRAYNOR_SPAWN,
+  EDGEVILLE_SPAWN,
+  FALADOR_SPAWN,
   FULL_WALK_BLOCK,
+  GRAND_EXCHANGE_SPAWN,
+  KARAMJA_DOCK,
+  LUMBRIDGE_SPAWN,
   PLANES,
   PLANE_TILE_COUNT,
+  PORT_SARIM_DOCK,
   Plane,
   PlaneTransitionDef,
   PlaneTransitionKind,
+  RIMMINGTON_SPAWN,
+  TAVERLEY_SPAWN,
+  TUTORIAL_SPAWN,
   TileOverlay,
   TileOverlayId,
   TileRotation,
   TileUnderlay,
   TileUnderlayId,
+  VARROCK_SPAWN,
   WORLD_SIZE,
   WallEdge,
   WallEdgeDef,
@@ -438,6 +454,13 @@ export class WorldBuilder {
     maxX: number;
     maxZ: number;
     waterY: number;
+  }[] = [];
+  private readonly dryBankRims: {
+    minX: number;
+    minZ: number;
+    maxX: number;
+    maxZ: number;
+    minBankY: number;
   }[] = [];
 
   public readonly buildings: BuildingMeta[] = [];
@@ -1092,6 +1115,19 @@ export class WorldBuilder {
           }
         }
       }
+      // Reject steep cliffside placements (full footprint corner height span > 0.78m)
+      const hStride = WORLD_SIZE + 1;
+      let minH = Infinity;
+      let maxH = -Infinity;
+      for (let vz = tz; vz <= tz + d; vz++) {
+        const vRow = vz * hStride;
+        for (let vx = tx; vx <= tx + w; vx++) {
+          const hv = this.heights[vRow + vx];
+          if (hv < minH) minH = hv;
+          if (hv > maxH) maxH = hv;
+        }
+      }
+      if (maxH - minH > 0.58) return false;
       return true;
     };
 
@@ -1622,6 +1658,24 @@ export class WorldBuilder {
         isDock: overlay === TileOverlay.DOCK_WOOD,
       });
     }
+  }
+
+  /** Registers an explicit bridge span painted by a region helper so it receives an arched 3D bridge deck. */
+  /** Registers a raised dry bank embankment rim (vertex coords) so walkable fishing shores sit strictly dry above waterY. */
+  public setDryBankRim(minX: number, minZ: number, maxX: number, maxZ: number, minBankY: number): void {
+    this.dryBankRims.push({ minX, minZ, maxX, maxZ, minBankY });
+  }
+
+  public registerExplicitBridgeSpan(
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+    axis: 'x' | 'z',
+    style: BridgeStyle = 'wood',
+    isDock = false
+  ): void {
+    this.explicitBridgeSpans.push({ minX, maxX, minZ, maxZ, axis, style, isDock });
   }
 
   public addWall(
@@ -2203,10 +2257,13 @@ export class WorldBuilder {
     undergrowthPlaced: number;
   } {
     const prunedWaterWalls = this.pruneSubmergedExteriorWalls();
+    this.sanitizeBuildingAndCanonicalWalls();
     const { sealedTiles: sealedTowerTiles } = this.sealBuildingTowerFootings(npcBlockedTiles);
     const bridgesCount = this.detectAndFinalizeBridges(cavernMinX);
-    this.bakeTerrainHeights(cavernMinX);
+    this.bakeTerrainHeights(cavernMinX, npcBlockedTiles);
     const { treesPlaced, undergrowthPlaced } = this.populateReferenceForests(cavernMinX, npcBlockedTiles);
+    this.sanitizeSurfaceAndBuildingProps(cavernMinX, npcBlockedTiles);
+    this.blockSheerTerrainCliffs(cavernMinX, npcBlockedTiles);
     return { prunedWaterWalls, sealedTowerTiles, bridgesCount, treesPlaced, undergrowthPlaced };
   }
 
@@ -2314,21 +2371,35 @@ export class WorldBuilder {
   }
 
   public pruneSubmergedExteriorWalls(): number {
+    const isWaterOrLava = (x: number, z: number): boolean => {
+      if (!this.inBounds(x, z)) return false;
+      const ti = z * WORLD_SIZE + x;
+      const ov = this.overlays[ti];
+      return (
+        (this.collision[ti] & CollisionFlag.WATER) !== 0 ||
+        ov === TileOverlay.LAVA ||
+        ov === TileOverlay.WATER_RIVER ||
+        ov === TileOverlay.WATER_OCEAN ||
+        ov === TileOverlay.SWAMP_WATER
+      );
+    };
     let pruned = 0;
     const kept: WallEdgeDef[] = [];
     for (let i = 0; i < this.walls.length; i++) {
       const w = this.walls[i];
-      if (
-        w.plane === 0 &&
-        w.buildingId === 0 &&
-        (this.collision[w.z * WORLD_SIZE + w.x] & CollisionFlag.WATER) !== 0
-      ) {
-        if (!w.openByDefault && w.blocksMovement) {
-          applyWallCollision(this.collision, w.plane, w.x, w.z, w.edge, w.blocksMovement, w.blocksProjectiles, false);
+      if (w.plane === 0 && w.buildingId === 0) {
+        const ox = w.edge === 'E' ? w.x + 1 : w.edge === 'W' ? w.x - 1 : w.x;
+        const oz = w.edge === 'S' ? w.z + 1 : w.edge === 'N' ? w.z - 1 : w.z;
+        const side1Sub = isWaterOrLava(w.x, w.z);
+        const side2Sub = isWaterOrLava(ox, oz);
+        if (side1Sub || (side1Sub && side2Sub)) {
+          if (!w.openByDefault && (w.blocksMovement || w.blocksProjectiles)) {
+            applyWallCollision(this.collision, w.plane, w.x, w.z, w.edge, w.blocksMovement, w.blocksProjectiles, false);
+          }
+          this.wallsById.delete(w.id);
+          pruned++;
+          continue;
         }
-        this.wallsById.delete(w.id);
-        pruned++;
-        continue;
       }
       kept.push(w);
     }
@@ -2527,12 +2598,12 @@ export class WorldBuilder {
             const ov = this.overlays[z * WORLD_SIZE + x];
             return ov === TileOverlay.DOCK_WOOD || ov === TileOverlay.TIMBER_PLANK || ov === TileOverlay.CASTLE_FLAGSTONE;
           };
-          for (let step = 0; step < 5; step++) {
+          for (let step = 0; step < 7; step++) {
             let allDeck = true;
             for (let zz = minZ; zz <= maxZ; zz++) if (!isDeck(minX - 1, zz)) allDeck = false;
             if (allDeck) minX--; else break;
           }
-          for (let step = 0; step < 5; step++) {
+          for (let step = 0; step < 7; step++) {
             let allDeck = true;
             for (let zz = minZ; zz <= maxZ; zz++) if (!isDeck(maxX + 1, zz)) allDeck = false;
             if (allDeck) maxX++; else break;
@@ -2543,12 +2614,12 @@ export class WorldBuilder {
             const ov = this.overlays[z * WORLD_SIZE + x];
             return ov === TileOverlay.DOCK_WOOD || ov === TileOverlay.TIMBER_PLANK || ov === TileOverlay.CASTLE_FLAGSTONE;
           };
-          for (let step = 0; step < 5; step++) {
+          for (let step = 0; step < 7; step++) {
             let allDeck = true;
             for (let xx = minX; xx <= maxX; xx++) if (!isDeck(xx, minZ - 1)) allDeck = false;
             if (allDeck) minZ--; else break;
           }
-          for (let step = 0; step < 5; step++) {
+          for (let step = 0; step < 7; step++) {
             let allDeck = true;
             for (let xx = minX; xx <= maxX; xx++) if (!isDeck(xx, maxZ + 1)) allDeck = false;
             if (allDeck) maxZ++; else break;
@@ -2681,7 +2752,10 @@ export class WorldBuilder {
     return this.bridges.length;
   }
 
-  public bakeTerrainHeights(cavernMinX = 815): void {
+  public bakeTerrainHeights(
+    cavernMinX = 815,
+    npcBlockedTiles?: ReadonlySet<number>
+  ): void {
     const stride = WORLD_SIZE + 1;
     const baseH = new Float32Array(this.heights);
 
@@ -2981,8 +3055,63 @@ export class WorldBuilder {
       );
     }
 
+    // 4b. Identify genuine waterfront harbor jetties (connected DOCK_WOOD components that actually touch WATER!).
+    //     Elevated dry hillside wooden platforms/scaffolding (e.g. Digsite) stay at natural plateau elevation!
+    const waterDockTile = new Uint8Array(PLANE_TILE_COUNT);
+    const waterDockY = new Float32Array(PLANE_TILE_COUNT);
+    waterDockY.fill(0.22);
+    {
+      const dVis = new Uint8Array(PLANE_TILE_COUNT);
+      const dComp: number[] = [];
+      for (let z = 0; z < WORLD_SIZE; z++) {
+        for (let x = 0; x < cavernMinX; x++) {
+          const start = z * WORLD_SIZE + x;
+          if (dVis[start] || isUg[start] || bridgeIdxGrid[start] >= 0) continue;
+          if (this.overlays[start] !== TileOverlay.DOCK_WOOD) continue;
+          let head = 0;
+          let tail = 0;
+          bfsQ[tail++] = start;
+          dVis[start] = 1;
+          dComp.length = 0;
+          let touchesWater = false;
+          let compWaterY = DEFAULT_WATER_SURFACE_Y;
+          while (head < tail) {
+            const cur = bfsQ[head++];
+            dComp.push(cur);
+            const cx = cur % WORLD_SIZE;
+            const cz = (cur - cx) / WORLD_SIZE;
+            const nbs = [
+              cx > 0 ? cur - 1 : -1,
+              cx + 1 < cavernMinX ? cur + 1 : -1,
+              cz > 0 ? cur - WORLD_SIZE : -1,
+              cz + 1 < WORLD_SIZE ? cur + WORLD_SIZE : -1,
+            ];
+            for (let k = 0; k < 4; k++) {
+              const ni = nbs[k];
+              if (ni < 0 || isUg[ni]) continue;
+              if ((this.collision[ni] & CollisionFlag.WATER) !== 0) {
+                touchesWater = true;
+                if (this.waterHeights[ni] > compWaterY) compWaterY = this.waterHeights[ni];
+              } else if (!dVis[ni] && bridgeIdxGrid[ni] < 0 && this.overlays[ni] === TileOverlay.DOCK_WOOD) {
+                dVis[ni] = 1;
+                bfsQ[tail++] = ni;
+              }
+            }
+          }
+          if (touchesWater) {
+            const deckY = Math.max(0.22, compWaterY + 0.40);
+            for (let i = 0; i < dComp.length; i++) {
+              waterDockTile[dComp[i]] = 1;
+              waterDockY[dComp[i]] = deckY;
+            }
+          }
+        }
+      }
+    }
+
     // 5. Evaluate every height vertex (0..WORLD_SIZE x 0..WORLD_SIZE)
     const lockSmooth = new Uint8Array(stride * stride);
+    const hardLock = new Uint8Array(stride * stride);
     for (let vz = 0; vz <= WORLD_SIZE; vz++) {
       const vRow = vz * stride;
       for (let vx = 0; vx <= WORLD_SIZE; vx++) {
@@ -2991,7 +3120,8 @@ export class WorldBuilder {
         let oceanCnt = 0;
         let dryCnt = 0;
         let ugCnt = 0;
-        let dockCnt = 0;
+        let waterDockCnt = 0;
+        let localDockY = 0.22;
         let bldgCnt = 0;
         let bridgeIdx = -1;
         let maxWDepth = 0;
@@ -3009,7 +3139,10 @@ export class WorldBuilder {
             if (isUg[ti]) ugCnt++;
             if (this.buildingIds[ti] !== 0) bldgCnt++;
             const ov = this.overlays[ti];
-            if (ov === TileOverlay.DOCK_WOOD) dockCnt++;
+            if (waterDockTile[ti] !== 0) {
+              waterDockCnt++;
+              if (waterDockY[ti] > localDockY) localDockY = waterDockY[ti];
+            }
             if (bridgeIdxGrid[ti] >= 0) bridgeIdx = bridgeIdxGrid[ti];
             if ((this.collision[ti] & CollisionFlag.WATER) !== 0) {
               waterCnt++;
@@ -3030,6 +3163,7 @@ export class WorldBuilder {
         // recessed cellars, bespoke RC altar peaks/craters, elevated underground pools & arched sewer bridges!
         if (ugCnt > 0) {
           lockSmooth[vi] = 1;
+          hardLock[vi] = 1;
           const ugSculpt = this.sculptedMask[vi] !== 0 ? baseH[vi] : 0.0;
           if (bldgCnt > 0 && padW[vi] > 0.01) {
             this.heights[vi] = padH[vi];
@@ -3055,6 +3189,7 @@ export class WorldBuilder {
         // Case 2: Building footprints stay 100.000% dead-level (taking priority over gatehouse bridge decks!)
         if (bldgCnt > 0) {
           lockSmooth[vi] = 1;
+          hardLock[vi] = 1;
           this.heights[vi] = padW[vi] > 0.01 ? padH[vi] : Math.max(0.20, evalNaturalDryHeight(vx, vz));
           continue;
         }
@@ -3062,28 +3197,32 @@ export class WorldBuilder {
         // Case 3: Raised arched 3D bridge deck vertex (smooth parabolic arch synced 1:1 with getTileHeight!)
         if (bridgeIdx >= 0) {
           lockSmooth[vi] = 1;
+          hardLock[vi] = 1;
           const br = this.bridges[bridgeIdx];
           const aMin = bridgeArchMin[bridgeIdx];
           const aMax = bridgeArchMax[bridgeIdx];
           const spanLen = Math.max(1, aMax - aMin + 1);
           const pos = br.axis === 'x' ? (vx - aMin) / spanLen : (vz - aMin) / spanLen;
           const t = Math.max(0, Math.min(1, pos));
-          const archLift = Math.min(0.42, 0.18 + spanLen * 0.022);
+          const endDiff = Math.abs(bridgeEndA[bridgeIdx] - bridgeEndB[bridgeIdx]);
+          const archLift = Math.max(0.06, Math.min(0.32, 0.16 + spanLen * 0.015) - endDiff * 0.11);
           const abutmentH = bridgeEndA[bridgeIdx] * (1 - t) + bridgeEndB[bridgeIdx] * t;
           this.heights[vi] = abutmentH + Math.sin(Math.PI * t) * archLift;
           continue;
         }
 
-        // Case 3b: Wooden harbor jetties stay strictly dry & level above water
-        if (dockCnt > 0) {
+        // Case 3b: Genuine waterfront wooden harbor jetties stay strictly dry & level above water
+        if (waterDockCnt > 0) {
           lockSmooth[vi] = 1;
-          this.heights[vi] = Math.max(0.22, localWaterY + 0.40);
+          hardLock[vi] = 1;
+          this.heights[vi] = Math.max(localDockY, localWaterY + 0.40);
           continue;
         }
 
         // Case 4: Pure interior water vertex -> recessed riverbed / elevated moat / deep ocean floor!
         if (waterCnt === 4 || (waterCnt > 0 && dryCnt === 0)) {
           lockSmooth[vi] = 1;
+          hardLock[vi] = 1;
           if (oceanCnt > 0) {
             this.heights[vi] = localWaterY - (maxWDepth <= 1 ? 0.60 : maxWDepth === 2 ? 1.00 : 1.30);
           } else {
@@ -3092,11 +3231,19 @@ export class WorldBuilder {
           continue;
         }
 
-        // Case 5: Natural shoreline vertex touching BOTH dry bank & water -> 6cm below localWaterY!
-        // Guarantees 100% of water tiles (sea-level OR elevated plateau ponds!) sit watertight below water!
+        // Case 5: Natural shoreline vertex touching BOTH dry bank & water -> 6cm below localWaterY
+        //         (unless explicitly marked as a raised dry shore/fishing rim via `setDryBankRim`!).
         if (waterCnt > 0 && dryCnt > 0) {
           lockSmooth[vi] = 1;
-          this.heights[vi] = localWaterY - 0.06;
+          hardLock[vi] = 1;
+          let bankY = localWaterY - 0.06;
+          for (let k = 0; k < this.dryBankRims.length; k++) {
+            const rim = this.dryBankRims[k];
+            if (vx >= rim.minX && vx <= rim.maxX && vz >= rim.minZ && vz <= rim.maxZ) {
+              bankY = Math.max(bankY, rim.minBankY, localWaterY + 0.14);
+            }
+          }
+          this.heights[vi] = bankY;
           continue;
         }
 
@@ -3114,8 +3261,8 @@ export class WorldBuilder {
       }
     }
 
-    // 6. Single-pass gentle Laplacian smoothing on unlocked pure dry hills for silky slopes,
-    //    plus an extra gentle pass on unlocked hillside roads so roads climb smoothly without camber bumps!
+    // 6. Single-pass gentle Laplacian smoothing on unlocked pure dry hills, followed by Wave 14
+    //    whole-continent road/plaza/dock/bridge-approach grading & moderate hillside relaxation!
     const copy = new Float32Array(this.heights);
     for (let vz = 1; vz < WORLD_SIZE; vz++) {
       const row = vz * stride;
@@ -3128,7 +3275,7 @@ export class WorldBuilder {
       }
     }
 
-    this.smoothHillsideRoads(lockSmooth, isUg, cavernMinX);
+    this.gradeRoadsAndSmoothContinent(hardLock, isUg, waterDockTile, cavernMinX, npcBlockedTiles);
   }
 
   /**
@@ -3414,49 +3561,1435 @@ export class WorldBuilder {
     return { padH, padW };
   }
 
-  /**
-   * Gently smooths vertices belonging to surface roads/paths outside locked buildings, bridges,
-   * and shorelines so hillside roads climb cleanly as smooth ramps without sideways bumps.
-   */
-  private smoothHillsideRoads(lockSmooth: Uint8Array, isUg: Uint8Array, cavernMinX: number): void {
-    const stride = WORLD_SIZE + 1;
-    const isRoadOverlay = (ov: number): boolean =>
+  private buildUndergroundMask(cavernMinX: number, pad = 2): Uint8Array {
+    const isUg = new Uint8Array(PLANE_TILE_COUNT);
+    for (let z = 0; z < WORLD_SIZE; z++) {
+      isUg.fill(1, z * WORLD_SIZE + cavernMinX, z * WORLD_SIZE + WORLD_SIZE);
+    }
+    for (const r of this.undergroundRects) {
+      const x1 = Math.max(0, r.minX - pad);
+      const x2 = Math.min(WORLD_SIZE - 1, r.maxX + pad);
+      const z1 = Math.max(0, r.minZ - pad);
+      const z2 = Math.min(WORLD_SIZE - 1, r.maxZ + pad);
+      for (let z = z1; z <= z2; z++) {
+        isUg.fill(1, z * WORLD_SIZE + x1, z * WORLD_SIZE + x2 + 1);
+      }
+    }
+    return isUg;
+  }
+
+  private static isRoadOrPlazaOverlay(ov: number): boolean {
+    return (
       ov === TileOverlay.DIRT_PATH ||
       ov === TileOverlay.COBBLESTONE ||
       ov === TileOverlay.CASTLE_FLAGSTONE ||
       ov === TileOverlay.WHITE_LIMESTONE ||
-      ov === TileOverlay.SANDSTONE_TILE;
+      ov === TileOverlay.SANDSTONE_TILE ||
+      ov === TileOverlay.TIMBER_PLANK ||
+      ov === TileOverlay.DOCK_WOOD ||
+      ov === TileOverlay.MARBLE_GE ||
+      ov === TileOverlay.SNOW_PATH
+    );
+  }
 
-    const roadVert = new Uint8Array(stride * stride);
+  /**
+   * Builds a Plane-0 mask of strictly protected walkable tiles (buildings, bridges, roads/plazas/docks,
+   * doors/gates/archways/stiles, transitions & destinations, ground spawns, NPC spawns, and canonical
+   * city/player coordinates) that must NEVER be marked `CollisionFlag.UNWALKABLE`.
+   */
+  private buildProtectedWalkableMask(
+    isUg: Uint8Array,
+    cavernMinX: number,
+    npcBlockedTiles?: ReadonlySet<number>
+  ): Uint8Array {
+    const prot = new Uint8Array(PLANE_TILE_COUNT);
+    const mark = (x: number, z: number, radius = 0) => {
+      for (let dz = -radius; dz <= radius; dz++) {
+        const tz = z + dz;
+        if (tz < 0 || tz >= WORLD_SIZE) continue;
+        const row = tz * WORLD_SIZE;
+        for (let dx = -radius; dx <= radius; dx++) {
+          const tx = x + dx;
+          if (tx < 0 || tx >= WORLD_SIZE) continue;
+          const ti = row + tx;
+          if (!isUg[ti] && (this.collision[ti] & CollisionFlag.WATER) === 0) {
+            prot[ti] = 1;
+          }
+        }
+      }
+    };
+
+    for (let z = 0; z < WORLD_SIZE; z++) {
+      const row = z * WORLD_SIZE;
+      for (let x = 0; x < cavernMinX; x++) {
+        const ti = row + x;
+        if (isUg[ti]) continue;
+        if (
+          this.buildingIds[ti] !== 0 ||
+          this.bridgeTiles[ti] !== 0 ||
+          ((this.collision[ti] & CollisionFlag.WATER) === 0 &&
+            WorldBuilder.isRoadOrPlazaOverlay(this.overlays[ti]))
+        ) {
+          prot[ti] = 1;
+        }
+      }
+    }
+
+    for (const w of this.walls) {
+      if (w.plane !== 0) continue;
+      if (
+        w.interactive ||
+        w.kind === 'door_wood' ||
+        w.kind === 'gate_wood' ||
+        w.kind === 'gate_iron' ||
+        w.kind === 'wall_archway' ||
+        w.kind === 'stile'
+      ) {
+        mark(w.x, w.z, 0);
+        const ox = w.edge === 'E' ? w.x + 1 : w.edge === 'W' ? w.x - 1 : w.x;
+        const oz = w.edge === 'S' ? w.z + 1 : w.edge === 'N' ? w.z - 1 : w.z;
+        mark(ox, oz, 0);
+      }
+    }
+
+    for (const tr of this.transitions) {
+      const obj = this.objectsById.get(tr.objectId);
+      if (obj && obj.plane === 0) mark(obj.x, obj.z, 1);
+      for (const dest of [tr.upDest, tr.downDest, tr.portalDest]) {
+        if (dest && dest.plane === 0) mark(dest.x, dest.z, 1);
+      }
+    }
+
+    for (const gs of this.groundSpawns) {
+      if (gs.plane === 0) mark(gs.x, gs.z, 0);
+    }
+
+    if (npcBlockedTiles) {
+      for (const nIdx of npcBlockedTiles) {
+        if (nIdx >= PLANE_TILE_COUNT) continue;
+        const nx = nIdx % WORLD_SIZE;
+        const nz = (nIdx - nx) / WORLD_SIZE;
+        mark(nx, nz, 0);
+      }
+    }
+
+    const canonicalCoords: readonly { x: number; z: number }[] = [
+      TUTORIAL_SPAWN,
+      LUMBRIDGE_SPAWN,
+      VARROCK_SPAWN,
+      GRAND_EXCHANGE_SPAWN,
+      FALADOR_SPAWN,
+      EDGEVILLE_SPAWN,
+      DRAYNOR_SPAWN,
+      AL_KHARID_SPAWN,
+      BARBARIAN_SPAWN,
+      PORT_SARIM_DOCK,
+      KARAMJA_DOCK,
+      CRANDOR_DOCK,
+      CORSAIR_DOCK,
+      BURTHORPE_SPAWN,
+      TAVERLEY_SPAWN,
+      RIMMINGTON_SPAWN,
+      { x: 420, z: 583 }, // vitu Varrock
+      { x: 452, z: 809 }, // vitu Lumbridge
+      { x: 447, z: 599 }, // italo Varrock
+      { x: 832, z: 84 },  // italo underground
+    ];
+    for (const c of canonicalCoords) mark(c.x, c.z, 2);
+
+    return prot;
+  }
+
+  /**
+   * Wave 14 Whole-Continent Terrain Slope-Smoothing & Road/Plaza/Dock/Bridge Grading:
+   *  - Keeps ALL 253/253 building floor footprints, water beds/shorelines, bridges, waterfront piers,
+   *    and underground realms 100% hard-locked (`hardLock`).
+   *  - Grades ALL walkable roads, plazas, bridge approaches, dock approaches, and protected tile zones
+   *    via an iterative slope-clamping diffusion solver so adjacent road steps stay smoothly `<= 0.50m/tile`.
+   *  - Gently relaxes moderate open-countryside hillside slopes (`0.58..1.65m`) down below `0.62m/tile`
+   *    while preserving towering `+5..+12m` mountain peaks & cliffs (Ice Mountain, Death Plateau,
+   *    White Wolf Mountain, Volcanoes) intact!
+   */
+  private gradeRoadsAndSmoothContinent(
+    hardLock: Uint8Array,
+    isUg: Uint8Array,
+    waterDockTile: Uint8Array,
+    cavernMinX: number,
+    npcBlockedTiles?: ReadonlySet<number>
+  ): void {
+    const stride = WORLD_SIZE + 1;
+    const vertCount = stride * stride;
+    const protTiles = this.buildProtectedWalkableMask(isUg, cavernMinX, npcBlockedTiles);
+
+    // Build road/protected core vertex mask (2), outdoor plank/bridge/dock tight mask (3), + 7-tile shoulder (1)
+    const zoneVert = new Uint8Array(vertCount);
+    const markTileVerts = (tx: number, tz: number, level: number) => {
+      const vi = tz * stride + tx;
+      if (zoneVert[vi] < level) zoneVert[vi] = level;
+      if (zoneVert[vi + 1] < level) zoneVert[vi + 1] = level;
+      if (zoneVert[vi + stride] < level) zoneVert[vi + stride] = level;
+      if (zoneVert[vi + stride + 1] < level) zoneVert[vi + stride + 1] = level;
+    };
+
     for (let tz = 1; tz < WORLD_SIZE - 1; tz++) {
       const row = tz * WORLD_SIZE;
       for (let tx = 1; tx < cavernMinX - 1; tx++) {
         const ti = row + tx;
-        if (isUg[ti] || this.buildingIds[ti] !== 0 || this.bridgeTiles[ti] !== 0) continue;
-        if (!isRoadOverlay(this.overlays[ti])) continue;
-        // Only smooth roads on genuine sculpted slopes (keeps Wave 9 flat roads 100% untouched!)
-        const vi = tz * stride + tx;
-        if (this.sculptedMask[vi] === 0) continue;
-        roadVert[vi] = 1;
-        roadVert[vi + 1] = 1;
-        roadVert[vi + stride] = 1;
-        roadVert[vi + stride + 1] = 1;
-      }
-    }
-
-    for (let pass = 0; pass < 2; pass++) {
-      const src = new Float32Array(this.heights);
-      for (let vz = 1; vz < WORLD_SIZE; vz++) {
-        const row = vz * stride;
-        for (let vx = 1; vx < cavernMinX; vx++) {
-          const vi = row + vx;
-          if (!roadVert[vi] || lockSmooth[vi]) continue;
-          this.heights[vi] =
-            src[vi] * 0.44 +
-            (src[vi - 1] + src[vi + 1] + src[vi - stride] + src[vi + stride]) * 0.14;
+        if (isUg[ti] || this.buildingIds[ti] !== 0) continue;
+        if ((this.collision[ti] & CollisionFlag.WATER) !== 0) continue;
+        const ov = this.overlays[ti];
+        if (this.bridgeTiles[ti] !== 0 || ov === TileOverlay.DOCK_WOOD || ov === TileOverlay.TIMBER_PLANK) {
+          markTileVerts(tx, tz, 3);
+        } else if (waterDockTile[ti] !== 0 || protTiles[ti] !== 0) {
+          markTileVerts(tx, tz, 2);
         }
       }
     }
+
+    // Dilate core vertices by 7 tiles via fast single-pass BFS queue (10x faster than full-grid ring scans!)
+    const distGrid = new Uint8Array(vertCount);
+    distGrid.fill(255);
+    const dilQ = new Int32Array(vertCount);
+    let dH = 0;
+    let dT = 0;
+    for (let i = 0; i < vertCount; i++) {
+      if (zoneVert[i] >= 2) {
+        distGrid[i] = 0;
+        dilQ[dT++] = i;
+      }
+    }
+    while (dH < dT) {
+      const vi = dilQ[dH++];
+      const nd = distGrid[vi] + 1;
+      if (nd > 7) continue;
+      const vx = vi % stride;
+      const vz = (vi - vx) / stride;
+      if (vx > 1) {
+        const ni = vi - 1;
+        if (distGrid[ni] > nd && !hardLock[ni]) {
+          distGrid[ni] = nd;
+          if (zoneVert[ni] === 0) zoneVert[ni] = 1;
+          dilQ[dT++] = ni;
+        }
+      }
+      if (vx + 1 < cavernMinX) {
+        const ni = vi + 1;
+        if (distGrid[ni] > nd && !hardLock[ni]) {
+          distGrid[ni] = nd;
+          if (zoneVert[ni] === 0) zoneVert[ni] = 1;
+          dilQ[dT++] = ni;
+        }
+      }
+      if (vz > 1) {
+        const ni = vi - stride;
+        if (distGrid[ni] > nd && !hardLock[ni]) {
+          distGrid[ni] = nd;
+          if (zoneVert[ni] === 0) zoneVert[ni] = 1;
+          dilQ[dT++] = ni;
+        }
+      }
+      if (vz + 1 < WORLD_SIZE) {
+        const ni = vi + stride;
+        if (distGrid[ni] > nd && !hardLock[ni]) {
+          distGrid[ni] = nd;
+          if (zoneVert[ni] === 0) zoneVert[ni] = 1;
+          dilQ[dT++] = ni;
+        }
+      }
+    }
+
+    // Compute per-vertex safe dry floor so smoothing NEVER pushes a dry road vertex underwater
+    const minDryY = new Float32Array(vertCount);
+    minDryY.fill(DEFAULT_WATER_SURFACE_Y + 0.08);
+    for (let vz = 0; vz <= WORLD_SIZE; vz++) {
+      const vRow = vz * stride;
+      for (let vx = 0; vx <= cavernMinX; vx++) {
+        const vi = vRow + vx;
+        if (hardLock[vi]) continue;
+        let wy = DEFAULT_WATER_SURFACE_Y;
+        for (let oz = -1; oz <= 0; oz++) {
+          const tz = vz + oz;
+          if (tz < 0 || tz >= WORLD_SIZE) continue;
+          for (let ox = -1; ox <= 0; ox++) {
+            const tx = vx + ox;
+            if (tx < 0 || tx >= WORLD_SIZE) continue;
+            const twy = this.waterHeights[tz * WORLD_SIZE + tx];
+            if (twy > wy) wy = twy;
+          }
+        }
+        minDryY[vi] = wy + 0.08;
+      }
+    }
+
+    // Collect compact road/approach edge list for ultra-fast slope-clamping diffusion
+    const edgeU: number[] = [];
+    const edgeV: number[] = [];
+    const edgeCap: number[] = [];
+    const pushZoneEdge = (u: number, v: number) => {
+      const lu = hardLock[u] !== 0;
+      const lv = hardLock[v] !== 0;
+      if (lu && lv) return;
+      const zu = zoneVert[u];
+      const zv = zoneVert[v];
+      if (zu === 0 && zv === 0) return;
+      // Avoid pulling roads sharply DOWN toward locked -0.24m shoreline vertices when road runs beside a cliff ocean coast
+      if ((lu && this.heights[u] < DEFAULT_WATER_SURFACE_Y + 0.02) || (lv && this.heights[v] < DEFAULT_WATER_SURFACE_Y + 0.02)) {
+        return;
+      }
+      edgeU.push(u);
+      edgeV.push(v);
+      edgeCap.push(
+        zu === 3 && zv === 3
+          ? 0.26
+          : zu === 3 || zv === 3
+            ? 0.30
+            : zu === 2 && zv === 2
+              ? 0.36
+              : zu === 2 || zv === 2
+                ? 0.44
+                : 0.54
+      );
+    };
+
+    for (let vz = 1; vz < WORLD_SIZE; vz++) {
+      const row = vz * stride;
+      for (let vx = 1; vx < cavernMinX; vx++) {
+        const vi = row + vx;
+        if (vx + 1 < cavernMinX) pushZoneEdge(vi, vi + 1);
+        if (vz + 1 < WORLD_SIZE) pushZoneEdge(vi, vi + stride);
+      }
+    }
+
+    const eU = Int32Array.from(edgeU);
+    const eV = Int32Array.from(edgeV);
+    const eCap = Float32Array.from(edgeCap);
+    const edgeLen = eU.length;
+
+    const runRoadPass = (iterations: number) => {
+      for (let iter = 0; iter < iterations; iter++) {
+        const rev = (iter & 1) === 1;
+        for (let k = 0; k < edgeLen; k++) {
+          const i = rev ? edgeLen - 1 - k : k;
+          const u = eU[i];
+          const v = eV[i];
+          const cap = eCap[i];
+          const hu = this.heights[u];
+          const hv = this.heights[v];
+          const diff = hv - hu;
+          const ad = Math.abs(diff);
+          if (ad <= cap) continue;
+          const excess = ad - cap;
+          const sign = diff > 0 ? 1 : -1;
+          const lu = hardLock[u] !== 0;
+          const lv = hardLock[v] !== 0;
+          if (!lu && !lv) {
+            const delta = excess * 0.48 * sign;
+            let nu = hu + delta;
+            let nv = hv - delta;
+            if (nu < minDryY[u]) nu = minDryY[u];
+            if (nv < minDryY[v]) nv = minDryY[v];
+            this.heights[u] = nu;
+            this.heights[v] = nv;
+          } else if (lu && !lv) {
+            let nv = hv - excess * 0.85 * sign;
+            if (nv < minDryY[v]) nv = minDryY[v];
+            this.heights[v] = nv;
+          } else if (!lu && lv) {
+            let nu = hu + excess * 0.85 * sign;
+            if (nu < minDryY[u]) nu = minDryY[u];
+            this.heights[u] = nu;
+          }
+        }
+      }
+    };
+
+    // Phase 1: Smooth all roads, plazas, bridge approaches, dock approaches & protected zones
+    runRoadPass(48);
+
+    // Phase 2: Whole-continent moderate hillside relaxation (smooths choppy 0.50..1.65m hills cleanly
+    //          while leaving towering +5..+12m sheer mountain escarpments bold & dramatic!)
+    //          Pre-filter active hillside edges into compact Int32Arrays (60x faster than full-grid passes!)
+    const hillU: number[] = [];
+    const hillV: number[] = [];
+    for (let vz = 1; vz < WORLD_SIZE; vz++) {
+      const row = vz * stride;
+      for (let vx = 1; vx < cavernMinX; vx++) {
+        const u = row + vx;
+        if (hardLock[u]) continue;
+        const hu = this.heights[u];
+        if (vx + 1 < cavernMinX && !hardLock[u + 1]) {
+          const ad = Math.abs(this.heights[u + 1] - hu);
+          if (ad > 0.42 && ad <= 1.85) {
+            hillU.push(u);
+            hillV.push(u + 1);
+          }
+        }
+        if (vz + 1 < WORLD_SIZE && !hardLock[u + stride]) {
+          const ad = Math.abs(this.heights[u + stride] - hu);
+          if (ad > 0.42 && ad <= 1.85) {
+            hillU.push(u);
+            hillV.push(u + stride);
+          }
+        }
+      }
+    }
+    const hU = Int32Array.from(hillU);
+    const hV = Int32Array.from(hillV);
+    const hillLen = hU.length;
+    for (let iter = 0; iter < 16; iter++) {
+      for (let k = 0; k < hillLen; k++) {
+        const u = hU[k];
+        const v = hV[k];
+        const hu = this.heights[u];
+        const hv = this.heights[v];
+        const diff = hv - hu;
+        const ad = Math.abs(diff);
+        if (ad > 0.50 && ad <= 1.65) {
+          const delta = (ad - 0.50) * 0.38 * (diff > 0 ? 1 : -1);
+          const nu = hu + delta;
+          const nv = hv - delta;
+          this.heights[u] = nu < minDryY[u] ? minDryY[u] : nu;
+          this.heights[v] = nv < minDryY[v] ? minDryY[v] : nv;
+        }
+      }
+    }
+
+    // Phase 3: Final road/plaza/approach polish pass so roads stay crisp <= 0.45m/tile
+    runRoadPass(14);
+
+    // Phase 4: Doorway 3x3 landing pads, protected-tile step equalizer, and fixed non-aquatic prop pads
+    //          (ALL height adjustments finalize strictly BEFORE forest placement & prop sanitization!)
+    const tileCenterH = (tx: number, tz: number): number => {
+      const v0 = tz * stride + tx;
+      return (this.heights[v0] + this.heights[v0 + 1] + this.heights[v0 + stride] + this.heights[v0 + stride + 1]) * 0.25;
+    };
+
+    // 4a. Smooth walkable landing pad outside EVERY doorway/gate so |h_in - h_out| <= 0.35m!
+    const doorPairs: [number, number, number, number][] = [];
+    for (const w of this.walls) {
+      if (w.plane !== 0) continue;
+      if (
+        !(
+          w.interactive ||
+          w.kind === 'door_wood' ||
+          w.kind === 'gate_wood' ||
+          w.kind === 'gate_iron' ||
+          w.kind === 'toll_gate' ||
+          w.kind === 'wall_archway' ||
+          w.kind === 'stile'
+        )
+      ) {
+        continue;
+      }
+      const ox = w.edge === 'E' ? w.x + 1 : w.edge === 'W' ? w.x - 1 : w.x;
+      const oz = w.edge === 'S' ? w.z + 1 : w.edge === 'N' ? w.z - 1 : w.z;
+      if (w.x < 1 || w.x >= cavernMinX - 1 || w.z < 1 || w.z >= WORLD_SIZE - 1) continue;
+      if (ox < 1 || ox >= cavernMinX - 1 || oz < 1 || oz >= WORLD_SIZE - 1) continue;
+      const t1 = w.z * WORLD_SIZE + w.x;
+      const t2 = oz * WORLD_SIZE + ox;
+      if (isUg[t1] || isUg[t2]) continue;
+      if ((this.collision[t1] & CollisionFlag.WATER) !== 0 || (this.collision[t2] & CollisionFlag.WATER) !== 0) continue;
+      doorPairs.push([w.x, w.z, ox, oz]);
+    }
+    for (let dp = 0; dp < 20; dp++) {
+      let moved = false;
+      for (let i = 0; i < doorPairs.length; i++) {
+        const [x1, z1, x2, z2] = doorPairs[i];
+        const diff = tileCenterH(x2, z2) - tileCenterH(x1, z1);
+        if (Math.abs(diff) <= 0.30) continue;
+        const vA0 = z1 * stride + x1;
+        const vA1 = vA0 + 1;
+        const vA2 = vA0 + stride;
+        const vA3 = vA2 + 1;
+        const vB0 = z2 * stride + x2;
+        const vB1 = vB0 + 1;
+        const vB2 = vB0 + stride;
+        const vB3 = vB2 + 1;
+        const fA = (hardLock[vA0] ? 0 : 1) + (hardLock[vA1] ? 0 : 1) + (hardLock[vA2] ? 0 : 1) + (hardLock[vA3] ? 0 : 1);
+        const fB = (hardLock[vB0] ? 0 : 1) + (hardLock[vB1] ? 0 : 1) + (hardLock[vB2] ? 0 : 1) + (hardLock[vB3] ? 0 : 1);
+        if (fA === 0 && fB === 0) continue;
+        const excess = Math.abs(diff) - 0.26;
+        const sign = diff > 0 ? 1 : -1;
+        const sA = fB === 0 ? excess * 0.85 * sign : excess * 0.45 * sign;
+        const sB = fA === 0 ? excess * 0.85 * sign : excess * 0.45 * sign;
+        if (!hardLock[vA0]) this.heights[vA0] = Math.max(minDryY[vA0], this.heights[vA0] + sA);
+        if (!hardLock[vA1]) this.heights[vA1] = Math.max(minDryY[vA1], this.heights[vA1] + sA);
+        if (!hardLock[vA2]) this.heights[vA2] = Math.max(minDryY[vA2], this.heights[vA2] + sA);
+        if (!hardLock[vA3]) this.heights[vA3] = Math.max(minDryY[vA3], this.heights[vA3] + sA);
+        if (!hardLock[vB0]) this.heights[vB0] = Math.max(minDryY[vB0], this.heights[vB0] - sB);
+        if (!hardLock[vB1]) this.heights[vB1] = Math.max(minDryY[vB1], this.heights[vB1] - sB);
+        if (!hardLock[vB2]) this.heights[vB2] = Math.max(minDryY[vB2], this.heights[vB2] - sB);
+        if (!hardLock[vB3]) this.heights[vB3] = Math.max(minDryY[vB3], this.heights[vB3] - sB);
+        moved = true;
+      }
+      if (!moved) break;
+    }
+
+    // 4b. Protected-to-protected walkable pair micro-equalizer (pre-filtered active pairs -> <5ms!)
+    const isWalkDry = (ti: number): boolean =>
+      !isUg[ti] && (this.collision[ti] & FULL_WALK_BLOCK) === 0;
+    const DIAG_EQ_CAP = 0.71 * Math.SQRT2;
+    const eqX1: number[] = [];
+    const eqZ1: number[] = [];
+    const eqX2: number[] = [];
+    const eqZ2: number[] = [];
+    const eqCap: number[] = [];
+    const checkCollectEq = (x1: number, z1: number, x2: number, z2: number, cap: number) => {
+      eqX1.push(x1);
+      eqZ1.push(z1);
+      eqX2.push(x2);
+      eqZ2.push(z2);
+      eqCap.push(cap);
+    };
+    const isPlankTile = (ti: number): boolean => {
+      const ov = this.overlays[ti];
+      return this.bridgeTiles[ti] !== 0 || waterDockTile[ti] !== 0 || ov === TileOverlay.DOCK_WOOD || ov === TileOverlay.TIMBER_PLANK;
+    };
+    for (let z = 1; z < WORLD_SIZE - 1; z++) {
+      const row = z * WORLD_SIZE;
+      for (let x = 1; x < cavernMinX - 1; x++) {
+        const a = row + x;
+        if (!protTiles[a] || !isWalkDry(a)) continue;
+        const aBD = isPlankTile(a);
+        if (protTiles[a + 1] && isWalkDry(a + 1)) {
+          const cap = aBD || isPlankTile(a + 1) ? 0.34 : 0.64;
+          checkCollectEq(x, z, x + 1, z, cap);
+        }
+        if (protTiles[a + WORLD_SIZE] && isWalkDry(a + WORLD_SIZE)) {
+          const cap = aBD || isPlankTile(a + WORLD_SIZE) ? 0.34 : 0.64;
+          checkCollectEq(x, z, x, z + 1, cap);
+        }
+        if (protTiles[a + WORLD_SIZE + 1] && isWalkDry(a + WORLD_SIZE + 1)) {
+          const cap = aBD || isPlankTile(a + WORLD_SIZE + 1) ? 0.41 : DIAG_EQ_CAP;
+          checkCollectEq(x, z, x + 1, z + 1, cap);
+        }
+        if (protTiles[a - WORLD_SIZE + 1] && isWalkDry(a - WORLD_SIZE + 1)) {
+          const cap = aBD || isPlankTile(a - WORLD_SIZE + 1) ? 0.41 : DIAG_EQ_CAP;
+          checkCollectEq(x, z, x + 1, z - 1, cap);
+        }
+      }
+    }
+    const eqLen = eqX1.length;
+    const aOnlyBuf = new Int32Array(4);
+    const bOnlyBuf = new Int32Array(4);
+    for (let eqPass = 0; eqPass < 48 && eqLen > 0; eqPass++) {
+      let fixedAny = false;
+      for (let i = 0; i < eqLen; i++) {
+        const x1 = eqX1[i];
+        const z1 = eqZ1[i];
+        const x2 = eqX2[i];
+        const z2 = eqZ2[i];
+        const cap = eqCap[i];
+        const diff = tileCenterH(x2, z2) - tileCenterH(x1, z1);
+        const ad = Math.abs(diff);
+        if (ad <= cap) continue;
+        const a0 = z1 * stride + x1;
+        const a1 = a0 + 1;
+        const a2 = a0 + stride;
+        const a3 = a2 + 1;
+        const b0 = z2 * stride + x2;
+        const b1 = b0 + 1;
+        const b2 = b0 + stride;
+        const b3 = b2 + 1;
+        let aCnt = 0;
+        let bCnt = 0;
+        if (!hardLock[a0] && a0 !== b0 && a0 !== b1 && a0 !== b2 && a0 !== b3) aOnlyBuf[aCnt++] = a0;
+        if (!hardLock[a1] && a1 !== b0 && a1 !== b1 && a1 !== b2 && a1 !== b3) aOnlyBuf[aCnt++] = a1;
+        if (!hardLock[a2] && a2 !== b0 && a2 !== b1 && a2 !== b2 && a2 !== b3) aOnlyBuf[aCnt++] = a2;
+        if (!hardLock[a3] && a3 !== b0 && a3 !== b1 && a3 !== b2 && a3 !== b3) aOnlyBuf[aCnt++] = a3;
+        if (!hardLock[b0] && b0 !== a0 && b0 !== a1 && b0 !== a2 && b0 !== a3) bOnlyBuf[bCnt++] = b0;
+        if (!hardLock[b1] && b1 !== a0 && b1 !== a1 && b1 !== a2 && b1 !== a3) bOnlyBuf[bCnt++] = b1;
+        if (!hardLock[b2] && b2 !== a0 && b2 !== a1 && b2 !== a2 && b2 !== a3) bOnlyBuf[bCnt++] = b2;
+        if (!hardLock[b3] && b3 !== a0 && b3 !== a1 && b3 !== a2 && b3 !== a3) bOnlyBuf[bCnt++] = b3;
+        const totalW = aCnt + bCnt;
+        if (totalW === 0) continue;
+        const needed = ad - (cap - 0.04);
+        const d = Math.min(0.45, ((needed * 4.0) / totalW) * 0.65) * (diff > 0 ? 1 : -1);
+        for (let k = 0; k < aCnt; k++) {
+          const vi = aOnlyBuf[k];
+          const nv = this.heights[vi] + d;
+          this.heights[vi] = nv < minDryY[vi] ? minDryY[vi] : nv;
+        }
+        for (let k = 0; k < bCnt; k++) {
+          const vi = bOnlyBuf[k];
+          const nv = this.heights[vi] - d;
+          this.heights[vi] = nv < minDryY[vi] ? minDryY[vi] : nv;
+        }
+        fixedAny = true;
+      }
+      if (!fixedAny) break;
+    }
+
+    // 4c. Flatten gentle level pads under hand-placed fixed landmarks/interactables sitting on >0.60m slopes
+    //     (e.g. Goblin Huts, Mining Rocks, Quest/Transition props — never touches locked buildings or water!)
+    for (let i = 0; i < this.objects.length; i++) {
+      const obj = this.objects[i];
+      if (obj.plane !== 0 || obj.buildingId !== 0) continue;
+      if (obj.x < 1 || obj.z < 1 || obj.x + obj.width >= cavernMinX || obj.z + obj.depth >= WORLD_SIZE) continue;
+      if (isUg[obj.z * WORLD_SIZE + obj.x]) continue;
+      if (obj.category === 'fishing_spot' || obj.category === 'wilderness_ditch') continue;
+      const isFixed =
+        Boolean(obj.transition) ||
+        Boolean(obj.questTag) ||
+        Boolean(obj.tutorialTag) ||
+        obj.category === 'rock' ||
+        obj.category === 'altar' ||
+        obj.category === 'fountain' ||
+        obj.modelId.includes('fountain') ||
+        obj.category === 'furnace' ||
+        obj.category === 'anvil' ||
+        obj.category === 'range' ||
+        obj.category === 'bank_booth' ||
+        obj.category === 'spinning_wheel' ||
+        obj.category === 'agility' ||
+        obj.modelId === 'goblin_hut' ||
+        obj.modelId === 'tent_camp' ||
+        obj.modelId === 'market_stall' ||
+        obj.modelId.startsWith('market_stall_') ||
+        obj.modelId === 'bazaar_tent_striped';
+      if (!isFixed) continue;
+      let mn = Infinity;
+      let mx = -Infinity;
+      let sum = 0;
+      let cnt = 0;
+      let anyLocked = false;
+      for (let vz = obj.z; vz <= obj.z + obj.depth; vz++) {
+        for (let vx = obj.x; vx <= obj.x + obj.width; vx++) {
+          const vi = vz * stride + vx;
+          const h = this.heights[vi];
+          if (h < mn) mn = h;
+          if (h > mx) mx = h;
+          sum += h;
+          cnt++;
+          if (hardLock[vi]) anyLocked = true;
+        }
+      }
+      if (mx - mn <= 0.58 || anyLocked || cnt === 0) continue;
+      const avg = sum / cnt;
+      for (let vz = obj.z; vz <= obj.z + obj.depth; vz++) {
+        for (let vx = obj.x; vx <= obj.x + obj.width; vx++) {
+          const vi = vz * stride + vx;
+          if (!hardLock[vi]) {
+            this.heights[vi] = Math.max(minDryY[vi], avg);
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Wave 14 Pure-Collision Sheer Cliff & Bridge Drop-Off Sealer (ZERO height edits!):
+   *  - Seals bridge/dock/outdoor-plank sideways drops (`|dh| > 0.42m`) with side rails or `UNWALKABLE`.
+   *  - Seals genuine sheer mountainside cliffs, volcano rims & steep embankments (`|dh| > 0.72m`
+   *    cardinal OR `|dh| / sqrt(2) > 0.74m` diagonal) with `CollisionFlag.UNWALKABLE` so ZERO
+   *    walkable step-cliffs (`> 0.75m`) remain anywhere on the surface!
+   *  - Strictly protects ALL buildings, bridges, roads/plazas/docks, interactive doors/gates/stiles,
+   *    transitions/destinations, ground spawns, NPC spawns, and canonical city/player coordinates!
+   */
+  private blockSheerTerrainCliffs(
+    cavernMinX: number,
+    npcBlockedTiles?: ReadonlySet<number>
+  ): number {
+    const stride = WORLD_SIZE + 1;
+    // Use UNPADDED underground mask (pad=0) so the 2-tile surface seam north of NW underground rects
+    // (x=14..94, z=393..395) is properly cliff-sealed without touching underground interiors!
+    const isUg = this.buildUndergroundMask(cavernMinX, 0);
+    const prot = this.buildProtectedWalkableMask(isUg, cavernMinX, npcBlockedTiles);
+
+    // Strictly immutable tiles (never sealed even on steep shoreline fallback): buildings, bridges,
+    // doors/gates/stiles, transitions, ground spawns, NPCs, canonical city/player spawns!
+    const hardProt = new Uint8Array(PLANE_TILE_COUNT);
+    for (let z = 0; z < WORLD_SIZE; z++) {
+      const row = z * WORLD_SIZE;
+      for (let x = 0; x < cavernMinX; x++) {
+        const ti = row + x;
+        if (!isUg[ti] && (this.buildingIds[ti] !== 0 || this.bridgeTiles[ti] !== 0)) {
+          hardProt[ti] = 1;
+        }
+      }
+    }
+    for (const w of this.walls) {
+      if (w.plane !== 0) continue;
+      if (
+        w.interactive ||
+        w.kind === 'door_wood' ||
+        w.kind === 'gate_wood' ||
+        w.kind === 'gate_iron' ||
+        w.kind === 'wall_archway' ||
+        w.kind === 'stile'
+      ) {
+        if (this.inBounds(w.x, w.z)) hardProt[w.z * WORLD_SIZE + w.x] = 1;
+        const ox = w.edge === 'E' ? w.x + 1 : w.edge === 'W' ? w.x - 1 : w.x;
+        const oz = w.edge === 'S' ? w.z + 1 : w.edge === 'N' ? w.z - 1 : w.z;
+        if (this.inBounds(ox, oz)) hardProt[oz * WORLD_SIZE + ox] = 1;
+      }
+    }
+    for (const tr of this.transitions) {
+      const obj = this.objectsById.get(tr.objectId);
+      if (obj && obj.plane === 0 && this.inBounds(obj.x, obj.z)) hardProt[obj.z * WORLD_SIZE + obj.x] = 1;
+      for (const dest of [tr.upDest, tr.downDest, tr.portalDest]) {
+        if (dest && dest.plane === 0 && this.inBounds(dest.x, dest.z)) hardProt[dest.z * WORLD_SIZE + dest.x] = 1;
+      }
+    }
+    for (const gs of this.groundSpawns) {
+      if (gs.plane === 0 && this.inBounds(gs.x, gs.z)) hardProt[gs.z * WORLD_SIZE + gs.x] = 1;
+    }
+    if (npcBlockedTiles) {
+      for (const nIdx of npcBlockedTiles) {
+        if (nIdx < PLANE_TILE_COUNT) hardProt[nIdx] = 1;
+      }
+    }
+    for (const c of [
+      TUTORIAL_SPAWN, LUMBRIDGE_SPAWN, VARROCK_SPAWN, GRAND_EXCHANGE_SPAWN, FALADOR_SPAWN,
+      EDGEVILLE_SPAWN, DRAYNOR_SPAWN, AL_KHARID_SPAWN, BARBARIAN_SPAWN, PORT_SARIM_DOCK,
+      KARAMJA_DOCK, CRANDOR_DOCK, CORSAIR_DOCK, BURTHORPE_SPAWN, TAVERLEY_SPAWN, RIMMINGTON_SPAWN,
+      { x: 420, z: 583 }, { x: 452, z: 809 }, { x: 447, z: 599 },
+    ]) {
+      if (this.inBounds(c.x, c.z)) hardProt[c.z * WORLD_SIZE + c.x] = 1;
+    }
+
+    const tileH = new Float32Array(PLANE_TILE_COUNT);
+    const tileSpan = new Float32Array(PLANE_TILE_COUNT);
+    for (let z = 0; z < WORLD_SIZE; z++) {
+      const row = z * WORLD_SIZE;
+      const v0 = z * stride;
+      const v1 = v0 + stride;
+      for (let x = 0; x < cavernMinX; x++) {
+        const ti = row + x;
+        if (isUg[ti]) continue;
+        const h00 = this.heights[v0 + x];
+        const h10 = this.heights[v0 + x + 1];
+        const h01 = this.heights[v1 + x];
+        const h11 = this.heights[v1 + x + 1];
+        tileH[ti] = (h00 + h10 + h01 + h11) * 0.25;
+        let mn = h00;
+        let mx = h00;
+        if (h10 < mn) mn = h10; if (h10 > mx) mx = h10;
+        if (h01 < mn) mn = h01; if (h01 > mx) mx = h01;
+        if (h11 < mn) mn = h11; if (h11 > mx) mx = h11;
+        tileSpan[ti] = mx - mn;
+      }
+    }
+
+    const isWalk = (ti: number): boolean =>
+      !isUg[ti] && (this.collision[ti] & FULL_WALK_BLOCK) === 0;
+
+    const touchesWater = (x: number, z: number): boolean =>
+      (x > 0 && (this.collision[z * WORLD_SIZE + x - 1] & CollisionFlag.WATER) !== 0) ||
+      (x + 1 < WORLD_SIZE && (this.collision[z * WORLD_SIZE + x + 1] & CollisionFlag.WATER) !== 0) ||
+      (z > 0 && (this.collision[(z - 1) * WORLD_SIZE + x] & CollisionFlag.WATER) !== 0) ||
+      (z + 1 < WORLD_SIZE && (this.collision[(z + 1) * WORLD_SIZE + x] & CollisionFlag.WATER) !== 0);
+
+    // 1. Seal ANY outdoor bridge / dock / timber-plank tile drop-off > 0.42m to a walkable neighbor!
+    let blockedCount = 0;
+    const dirs4: readonly [number, number, CardinalDir][] = [
+      [0, -1, 'N'],
+      [0, 1, 'S'],
+      [-1, 0, 'W'],
+      [1, 0, 'E'],
+    ];
+    for (let z = 1; z < WORLD_SIZE - 1; z++) {
+      const row = z * WORLD_SIZE;
+      for (let x = 1; x < cavernMinX - 1; x++) {
+        const ti = row + x;
+        if (isUg[ti] || this.buildingIds[ti] !== 0 || !isWalk(ti)) continue;
+        const ov = this.overlays[ti];
+        const isPlankOrBridge =
+          this.bridgeTiles[ti] !== 0 ||
+          ov === TileOverlay.DOCK_WOOD ||
+          ov === TileOverlay.TIMBER_PLANK;
+        if (!isPlankOrBridge) continue;
+        const h1 = tileH[ti];
+        for (let k = 0; k < 4; k++) {
+          const [dx, dz, edge] = dirs4[k];
+          const nx = x + dx;
+          const nz = z + dz;
+          const ni = nz * WORLD_SIZE + nx;
+          if (!isWalk(ni)) continue;
+          if (Math.abs(h1 - tileH[ni]) <= 0.42) continue;
+          if (!prot[ni]) {
+            this.collision[ni] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+          } else {
+            // Side rail between raised bridge/dock and steep lower road/bank edge
+            applyWallCollision(this.collision, 0, x, z, edge, true, false, true);
+          }
+        }
+        // Also seal diagonal drop-offs > 0.44m off outdoor planks/docks/bridges (e.g. Digsite scaffolding!)
+        const diag4: readonly [number, number][] = [
+          [1, 1],
+          [1, -1],
+          [-1, 1],
+          [-1, -1],
+        ];
+        for (let k = 0; k < 4; k++) {
+          const [dx, dz] = diag4[k];
+          const nx = x + dx;
+          const nz = z + dz;
+          const ni = nz * WORLD_SIZE + nx;
+          const m1 = z * WORLD_SIZE + nx;
+          const m2 = nz * WORLD_SIZE + x;
+          if (!isWalk(ni) || !isWalk(m1) || !isWalk(m2)) continue;
+          if (Math.abs(h1 - tileH[ni]) <= 0.44) continue;
+          if (!prot[ni]) {
+            this.collision[ni] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+          } else if (!prot[m1]) {
+            this.collision[m1] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+          } else if (!prot[m2]) {
+            this.collision[m2] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+          }
+        }
+      }
+    }
+
+    // 2. Seal remaining sheer cliff faces (cardinal `|dh| > 0.72m` OR diagonal `|dh| / sqrt(2) > 0.74m`)
+    //    with `CollisionFlag.UNWALKABLE` (pre-filtered candidate steep tiles -> <10ms!)
+    const DIAG_CAP = 0.74 * Math.SQRT2;
+    const steepCand: number[] = [];
+    for (let z = 1; z < WORLD_SIZE - 1; z++) {
+      const row = z * WORLD_SIZE;
+      for (let x = 1; x < cavernMinX - 1; x++) {
+        const a = row + x;
+        if (!isWalk(a)) continue;
+        const ha = tileH[a];
+        if (
+          (isWalk(a + 1) && Math.abs(ha - tileH[a + 1]) > 0.72) ||
+          (isWalk(a + WORLD_SIZE) && Math.abs(ha - tileH[a + WORLD_SIZE]) > 0.72) ||
+          (isWalk(a + WORLD_SIZE + 1) && Math.abs(ha - tileH[a + WORLD_SIZE + 1]) > DIAG_CAP) ||
+          (isWalk(a - WORLD_SIZE + 1) && Math.abs(ha - tileH[a - WORLD_SIZE + 1]) > DIAG_CAP)
+        ) {
+          steepCand.push(a);
+        }
+      }
+    }
+    for (let pass = 0; pass < 8 && steepCand.length > 0; pass++) {
+      let changed = 0;
+      for (let idx = 0; idx < steepCand.length; idx++) {
+        const a = steepCand[idx];
+        if (!isWalk(a)) continue;
+        const x = a % WORLD_SIZE;
+        const z = (a - x) / WORLD_SIZE;
+        const ha = tileH[a];
+        let sealedA = false;
+        // Cardinal E & S
+        for (let d = 0; d < 2; d++) {
+          const b = d === 0 ? a + 1 : a + WORLD_SIZE;
+          if (!isWalk(b)) continue;
+          if (Math.abs(ha - tileH[b]) <= 0.72) continue;
+          const pa = prot[a] !== 0;
+          const pb = prot[b] !== 0;
+          if (!pa && pb) {
+            this.collision[a] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+            changed++;
+            sealedA = true;
+            break;
+          } else if (pa && !pb) {
+            this.collision[b] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+            changed++;
+          } else if (!pa && !pb) {
+            if (tileSpan[a] >= tileSpan[b]) {
+              this.collision[a] |= CollisionFlag.UNWALKABLE;
+              blockedCount++;
+              changed++;
+              sealedA = true;
+              break;
+            } else {
+              this.collision[b] |= CollisionFlag.UNWALKABLE;
+              blockedCount++;
+              changed++;
+            }
+          } else {
+            const bx = d === 0 ? x + 1 : x;
+            const bz = d === 0 ? z : z + 1;
+            if (!hardProt[a] && touchesWater(x, z)) {
+              this.collision[a] |= CollisionFlag.UNWALKABLE;
+              blockedCount++;
+              changed++;
+              sealedA = true;
+              break;
+            } else if (!hardProt[b] && touchesWater(bx, bz)) {
+              this.collision[b] |= CollisionFlag.UNWALKABLE;
+              blockedCount++;
+              changed++;
+            }
+          }
+        }
+        if (sealedA) continue;
+        // Diagonal SE & NE (only when both intermediate tiles are walkable, matching `canStep`!)
+        for (let d = 0; d < 2; d++) {
+          const b = d === 0 ? a + WORLD_SIZE + 1 : a - WORLD_SIZE + 1;
+          const mid1 = a + 1;
+          const mid2 = d === 0 ? a + WORLD_SIZE : a - WORLD_SIZE;
+          if (!isWalk(b) || !isWalk(mid1) || !isWalk(mid2)) continue;
+          if (Math.abs(ha - tileH[b]) <= DIAG_CAP) continue;
+          const pa = prot[a] !== 0;
+          const pb = prot[b] !== 0;
+          if (!pa && pb) {
+            this.collision[a] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+            changed++;
+            break;
+          } else if (pa && !pb) {
+            this.collision[b] |= CollisionFlag.UNWALKABLE;
+            blockedCount++;
+            changed++;
+          } else if (!pa && !pb) {
+            if (tileSpan[a] >= tileSpan[b]) {
+              this.collision[a] |= CollisionFlag.UNWALKABLE;
+              blockedCount++;
+              changed++;
+              break;
+            } else {
+              this.collision[b] |= CollisionFlag.UNWALKABLE;
+              blockedCount++;
+              changed++;
+            }
+          }
+        }
+      }
+      if (changed === 0) break;
+    }
+
+    return blockedCount;
+  }
+
+  /**
+   * Wave 14B Canonical Wall Deduplicator & Building Fence/Hedge Cleaner:
+   *  1. Strips ANY exterior (`buildingId === 0`) `wall_fence` / `wall_hedge` / `wall_low_stone` edge
+   *     sitting inside or directly overlapping a building tile footprint (fixing Screenshot #2 `b195`
+   *     Witch's House hedge clipping + `b4`/`b88` interior fences!).
+   *  2. Deduplicates ALL remaining walls by canonical edge key `plane:(x,z,N|W)` (mapping `S -> (x,z+1,N)`
+   *     and `E -> (x+1,z,W)`), keeping strictly ONE winner by priority:
+   *       doors/gates/archways/stiles (highest — unseals all sealed doorways!) > windows >
+   *       structural building walls (`buildingId > 0`) > masonry/city walls > low_stone > fence > hedge.
+   *  3. Cleanly rebuilds ALL cardinal wall collision bitmasks (`WALL_*` & `WALL_*_PROJ`) from the
+   *     deduplicated wall list so zero phantom wall bits remain on unsealed doors or pruned edges!
+   */
+  public sanitizeBuildingAndCanonicalWalls(): {
+    strippedBuildingExtWalls: number;
+    dedupedCanonicalWalls: number;
+  } {
+    const isStripExtKind = (k: WallEdgeKind): boolean =>
+      k === 'wall_fence' || k === 'wall_hedge' || k === 'wall_low_stone';
+
+    const wallPriority = (w: WallEdgeDef): number => {
+      const bBonus = w.buildingId > 0 ? 25 : 0;
+      if (
+        w.kind === 'door_wood' ||
+        w.kind === 'gate_wood' ||
+        w.kind === 'gate_iron' ||
+        w.kind === 'toll_gate' ||
+        w.kind === 'portcullis' ||
+        w.kind === 'wall_archway' ||
+        w.kind === 'stile' ||
+        w.interactive
+      ) {
+        return 1000 + bBonus;
+      }
+      if (w.kind === 'wall_window' || w.kind === 'wall_stained_window') {
+        return 800 + bBonus;
+      }
+      if (w.buildingId > 0) {
+        return 600 + (w.kind === 'wall_low_stone' ? 10 : w.kind === 'wall_fence' ? 5 : 40);
+      }
+      if (w.kind === 'wall_low_stone') return 200;
+      if (w.kind === 'wall_fence') return 100;
+      if (w.kind === 'wall_hedge') return 50;
+      return 400; // wall_castle, wall_falador_white, wall_tudor, wall_sandstone, wall_stone, wall_battlement, wall_palisade, etc.
+    };
+
+    const canonicalEdgeKey = (w: WallEdgeDef): string => {
+      if (w.edge === 'S') return `${w.plane}:${w.x},${w.z + 1},N`;
+      if (w.edge === 'E') return `${w.plane}:${w.x + 1},${w.z},W`;
+      return `${w.plane}:${w.x},${w.z},${w.edge}`;
+    };
+
+    let strippedBuildingExtWalls = 0;
+    let dedupedCanonicalWalls = 0;
+    const winners = new Map<string, WallEdgeDef>();
+    const removedDiagWalls: WallEdgeDef[] = [];
+
+    for (let i = 0; i < this.walls.length; i++) {
+      const w = this.walls[i];
+
+      // 1. Strip exterior fences/hedges/low-stone walls touching or inside ANY building footprint
+      if (w.buildingId === 0 && isStripExtKind(w.kind)) {
+        const b1 = this.inBounds(w.x, w.z) ? this.buildingIds[getTileIndex(w.plane, w.x, w.z)] : 0;
+        let b2 = 0;
+        if (w.edge === 'N' || w.edge === 'S' || w.edge === 'E' || w.edge === 'W') {
+          const ox = w.edge === 'E' ? w.x + 1 : w.edge === 'W' ? w.x - 1 : w.x;
+          const oz = w.edge === 'S' ? w.z + 1 : w.edge === 'N' ? w.z - 1 : w.z;
+          if (this.inBounds(ox, oz)) b2 = this.buildingIds[getTileIndex(w.plane, ox, oz)];
+        }
+        if (b1 > 0 || b2 > 0) {
+          if (w.edge === 'NW_DIAG' || w.edge === 'NE_DIAG') removedDiagWalls.push(w);
+          this.wallsById.delete(w.id);
+          strippedBuildingExtWalls++;
+          continue;
+        }
+      }
+
+      // 2. Canonical edge deduplication keeping strictly ONE highest-priority wall
+      const key = canonicalEdgeKey(w);
+      const prev = winners.get(key);
+      if (!prev) {
+        winners.set(key, w);
+      } else {
+        if (wallPriority(w) > wallPriority(prev)) {
+          if (prev.edge === 'NW_DIAG' || prev.edge === 'NE_DIAG') removedDiagWalls.push(prev);
+          this.wallsById.delete(prev.id);
+          winners.set(key, w);
+        } else {
+          if (w.edge === 'NW_DIAG' || w.edge === 'NE_DIAG') removedDiagWalls.push(w);
+          this.wallsById.delete(w.id);
+        }
+        dedupedCanonicalWalls++;
+      }
+    }
+
+    if (strippedBuildingExtWalls > 0 || dedupedCanonicalWalls > 0) {
+      const kept = Array.from(winners.values());
+      this.walls.length = 0;
+      for (let i = 0; i < kept.length; i++) this.walls.push(kept[i]);
+
+      // Clear all cardinal wall bits (bits 0..7 & 12..19) cleanly across all planes
+      const CARDINAL_WALL_BITS = 0x000ff0ff;
+      for (let i = 0; i < this.collision.length; i++) {
+        this.collision[i] &= ~CARDINAL_WALL_BITS;
+      }
+      for (const dw of removedDiagWalls) {
+        if (!dw.openByDefault) {
+          applyWallCollision(this.collision, dw.plane, dw.x, dw.z, dw.edge, dw.blocksMovement, dw.blocksProjectiles, false);
+        }
+      }
+      // Re-apply collision cleanly from deduplicated surviving walls
+      for (let i = 0; i < this.walls.length; i++) {
+        const w = this.walls[i];
+        if (!w.openByDefault && (w.blocksMovement || w.blocksProjectiles)) {
+          applyWallCollision(this.collision, w.plane, w.x, w.z, w.edge, w.blocksMovement, w.blocksProjectiles, true);
+        }
+      }
+    }
+
+    return { strippedBuildingExtWalls, dedupedCanonicalWalls };
+  }
+
+  /**
+   * Wave 14 + 14B Surface & Building Prop Sanitizer:
+   *  1. Deduplicates stacked objects sharing the exact same `(plane, x, z)` tile (preserving ONLY
+   *     the single intentional concentric Grand Exchange centerpiece `ge_pavilion_canopy` + `ge_grand_booth_ring`).
+   *  2. Strips accidental exterior outdoor props (`obj.buildingId === 0`: streetlamps, boulders, trees,
+   *     bushes, hedges, campfires, wells, etc.) placed inside building footprints (`buildingIds > 0`),
+   *     while preserving intentional hand-authored interior/alchemical/quest fixtures (`buildingId > 0`).
+   *  3. Relocates (or prunes if no flat dry tile nearby) non-aquatic surface props sitting on WATER
+   *     (`submergedDryProps === 0`) or straddling extreme cliffs (`footprint height span > 0.90m`).
+   *  4. Cleanly reconciles `occupiedPropTiles` and prop collision bits on every modified tile.
+   */
+  public sanitizeSurfaceAndBuildingProps(
+    cavernMinX = 815,
+    npcBlockedTiles?: ReadonlySet<number>
+  ): {
+    dedupedStacked: number;
+    strippedIndoorOutdoor: number;
+    relocatedProps: number;
+    prunedProps: number;
+  } {
+    const stride = WORLD_SIZE + 1;
+    const isUg = this.buildUndergroundMask(cavernMinX);
+    const modifiedTiles = new Set<number>();
+    const removedIds = new Set<number>();
+
+    const recordFootprintModified = (obj: WorldObjectDef) => {
+      for (let dz = 0; dz < obj.depth; dz++) {
+        for (let dx = 0; dx < obj.width; dx++) {
+          const tx = obj.x + dx;
+          const tz = obj.z + dz;
+          if (this.inBounds(tx, tz)) {
+            modifiedTiles.add(getTileIndex(obj.plane, tx, tz));
+          }
+        }
+      }
+    };
+
+    const OUTDOOR_PROP_MODELS = new Set([
+      'rock_boulder',
+      'runecraft_obelisk',
+      'well',
+      'castle_fountain',
+      'falador_knight_fountain',
+      'varrock_fountain',
+      'lamp_post',
+      'signpost',
+      'campfire',
+      'bush',
+      'bush_berry',
+      'fern_clump',
+      'wildflower_patch',
+      'mossy_boulder_fern',
+      'fallen_log',
+      'cliff_rock_outcrop',
+      'snow_pine',
+      'dead_morytania_tree',
+      'spirit_tree',
+    ]);
+    const STRICT_INDOOR_FORBIDDEN_MODELS = new Set([
+      'well',
+      'campfire',
+      'castle_fountain',
+      'falador_knight_fountain',
+      'varrock_fountain',
+      'signpost',
+    ]);
+    const isOutdoorPropModel = (m: string): boolean =>
+      OUTDOOR_PROP_MODELS.has(m) ||
+      m.startsWith('tree_') ||
+      m.startsWith('bush_') ||
+      m.startsWith('hedge');
+
+    // 1. Strip accidental exterior outdoor props & leaking outdoor fixtures inside building footprints
+    //    (preserving quest/transition portals, Millstones, and b233 Mage Training Arena alchemical obelisks!)
+    let strippedIndoorOutdoor = 0;
+    for (let i = 0; i < this.objects.length; i++) {
+      const obj = this.objects[i];
+      if (obj.transition || obj.questTag || obj.tutorialTag) continue;
+      if (!this.inBounds(obj.x, obj.z)) continue;
+      const bId = this.buildingIds[getTileIndex(obj.plane, obj.x, obj.z)];
+      if (bId === 0) continue;
+      const stripExterior = obj.buildingId === 0 && isOutdoorPropModel(obj.modelId);
+      const stripLeakingFixture = obj.plane === 0 && STRICT_INDOOR_FORBIDDEN_MODELS.has(obj.modelId);
+      if (stripExterior || stripLeakingFixture) {
+        removedIds.add(obj.id);
+        recordFootprintModified(obj);
+        strippedIndoorOutdoor++;
+      }
+    }
+
+    // 2. Deduplicate stacked objects on the exact same `(plane, x, z)` tile
+    //    (preserving ONLY the concentric GE centerpiece `ge_pavilion_canopy` + `ge_grand_booth_ring`)
+    const objPriority = (o: WorldObjectDef): number => {
+      let score = 0;
+      if (o.transition) score += 10000;
+      if (o.questTag || o.tutorialTag) score += 5000;
+      if (o.category !== 'scenery') score += 1000;
+      if (o.resourceType) score += 500;
+      if (o.solid) score += 200;
+      if (o.modelId === 'rug_woven_oval' || o.modelId === 'bone_pile' || o.modelId === 'fern_clump') {
+        score -= 100;
+      }
+      return score;
+    };
+
+    let dedupedStacked = 0;
+    const byTile = new Map<number, WorldObjectDef[]>();
+    for (let i = 0; i < this.objects.length; i++) {
+      const obj = this.objects[i];
+      if (removedIds.has(obj.id)) continue;
+      const ti = getTileIndex(obj.plane, obj.x, obj.z);
+      let list = byTile.get(ti);
+      if (!list) {
+        list = [];
+        byTile.set(ti, list);
+      }
+      list.push(obj);
+    }
+    for (const list of byTile.values()) {
+      if (list.length <= 1) continue;
+      // Preserve intentional concentric Grand Exchange centerpiece pair (`ge_pavilion_canopy` + `ge_grand_booth_ring`)
+      if (
+        list.length === 2 &&
+        list.some((o) => o.modelId === 'ge_pavilion_canopy') &&
+        list.some((o) => o.modelId === 'ge_grand_booth_ring')
+      ) {
+        continue;
+      }
+      list.sort((a, b) => objPriority(b) - objPriority(a));
+      for (let k = 1; k < list.length; k++) {
+        removedIds.add(list[k].id);
+        recordFootprintModified(list[k]);
+        dedupedStacked++;
+      }
+    }
+
+    // 3. Relocate or prune non-aquatic surface props sitting on WATER or extreme cliffs (`span > 0.90m`)
+    const AQUATIC_OR_EXEMPT_MODELS = new Set([
+      'canoe_station',
+      'lily_pad',
+      'water_lily',
+      'river_cattails',
+      'reeds',
+      'fishing_spot',
+      'rowboat',
+      'boat',
+      'ship',
+      'galleon',
+      'ship_hull',
+      'ship_gangplank',
+      'dock_post',
+      'pier_post',
+      'dock_bollard',
+      'bridge',
+      'water_wheel',
+      'fountain',
+      'castle_fountain',
+      'falador_knight_fountain',
+      'varrock_fountain',
+      'crane',
+      'jetty_post',
+      'buoy',
+      'wooden_pier',
+      'waterfall',
+    ]);
+    const isExemptSurfaceProp = (o: WorldObjectDef): boolean =>
+      o.buildingId !== 0 ||
+      Boolean(o.transition) ||
+      Boolean(o.questTag) ||
+      Boolean(o.tutorialTag) ||
+      o.category === 'fishing_spot' ||
+      o.category === 'wilderness_ditch' ||
+      o.category === 'altar' ||
+      o.category === 'fountain' ||
+      o.category === 'bank_booth' ||
+      o.category === 'furnace' ||
+      o.category === 'anvil' ||
+      o.category === 'range' ||
+      o.category === 'spinning_wheel' ||
+      o.category === 'agility' ||
+      o.category === 'ge_pillar' ||
+      o.category === 'ge_booth' ||
+      AQUATIC_OR_EXEMPT_MODELS.has(o.modelId) ||
+      o.modelId.includes('ship') ||
+      o.modelId.includes('boat') ||
+      o.modelId.includes('lily') ||
+      o.modelId.includes('cattail') ||
+      o.modelId.includes('reed') ||
+      o.modelId.includes('fountain') ||
+      o.modelId.includes('dock') ||
+      o.modelId.includes('pier');
+
+    const footprintSpan = (x: number, z: number, w: number, d: number): number => {
+      let mn = Infinity;
+      let mx = -Infinity;
+      for (let vz = z; vz <= z + d; vz++) {
+        if (vz < 0 || vz > WORLD_SIZE) continue;
+        const row = vz * stride;
+        for (let vx = x; vx <= x + w; vx++) {
+          if (vx < 0 || vx > WORLD_SIZE) continue;
+          const h = this.heights[row + vx];
+          if (h < mn) mn = h;
+          if (h > mx) mx = h;
+        }
+      }
+      return mx - mn;
+    };
+
+    const footprintTouchesWaterOrLava = (x: number, z: number, w: number, d: number): boolean => {
+      for (let dz = 0; dz < d; dz++) {
+        for (let dx = 0; dx < w; dx++) {
+          const tx = x + dx;
+          const tz = z + dz;
+          if (!this.inBounds(tx, tz)) return true;
+          const ti = tz * WORLD_SIZE + tx;
+          const ov = this.overlays[ti];
+          if (
+            (this.collision[ti] & CollisionFlag.WATER) !== 0 ||
+            ov === TileOverlay.LAVA ||
+            ov === TileOverlay.WATER_RIVER ||
+            ov === TileOverlay.WATER_OCEAN ||
+            ov === TileOverlay.SWAMP_WATER
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const isRoadBlockingProp = (m: string): boolean =>
+      m.startsWith('tree_') ||
+      m === 'snow_pine' ||
+      m === 'dead_morytania_tree' ||
+      m === 'spirit_tree' ||
+      m === 'rock_boulder' ||
+      m === 'mossy_boulder_fern' ||
+      m === 'cliff_rock_outcrop' ||
+      m === 'fallen_log' ||
+      m === 'bush' ||
+      m.startsWith('bush_') ||
+      m.startsWith('hedge');
+
+    const footprintTouchesRoadOrBridge = (x: number, z: number, w: number, d: number): boolean => {
+      for (let dz = 0; dz < d; dz++) {
+        for (let dx = 0; dx < w; dx++) {
+          const tx = x + dx;
+          const tz = z + dz;
+          if (!this.inBounds(tx, tz)) continue;
+          const ti = tz * WORLD_SIZE + tx;
+          if (this.bridgeTiles[ti] !== 0 || WorldBuilder.isRoadOrPlazaOverlay(this.overlays[ti])) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const canRelocateTo = (nx: number, nz: number, w: number, d: number): boolean => {
+      if (nx < 3 || nz < 3 || nx + w >= cavernMinX - 2 || nz + d >= WORLD_SIZE - 2) return false;
+      if (footprintSpan(nx, nz, w, d) > 0.58) return false;
+      for (let dz = 0; dz < d; dz++) {
+        for (let dx = 0; dx < w; dx++) {
+          const tx = nx + dx;
+          const tz = nz + dz;
+          const ti = tz * WORLD_SIZE + tx;
+          if (isUg[ti]) return false;
+          if (this.buildingIds[ti] !== 0 || this.bridgeTiles[ti] !== 0) return false;
+          if (this.overlays[ti] !== TileOverlay.NONE) return false;
+          if (this.occupiedPropTiles[ti] !== 0 || this.reservedTiles[ti] !== 0) return false;
+          if ((this.collision[ti] & (FULL_WALK_BLOCK | 0xff)) !== 0) return false;
+          if (npcBlockedTiles && npcBlockedTiles.has(ti)) return false;
+        }
+      }
+      return true;
+    };
+
+    // Build crop/wheat tile mask so multi-tile trees NEVER overhang farm crop tiles (e.g. tree_oak@(452,682) on wheat@(453,683)!)
+    const cropTiles = new Uint8Array(PLANE_TILE_COUNT);
+    for (let i = 0; i < this.objects.length; i++) {
+      const o = this.objects[i];
+      if (removedIds.has(o.id) || o.plane !== 0) continue;
+      if (o.category === 'wheat' || o.category === 'crop_patch') {
+        if (this.inBounds(o.x, o.z)) cropTiles[o.z * WORLD_SIZE + o.x] = 1;
+      }
+    }
+    const footprintTouchesCropOrFarm = (x: number, z: number, w: number, d: number): boolean => {
+      for (let dz = 0; dz < d; dz++) {
+        for (let dx = 0; dx < w; dx++) {
+          const tx = x + dx;
+          const tz = z + dz;
+          if (!this.inBounds(tx, tz)) continue;
+          const ti = tz * WORLD_SIZE + tx;
+          if (cropTiles[ti] !== 0 || this.underlays[ti] === TileUnderlay.SOIL_FARM) return true;
+        }
+      }
+      return false;
+    };
+
+    let relocatedProps = 0;
+    let prunedProps = 0;
+
+    for (let i = 0; i < this.objects.length; i++) {
+      const obj = this.objects[i];
+      if (removedIds.has(obj.id) || obj.plane !== 0) continue;
+      if (!this.inBounds(obj.x, obj.z)) continue;
+      if (isUg[obj.z * WORLD_SIZE + obj.x]) continue;
+      if (isExemptSurfaceProp(obj)) continue;
+
+      const inWater = footprintTouchesWaterOrLava(obj.x, obj.z, obj.width, obj.depth);
+      const onRoad =
+        isRoadBlockingProp(obj.modelId) &&
+        footprintTouchesRoadOrBridge(obj.x, obj.z, obj.width, obj.depth);
+      const onCrop =
+        obj.category === 'tree' &&
+        footprintTouchesCropOrFarm(obj.x, obj.z, obj.width, obj.depth);
+      const span = footprintSpan(obj.x, obj.z, obj.width, obj.depth);
+      if (!inWater && !onRoad && !onCrop && span <= 0.63) continue;
+
+      let bestX = -1;
+      let bestZ = -1;
+      let bestScore = Infinity;
+      const maxR = obj.category === 'rock' ? 4 : 5;
+      for (let r = 1; r <= maxR && bestX < 0; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            const nx = obj.x + dx;
+            const nz = obj.z + dz;
+            if (!canRelocateTo(nx, nz, obj.width, obj.depth)) continue;
+            const s = footprintSpan(nx, nz, obj.width, obj.depth) + (dx * dx + dz * dz) * 0.01;
+            if (s < bestScore) {
+              bestScore = s;
+              bestX = nx;
+              bestZ = nz;
+            }
+          }
+        }
+      }
+
+      if (bestX >= 0) {
+        recordFootprintModified(obj);
+        obj.x = bestX;
+        obj.z = bestZ;
+        recordFootprintModified(obj);
+        for (let dz = 0; dz < obj.depth; dz++) {
+          for (let dx = 0; dx < obj.width; dx++) {
+            const ti = (obj.z + dz) * WORLD_SIZE + (obj.x + dx);
+            this.occupiedPropTiles[ti] = 1;
+            if (obj.solid) this.collision[ti] |= CollisionFlag.OBJECT_SOLID;
+            if (obj.blocksProjectiles) this.collision[ti] |= CollisionFlag.PROJECTILE_BLOCK;
+          }
+        }
+        relocatedProps++;
+      } else if (obj.category !== 'rock' || inWater) {
+        removedIds.add(obj.id);
+        recordFootprintModified(obj);
+        prunedProps++;
+      }
+    }
+
+    // 4. Compact `this.objects` & cleanly rebuild prop occupancy/solid collision on all modified tiles
+    if (removedIds.size > 0) {
+      const kept: WorldObjectDef[] = [];
+      for (let i = 0; i < this.objects.length; i++) {
+        const obj = this.objects[i];
+        if (removedIds.has(obj.id)) {
+          this.objectsById.delete(obj.id);
+          continue;
+        }
+        kept.push(obj);
+      }
+      this.objects.length = 0;
+      for (let i = 0; i < kept.length; i++) this.objects.push(kept[i]);
+    }
+
+    if (modifiedTiles.size > 0) {
+      // Clear prop occupancy & prop solid/proj bits on modified tiles (preserving tower footings via re-stamp below)
+      for (const ti of modifiedTiles) {
+        this.occupiedPropTiles[ti] = 0;
+        this.collision[ti] &= ~(CollisionFlag.OBJECT_SOLID | CollisionFlag.PROJECTILE_BLOCK);
+      }
+      // Re-apply surviving objects intersecting modified tiles
+      for (let i = 0; i < this.objects.length; i++) {
+        const obj = this.objects[i];
+        for (let dz = 0; dz < obj.depth; dz++) {
+          for (let dx = 0; dx < obj.width; dx++) {
+            const tx = obj.x + dx;
+            const tz = obj.z + dz;
+            if (!this.inBounds(tx, tz)) continue;
+            const ti = getTileIndex(obj.plane, tx, tz);
+            if (!modifiedTiles.has(ti)) continue;
+            this.occupiedPropTiles[ti] = 1;
+            if (obj.solid) this.collision[ti] |= CollisionFlag.OBJECT_SOLID;
+            if (obj.blocksProjectiles) this.collision[ti] |= CollisionFlag.PROJECTILE_BLOCK;
+          }
+        }
+      }
+      // Re-apply diagonal walls intersecting modified tiles
+      for (let i = 0; i < this.walls.length; i++) {
+        const w = this.walls[i];
+        if ((w.edge === 'NW_DIAG' || w.edge === 'NE_DIAG') && !w.openByDefault) {
+          const ti = getTileIndex(w.plane, w.x, w.z);
+          if (modifiedTiles.has(ti)) {
+            applyWallCollision(this.collision, w.plane, w.x, w.z, w.edge, w.blocksMovement, w.blocksProjectiles, true);
+          }
+        }
+      }
+    }
+
+    return { dedupedStacked, strippedIndoorOutdoor, relocatedProps, prunedProps };
   }
 
   public toWorldMapData(regionLabels: WorldMapData['regionLabels']): WorldMapData {

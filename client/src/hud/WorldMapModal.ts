@@ -29,6 +29,8 @@ import {
   WorldMapData,
   ZONES,
 } from '../../../shared/worldMap.js';
+import { onLangChange, t, tQuest } from '../i18n/index.js';
+import type { ContextMenuOption, QuestBeaconTarget } from './hudTypes.js';
 import { drawMapFacilityIcon, MapFacilityKind } from './spriteAtlas.js';
 import { isMobileMode } from './uiMode.js';
 
@@ -96,6 +98,9 @@ function boxesOverlap(a: RectBox, b: RectBox, pad = 3): boolean {
 
 export interface WorldMapCallbacks {
   onWalkTile: (x: number, z: number) => void;
+  onOpenContextMenu?: (clientX: number, clientY: number, options: ContextMenuOption[]) => void;
+  onSetShortestPath?: (x: number, z: number, plane: Plane, label?: string) => void;
+  onClearShortestPath?: () => void;
   onSfx?: (sound: string) => void;
 }
 
@@ -143,6 +148,11 @@ export class WorldMapModal {
   private hoverMouseX = -1;
   private hoverMouseY = -1;
   private hoveredTooltip: string | null = null;
+  private shortestPath: readonly { x: number; z: number; plane: Plane }[] = [];
+  private shortestPathColor = '#00E5FF';
+  private questHelperTarget: QuestBeaconTarget | null = null;
+  private tutorialRawMode = false;
+  private shortestPathEnabled = true;
 
   private dragging = false;
   private dragPointerId: number | null = null;
@@ -157,6 +167,7 @@ export class WorldMapModal {
   private windowPointerMoveHandler: (e: PointerEvent) => void;
   private windowPointerUpHandler: (e: PointerEvent) => void;
   private windowBlurHandler: () => void;
+  private unsubLang: () => void;
 
   constructor(parent: HTMLElement, private readonly cb: WorldMapCallbacks) {
     this.root = document.createElement('div');
@@ -168,7 +179,7 @@ export class WorldMapModal {
 
     this.titleEl = document.createElement('span');
     this.titleEl.className = 'osrs-worldmap-title';
-    this.titleEl.textContent = `World Map of Gielinor (${WORLD_SIZE} × ${WORLD_SIZE})`;
+    this.titleEl.textContent = `${t('worldmap.title')} (${WORLD_SIZE} × ${WORLD_SIZE})`;
 
     const controls = document.createElement('div');
     controls.className = 'osrs-worldmap-controls';
@@ -190,7 +201,8 @@ export class WorldMapModal {
       pb.className = `osrs-stone-btn${p === 0 ? ' active' : ''}`;
       pb.style.padding = '2px 5px';
       pb.textContent = `F${p}`;
-      pb.title = `View Floor ${p}`;
+      pb.title =
+        p === 0 ? t('worldmap.surface') : p === 1 ? t('worldmap.floor1') : t('worldmap.floor2');
       pb.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.activePlane = p;
@@ -244,7 +256,7 @@ export class WorldMapModal {
 
     this.searchInput = document.createElement('input');
     this.searchInput.className = 'osrs-input';
-    this.searchInput.placeholder = 'Search map...';
+    this.searchInput.placeholder = t('worldmap.search');
     this.searchInput.addEventListener('input', () => this.renderLandmarkList());
     this.sidebarEl.appendChild(this.searchInput);
 
@@ -266,13 +278,13 @@ export class WorldMapModal {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px 4px">
         <div><span style="color:#4499FF">★</span> Quest</div>
         <div><span style="color:#FFD030">$</span> Bank / GE</div>
-        <div><span style="color:#FF7722">♨</span> Furnace</div>
-        <div><span style="color:#D8D8DC">⚒</span> Anvil</div>
-        <div><span style="color:#FFFFFF">✚</span> Altar</div>
+        <div><span style="color:#FF7722">◆</span> Furnace</div>
+        <div><span style="color:#D8D8DC">■</span> Anvil</div>
+        <div><span style="color:#FFFFFF">+</span> Altar</div>
         <div><span style="color:#B488FF">◈</span> RC Altar</div>
         <div><span style="color:#44BBFF">≈</span> Fishing</div>
-        <div><span style="color:#C8B088">⛏</span> Mining</div>
-        <div><span style="color:#4AC0E8">⚓</span> Ship</div>
+        <div><span style="color:#C8B088">▲</span> Mining</div>
+        <div><span style="color:#4AC0E8">▸</span> Ship</div>
         <div><span style="color:#E83838">!</span> Dungeon</div>
       </div>
       <div style="color:#FFFF00;margin-top:3px;font-size:9.5px">Hover icons · Click to walk!</div>
@@ -383,10 +395,42 @@ export class WorldMapModal {
       }
     };
     window.addEventListener('keydown', this.keyHandler);
+
+    this.unsubLang = onLangChange(() => {
+      this.titleEl.textContent = `${t('worldmap.title')} (${WORLD_SIZE} × ${WORLD_SIZE})`;
+      this.searchInput.placeholder = t('worldmap.search');
+      if (this.planeBtns[0]) this.planeBtns[0].title = t('worldmap.surface');
+      if (this.planeBtns[1]) this.planeBtns[1].title = t('worldmap.floor1');
+      if (this.planeBtns[2]) this.planeBtns[2].title = t('worldmap.floor2');
+    });
   }
 
   setQuestStages(stages: Partial<Record<QuestId, number>>): void {
     this.questStages = { ...stages };
+  }
+
+  setShortestPath(tiles: readonly { x: number; z: number; plane: Plane }[] | null, color?: string): void {
+    this.shortestPath = tiles && tiles.length > 0 ? tiles : [];
+    if (color) this.shortestPathColor = color;
+  }
+
+  setQuestHelperTarget(target: QuestBeaconTarget | null): void {
+    this.questHelperTarget = target;
+  }
+
+  setTutorialRawMode(active: boolean): void {
+    this.tutorialRawMode = Boolean(active);
+    if (this.tutorialRawMode) {
+      this.shortestPath = [];
+      this.questHelperTarget = null;
+    }
+  }
+
+  setShortestPathEnabled(enabled: boolean): void {
+    this.shortestPathEnabled = Boolean(enabled);
+    if (!this.shortestPathEnabled) {
+      this.shortestPath = [];
+    }
   }
 
   private getSelectedArea(): AreaViewOption {
@@ -487,6 +531,49 @@ export class WorldMapModal {
       },
       { passive: false }
     );
+
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!this.cb.onOpenContextMenu) return;
+      const tile = this.clientToTile(e.clientX, e.clientY);
+      if (!tile) return;
+      const isSurface = this.selectedAreaId === 'surface';
+      if (isSurface && this.isInsideUndergroundMask(tile.x, tile.z)) return;
+      const zName = getZoneAt(tile.x, tile.z).name;
+      const opts: ContextMenuOption[] = [];
+      if (!this.tutorialRawMode && this.shortestPathEnabled && this.cb.onSetShortestPath) {
+        opts.push({
+          verb: 'Shortest Path here',
+          targetName: zName,
+          targetKind: 'scenery',
+          onSelect: () => {
+            this.cb.onSfx?.('ui_click');
+            this.cb.onSetShortestPath?.(tile.x, tile.z, this.activePlane, zName);
+          },
+        });
+      }
+      opts.push({
+        verb: 'Walk here',
+        targetName: zName,
+        targetKind: 'none',
+        onSelect: () => {
+          this.cb.onSfx?.('ui_click');
+          this.cb.onWalkTile(tile.x, tile.z);
+        },
+      });
+      if (!this.tutorialRawMode && this.shortestPathEnabled && this.shortestPath.length > 0 && this.cb.onClearShortestPath) {
+        opts.push({
+          verb: 'Cancel',
+          targetName: 'Shortest Path',
+          targetKind: 'none',
+          onSelect: () => {
+            this.cb.onSfx?.('ui_click');
+            this.cb.onClearShortestPath?.();
+          },
+        });
+      }
+      this.cb.onOpenContextMenu(e.clientX, e.clientY, opts);
+    });
   }
 
   private handleWindowPointerMove(e: PointerEvent): void {
@@ -1372,7 +1459,7 @@ export class WorldMapModal {
     this.rafId = requestAnimationFrame(loop);
   }
 
-  private drawFrame(t: number): void {
+  private drawFrame(timeSec: number): void {
     const rect = this.canvasWrap.getBoundingClientRect();
     const w = Math.max(1, Math.floor(rect.width));
     const h = Math.max(1, Math.floor(rect.height));
@@ -1481,8 +1568,91 @@ export class WorldMapModal {
           this.hoverMouseX >= 0 &&
           Math.hypot(this.hoverMouseX - sx, this.hoverMouseY - sy) <= 10
         ) {
-          const stTxt = done ? 'Complete' : stg > 0 ? 'In Progress' : 'Not Started';
-          this.hoveredTooltip = `Quest: ${q.name} (${stTxt})`;
+          const stTxt = done ? t('wiki.quests.stageDone') : stg > 0 ? `${stg}/${q.completeStage}` : '—';
+          const qName = tQuest(q.questId)?.name ?? q.name;
+          this.hoveredTooltip = `${t('wiki.quests.colQuest')}: ${qName} (${stTxt})`;
+        }
+      }
+    }
+
+    // 2c. Shortest Path Dotted Cyan GPS Trail across World Map
+    if (this.shortestPath.length > 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let started = false;
+      let destPt: { x: number; z: number } | null = null;
+      for (let i = 0; i < this.shortestPath.length; i++) {
+        const pt = this.shortestPath[i];
+        if (pt.plane !== this.activePlane) continue;
+        if (isSurface && this.isInsideUndergroundMask(pt.x, pt.z)) continue;
+        const sx = toScreenX(pt.x + 0.5);
+        const sy = toScreenY(pt.z + 0.5);
+        if (!started) {
+          ctx.moveTo(sx, sy);
+          started = true;
+        } else {
+          ctx.lineTo(sx, sy);
+        }
+        destPt = { x: sx, z: sy };
+      }
+      if (started) {
+        ctx.strokeStyle = 'rgba(0, 20, 32, 0.85)';
+        ctx.lineWidth = Math.max(4, Math.min(6, this.zoom * 1.1));
+        ctx.setLineDash([6, 5]);
+        ctx.stroke();
+
+        ctx.strokeStyle = this.shortestPathColor;
+        ctx.lineWidth = Math.max(2, Math.min(3.5, this.zoom * 0.65));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      if (destPt) {
+        const pulse = 5 + Math.sin(timeSec * 6) * 2.5;
+        ctx.strokeStyle = '#FFD54F';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(destPt.x, destPt.z, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = this.shortestPathColor;
+        ctx.beginPath();
+        ctx.arc(destPt.x, destPt.z, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2d. Quest Helper Pulsing Golden World Map Pin
+    if (this.questHelperTarget) {
+      const qt = this.questHelperTarget;
+      const showQt =
+        !isSurface || !this.isInsideUndergroundMask(qt.x, qt.z);
+      if (showQt) {
+        const qx = Math.round(toScreenX(qt.x + 0.5));
+        const qy = Math.round(toScreenY(qt.z + 0.5));
+        if (qx >= -20 && qx <= w + 20 && qy >= -20 && qy <= h + 20) {
+          ctx.save();
+          const pulseR = 6 + Math.sin(timeSec * 6) * 3;
+          ctx.strokeStyle = '#FFD848';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(qx, qy, pulseR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#2979FF';
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(qx, qy, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (
+            this.hoverMouseX >= 0 &&
+            Math.hypot(this.hoverMouseX - qx, this.hoverMouseY - qy) <= 12
+          ) {
+            this.hoveredTooltip = `Quest: ${qt.label}`;
+          }
+          ctx.restore();
         }
       }
     }
@@ -1500,7 +1670,7 @@ export class WorldMapModal {
       const px = Math.round(toScreenX(this.playerX));
       const py = Math.round(toScreenY(this.playerZ));
       if (px >= -20 && px <= w + 20 && py >= -20 && py <= h + 20) {
-        const pulseR = 7 + Math.sin(t * 7) * 4;
+        const pulseR = 7 + Math.sin(timeSec * 7) * 4;
         ctx.strokeStyle = '#FF2020';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -1518,7 +1688,7 @@ export class WorldMapModal {
         ctx.font = 'bold 11px Verdana, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const label = 'You are here';
+        const label = t('worldmap.youAreHere');
         const tw = ctx.measureText(label).width;
         const clampedPx = Math.max(tw / 2 + 8, Math.min(w - tw / 2 - 8, px));
         const bx = clampedPx - tw / 2 - 5;
@@ -1670,6 +1840,7 @@ export class WorldMapModal {
   }
 
   destroy(): void {
+    this.unsubLang();
     this.close();
     window.removeEventListener('keydown', this.keyHandler);
     window.removeEventListener('pointermove', this.windowPointerMoveHandler);

@@ -107,6 +107,18 @@ export interface PasswordResetRow {
   failed_attempts: number;
 }
 
+export interface RefreshTokenRow {
+  id: number;
+  account_id: number;
+  family_id: string;
+  token_hash: string;
+  expires_at: number;
+  rotated_at: number | null;
+  revoked_at: number | null;
+  created_at: number;
+  user_agent: string | null;
+}
+
 export interface HighscoreAccountRaw {
   accountId: number;
   username: string;
@@ -263,6 +275,26 @@ export interface GameDatabase {
   markPasswordResetUsed(resetId: number, usedAt: number): void;
   invalidatePasswordResetsForAccount(accountId: number, usedAt: number): void;
   recordFailedPasswordResetAttempt(accountId: number, now: number, maxAttempts?: number): number;
+  createRefreshToken(
+    accountId: number,
+    familyId: string,
+    tokenHash: string,
+    expiresAt: number,
+    userAgent?: string | null
+  ): number;
+  getRefreshTokenByHash(tokenHash: string): RefreshTokenRow | null;
+  rotateRefreshTokenRow(
+    oldId: number,
+    accountId: number,
+    familyId: string,
+    newTokenHash: string,
+    newExpiresAt: number,
+    now: number,
+    userAgent?: string | null
+  ): boolean;
+  revokeRefreshTokenFamily(familyId: string, now: number): void;
+  revokeAllRefreshTokensForAccount(accountId: number, now: number): void;
+  pruneExpiredRefreshTokens(now: number): void;
   getHighscoreAccounts(): HighscoreAccountRaw[];
   getGeMarketSnapshot(recentLimit?: number): {
     offers: GeMarketOfferAgg[];
@@ -388,6 +420,10 @@ export interface ServerPlayer {
   isAdmin?: boolean;
   mutedUntil?: number;
   godMode?: boolean;
+  spectator?: boolean;
+  flyY?: number;
+  flySpeed?: number;
+  lastSpectatorMoveMs?: number;
   isBot: boolean;
   ephemeral: boolean;
   ws: PlayerSocket | null;

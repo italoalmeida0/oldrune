@@ -107,19 +107,23 @@ function paintCrispRoad(
   }
 }
 
-/** Crisp authentic 2-3 tile OSRS stone/wood bridge (clears water collision cleanly!) */
+/** Crisp authentic 2-3 tile OSRS stone/wood bridge (clears water collision & registers explicit bridge arch cleanly!) */
 function paintCrispBridge(
   wb: WorldBuilder,
   x1: number,
   z1: number,
   x2: number,
   z2: number,
-  overlay: TileOverlayId = TileOverlay.DOCK_WOOD,
+  overlay: TileOverlayId = TileOverlay.TIMBER_PLANK,
   width: 2 | 3 = 3
 ): void {
   const offsets: readonly number[] = width === 3 ? [-1, 0, 1] : [0, 1];
   const steps = Math.max(Math.abs(x2 - x1), Math.abs(z2 - z1), 1);
   const horiz = Math.abs(x2 - x1) >= Math.abs(z2 - z1);
+  let minX = WORLD_SIZE;
+  let maxX = 0;
+  let minZ = WORLD_SIZE;
+  let maxZ = 0;
   for (let i = 0; i <= steps; i++) {
     const cx = Math.round(x1 + ((x2 - x1) * i) / steps);
     const cz = Math.round(z1 + ((z2 - z1) * i) / steps);
@@ -132,7 +136,22 @@ function paintCrispBridge(
       wb.overlayShapes[idx] = 1;
       wb.overlayRotations[idx] = 0;
       wb.collision[idx] &= ~FULL_WALK_BLOCK;
+      if (tx < minX) minX = tx;
+      if (tx > maxX) maxX = tx;
+      if (tz < minZ) minZ = tz;
+      if (tz > maxZ) maxZ = tz;
     }
+  }
+  if (minX <= maxX && minZ <= maxZ && overlay !== TileOverlay.DOCK_WOOD) {
+    const style =
+      overlay === TileOverlay.TIMBER_PLANK
+        ? 'wood'
+        : overlay === TileOverlay.WHITE_LIMESTONE
+          ? 'white_stone'
+          : overlay === TileOverlay.SANDSTONE_TILE
+            ? 'sandstone'
+            : 'stone';
+    wb.registerExplicitBridgeSpan(minX, maxX, minZ, maxZ, horiz ? 'x' : 'z', style);
   }
 }
 
@@ -448,14 +467,15 @@ function buildBarbarianEdgevilleRegion(wb: WorldBuilder): void {
   wb.setBuildingTerrace(50, 460, 78, 480, 2.8, 4); // Warriors' Guild (+2.8m)
   wb.setBuildingTerrace(88, 435, 112, 456, 3.0, 4); // Burthorpe Castle & Octagonal Curtain Wall (+3.0m)
   wb.setBuildingTerrace(116, 495, 130, 506, 2.2, 4); // Heroes' Guild (+2.2m)
+  wb.setBuildingTerrace(121, 541, 129, 553, 2.2, 3); // Taverley Twin Fountains Plaza flush w/ North Bridge landing (+2.2m)!
   wb.setBuildingTerrace(66, 613, 73, 618, 0.22, 2); // Taverley Lake Dockhouse flush w/ 0.22m lakeside dock!
 
-  // CRISP 2-3 TILE AUTHENTIC BRIDGES (#410 — NEVER 5-tile slabs!)
+  // CRISP 2-3 TILE AUTHENTIC BRIDGES (#410 & Wave 14 — explicit arched TIMBER_PLANK spans flush w/ elevated banks!)
   paintCrispBridge(wb, 344, 507, 360, 507, TileOverlay.CASTLE_FLAGSTONE, 3); // Edgeville -> GE Bridge
-  paintCrispBridge(wb, 326, 603, 344, 603, TileOverlay.DOCK_WOOD, 3); // Barbarian -> Varrock Bridge
-  paintCrispBridge(wb, 108, 472, 118, 472, TileOverlay.DOCK_WOOD, 2); // Burthorpe Bridge
-  paintCrispBridge(wb, 110, 548, 122, 548, TileOverlay.DOCK_WOOD, 2); // Taverley North Bridge
-  paintCrispBridge(wb, 106, 610, 116, 610, TileOverlay.DOCK_WOOD, 2); // Taverley South Bridge
+  paintCrispBridge(wb, 326, 603, 344, 603, TileOverlay.TIMBER_PLANK, 3); // Barbarian -> Varrock Bridge
+  paintCrispBridge(wb, 108, 472, 118, 472, TileOverlay.TIMBER_PLANK, 2); // Burthorpe Bridge
+  paintCrispBridge(wb, 110, 548, 121, 548, TileOverlay.TIMBER_PLANK, 2); // Taverley North Bridge (flush w/ 2.2m Fountain Plaza!)
+  paintCrispBridge(wb, 106, 610, 116, 610, TileOverlay.TIMBER_PLANK, 2); // Taverley South Bridge
 
   // 2. WILDERNESS DITCH ALONG EDGEVILLE NORTHERN BORDER (z = 494, x = 286..367 -> crisp -1.6m trench!)
   wb.sculptPlateau(286, 494, 350, 494, -1.6, { apron: 2, mode: 'set', falloff: 'steep' });
@@ -1533,7 +1553,7 @@ function buildBarbarianEdgevilleRegion(wb: WorldBuilder): void {
   wb.addProp({ modelId: 'castle_fountain', category: 'fountain', name: 'South Taverley Fountain', examine: 'Tiered stone fountain ringed with bluebells.', x: 124, z: 550, width: 2, depth: 2, actions: ['Fill-bucket', 'Examine'] });
   wb.addProp({ modelId: 'flowerbed_ring', name: 'Bluebell Bed', examine: 'Vibrant Taverley wildflowers.', x: 122, z: 546, solid: false });
   wb.addProp({ modelId: 'flowerbed_ring', name: 'Bluebell Bed', examine: 'Vibrant Taverley wildflowers.', x: 127, z: 547, solid: false });
-  wb.addProp({ modelId: 'bench', name: 'Taverley Bench', examine: 'Overlooks the fountains.', x: 121, z: 549 });
+  wb.addProp({ modelId: 'bench', name: 'Taverley Bench', examine: 'Overlooks the fountains.', x: 122, z: 544 });
   wb.addProp({ modelId: 'bench', name: 'Taverley Bench', examine: 'Overlooks the fountains.', x: 128, z: 544 });
 
   buildRoundHut(wb, "Jatix's Herblore Shop", 131, 532, 3, 'W', 'taverley', [
@@ -1549,7 +1569,7 @@ function buildBarbarianEdgevilleRegion(wb: WorldBuilder): void {
     name: "Witch's House", minX: 129, maxX: 137, minZ: 565, maxZ: 571, doorEdge: 'W', wallKind: 'wall_falador_white', buildingStyle: 'falador_white', roofStyle: 'thatch_gable', roofColor: '#6E5634',
     props: [{ modelId: 'cauldron_witch', name: "Nora's Cauldron", examine: 'Bubbles with purple mist.', x: 133, z: 566 }, { modelId: 'witch_shelf_ingredients', name: 'Witch Ingredients', examine: 'Jars of strange curios.', x: 136, z: 566 }, { modelId: 'study_desk_scrolls', name: "Witch's Diary Desk", examine: "Mentions a lost boy's ball in the garden.", x: 132, z: 570 }, { modelId: 'bed_medieval', name: 'Witch Bed', examine: 'Dark patchwork quilt.', x: 136, z: 570 }],
   });
-  wb.addFencePen(129, 572, 139, 579, { kind: 'wall_hedge', gate: { x: 134, z: 572, edge: 'N', kind: 'gate_iron' } });
+  wb.addFencePen(129, 573, 139, 579, { kind: 'wall_hedge', gate: { x: 134, z: 573, edge: 'N', kind: 'gate_iron' } });
   wb.addProp({ modelId: 'castle_fountain', category: 'fountain', name: 'Garden Fountain', examine: 'Key hidden near the front door pot!', x: 134, z: 575, width: 1, depth: 1 });
   buildCottage(wb, {
     name: "Gaius's Two-Handed Shop", minX: 137, maxX: 144, minZ: 584, maxZ: 589, doorEdge: 'W', wallKind: 'wall_falador_white', buildingStyle: 'falador_white', roofStyle: 'thatch_gable', roofColor: '#6E5634',
@@ -1579,7 +1599,7 @@ function buildBarbarianEdgevilleRegion(wb: WorldBuilder): void {
     props: [{ modelId: 'spinning_wheel', category: 'spinning_wheel', name: 'Spinning wheel', examine: 'Spins wool.', x: 100, z: 556, actions: ['Spin', 'Examine'] }, { modelId: 'table', name: 'Craft Table', examine: 'Baskets and yarn.', x: 103, z: 559 }],
   });
   buildCottage(wb, {
-    name: 'Taverley Lake Dockhouse', minX: 66, maxX: 73, minZ: 613, maxZ: 618, doorEdge: 'N', wallKind: 'wall_falador_white', buildingStyle: 'falador_white', roofStyle: 'thatch_gable', roofColor: '#6E5634',
+    name: 'Taverley Lake Dockhouse', minX: 66, maxX: 73, minZ: 613, maxZ: 618, doorEdge: 'E', wallKind: 'wall_falador_white', buildingStyle: 'falador_white', roofStyle: 'thatch_gable', roofColor: '#6E5634',
     props: [{ modelId: 'fishing_crates', name: 'Bait Crates', examine: 'Lake fishing supplies.', x: 67, z: 615 }, { modelId: 'barrel', name: 'Tar Barrel', examine: 'For sealing rowboats.', x: 71, z: 615 }, { modelId: 'table', name: 'Harbor Desk', examine: 'Boat logs.', x: 69, z: 617 }],
   });
   // Additional Cozy 5x6-6x6 Taverley Riverside & Lakeside Cottages (warm whitewash + cozy warm brown thatch roofs matching surf-c21!)
@@ -1605,7 +1625,7 @@ function buildBarbarianEdgevilleRegion(wb: WorldBuilder): void {
   });
   wb.fillRect(0, 56, 616, 65, 618, TileUnderlay.WATER_BED, TileOverlay.DOCK_WOOD, true);
   wb.addProp({ modelId: 'rowboat', name: 'Taverley Rowboat', examine: 'Moored beside the dock.', x: 54, z: 617, solid: true });
-  wb.addCropPatch(98, 622, 111, 634, 'wheat', { fenced: true, gate: { x: 104, z: 622, edge: 'N' } });
+  wb.addCropPatch(98, 622, 111, 634, 'wheat', { fenced: true, gate: { x: 104, z: 634, edge: 'S' } });
 
   // Taverley Dungeon Surface Entrance Headland (106, 637 — SW of Taverley Lake -> Synced to DUNGEON_PORTALS.taverleyDungeon.entry!)
   fillOrganicEllipse(wb, 106, 637, 5, 3, TileUnderlay.MOUNTAIN_ROCK, TileOverlay.NONE, 41);
@@ -1697,8 +1717,8 @@ function buildBarbarianEdgevilleRegion(wb: WorldBuilder): void {
     [313, 524], [307, 514], [313, 538], [313, 550], [326, 519], [342, 505],
     [342, 509], [328, 601], [328, 605], [344, 601], [344, 605], [307, 572],
     [312, 572], [269, 543], [275, 543], [268, 524], [276, 524], [268, 530], [276, 530],
-    [82, 470], [82, 474], [105, 470], [120, 470], [120, 506], [126, 506],
-    [120, 546], [128, 546], [120, 552], [128, 552], [84, 602], [104, 608], [74, 612],
+    [82, 470], [82, 474], [105, 470], [120, 470], [120, 508], [126, 508],
+    [122, 542], [128, 546], [122, 552], [128, 552], [84, 602], [104, 608], [74, 612],
   ]) {
     wb.addProp({ modelId: 'lamp_post', name: 'Roadside Lantern', examine: 'Warm iron village lamp.', x: lx, z: lz });
   }

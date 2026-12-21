@@ -56,6 +56,7 @@ HUMAN_BONES = [
 BOB_DEFAULTS = {
     "Body_Skin": "#DFA984",
     "Body_Torso": "#3F7E34",
+    "Body_Arms": "#3F7E34",
     "Body_Legs": "#866C4C",
     "Body_Boots": "#523A24",
     "Body_Hands": "#DFA984",
@@ -745,17 +746,21 @@ def make_human_bone_defs(scale=1.0, shoulder_w=0.21, hunch_y=0.0, tail_bones=Fal
 
 def build_human_base_meshes(arm_obj, scale=1.0, female=False, tintable_mode=True, colors=None, include_hair=True):
     """
-    Sculpt smooth-shaded HDOS humanoid body across 6 Makeover sub-meshes:
-      Body_Skin, Body_Torso, Body_Legs, Body_Boots, Body_Hands, Body_Hair
-    Uses 10-12 sided smooth organic lofts so limbs, shoulders, head & boots look silky HDOS!
+    Sculpt true HDOS heroic stylized medieval humanoid body (~2,200-2,600 tris) across 7 Makeover sub-meshes:
+      Body_Skin, Body_Torso, Body_Arms, Body_Hands, Body_Legs, Body_Boots, Body_Hair
+    Features sculpted face/jawline/chin/nose bridge/brow ridge/ears/eyes, athletic tapered chest/shoulders/clavicle,
+    tailored medieval tunic collar + leather belt & buckle + hem bevel, dedicated Body_Arms with tapered deltoids/biceps/
+    forearms (enabling bare-arm Vests & contrasted Shirts/Jerkins!), articulated trousers, and cuffed heeled boots (minY=0.000).
     """
     s = scale
-    sw = 0.18 if female else 0.21
-    hip_w = 0.168 if female else 0.156
-    waist_w = 0.122 if female else 0.146
-    chest_w = 0.198 if female else 0.232
+    sw = 0.184 if female else 0.214
+    hip_w = 0.170 if female else 0.158
+    waist_w = 0.124 if female else 0.148
+    chest_w = 0.202 if female else 0.240
 
-    col_map = colors or BOB_DEFAULTS
+    col_map = dict(colors or BOB_DEFAULTS)
+    if "Body_Arms" not in col_map:
+        col_map["Body_Arms"] = col_map.get("Body_Torso", BOB_DEFAULTS["Body_Torso"])
     objs = {}
 
     def part_color(part_name):
@@ -766,156 +771,221 @@ def build_human_base_meshes(arm_obj, scale=1.0, female=False, tintable_mode=True
             return make_hdos_material(f"Mat_{part_name}", pbr="matte", base_tint_hex=col_map[part_name])
         return make_hdos_material("HDOS_Matte_NPC", pbr="matte")
 
-    # 1. Body_Skin (Smooth 12-sided HDOS head with sculpted jaw, cheekbones, nose, ears & crisp dark eyes)
+    # 1. Body_Skin (Sculpted HDOS head: jawline, chin, cheekbones, brow ridge, nose bridge, ears, stylized eyes & neck/clavicle)
     mb = OSRSMeshBuilder("Body_Skin")
     skin_c = part_color("Body_Skin")
+    skin_rgb = hex_to_srgb(skin_c)
+    skin_sh = shade_srgb(skin_rgb, 0.93)
+    skin_hi = shade_srgb(skin_rgb, 1.04)
+
+    # Anatomical neck + clavicle V-neck collar inset
     mb.add_loft([
-        {"c": (0, 0.0, 1.41 * s),      "rx": 0.058 * s, "ry": 0.055 * s, "n": 10, "w": {"Chest": 0.5, "Neck": 0.5}},
-        {"c": (0, -0.004 * s, 1.48 * s), "rx": 0.049 * s, "ry": 0.049 * s, "n": 10, "w": {"Neck": 0.7, "Head": 0.3}},
-        {"c": (0, -0.008 * s, 1.53 * s), "rx": 0.047 * s, "ry": 0.047 * s, "n": 10, "w": {"Head": 1.0}},
+        {"c": (0, -0.004 * s, 1.385 * s), "rx": 0.088 * s, "ry": 0.072 * s, "n": 12, "w": {"Chest": 0.7, "Neck": 0.3}},
+        {"c": (0,  0.000 * s, 1.430 * s), "rx": 0.056 * s, "ry": 0.055 * s, "n": 12, "w": {"Chest": 0.35, "Neck": 0.65}},
+        {"c": (0, -0.004 * s, 1.488 * s), "rx": 0.048 * s, "ry": 0.050 * s, "n": 12, "w": {"Neck": 0.7, "Head": 0.3}},
+        {"c": (0, -0.008 * s, 1.535 * s), "rx": 0.046 * s, "ry": 0.048 * s, "n": 12, "w": {"Head": 1.0}},
     ], color=skin_c, cap_bottom=True, cap_top=False, smooth=True)
 
+    # Sculpted 14-sided heroic head w/ defined chin, jawline taper, cheekbones, brow ridge & cranial dome
     head_w = {"Head": 1.0}
     mb.add_loft([
-        {"c": (0, -0.030 * s, 1.512 * s), "rx": 0.038 * s, "ry": 0.050 * s, "n": 12, "rot": math.pi / 12, "w": head_w},
-        {"c": (0, -0.015 * s, 1.552 * s), "rx": 0.068 * s, "ry": 0.082 * s, "n": 12, "rot": math.pi / 12, "w": head_w, "front_y": 1.08},
-        {"c": (0, -0.008 * s, 1.605 * s), "rx": 0.086 * s, "ry": 0.097 * s, "n": 12, "rot": math.pi / 12, "w": head_w, "front_y": 1.05},
-        {"c": (0, -0.004 * s, 1.658 * s), "rx": 0.090 * s, "ry": 0.104 * s, "n": 12, "rot": math.pi / 12, "w": head_w, "front_y": 1.06},
-        {"c": (0,  0.002 * s, 1.714 * s), "rx": 0.084 * s, "ry": 0.098 * s, "n": 12, "rot": math.pi / 12, "w": head_w},
-        {"c": (0,  0.006 * s, 1.752 * s), "rx": 0.046 * s, "ry": 0.058 * s, "n": 12, "rot": math.pi / 12, "w": head_w},
+        {"c": (0, -0.038 * s, 1.508 * s), "rx": 0.032 * s, "ry": 0.044 * s, "n": 14, "rot": math.pi / 14, "w": head_w, "front_y": 1.18},  # Sculpted chin point
+        {"c": (0, -0.022 * s, 1.542 * s), "rx": 0.062 * s, "ry": 0.078 * s, "n": 14, "rot": math.pi / 14, "w": head_w, "front_y": 1.12},  # Tapered jawline
+        {"c": (0, -0.011 * s, 1.588 * s), "rx": 0.082 * s, "ry": 0.094 * s, "n": 14, "rot": math.pi / 14, "w": head_w, "front_y": 1.07},  # Cheekbone fullness
+        {"c": (0, -0.008 * s, 1.630 * s), "rx": 0.088 * s, "ry": 0.098 * s, "n": 14, "rot": math.pi / 14, "w": head_w, "front_y": 1.02},  # Recessed eye plane
+        {"c": (0, -0.006 * s, 1.662 * s), "rx": 0.091 * s, "ry": 0.105 * s, "n": 14, "rot": math.pi / 14, "w": head_w, "front_y": 1.08},  # Prominent brow ridge
+        {"c": (0,  0.002 * s, 1.716 * s), "rx": 0.085 * s, "ry": 0.100 * s, "n": 14, "rot": math.pi / 14, "w": head_w},                   # Temple / crown
+        {"c": (0,  0.006 * s, 1.754 * s), "rx": 0.046 * s, "ry": 0.058 * s, "n": 14, "rot": math.pi / 14, "w": head_w},                   # Skull apex
     ], color=skin_c, cap_bottom=True, cap_top=True, smooth=True)
 
-    # Sculpted nose & ears
-    mb.add_wedge(
-        (0.0, -0.104 * s, 1.606 * s), (0.024 * s, 0.028 * s, 0.042 * s),
-        taper_top=(0.55, 0.45), color=shade_srgb(hex_to_srgb(skin_c), 0.96),
-        weights=head_w, rot_euler=(math.radians(16), 0, 0), smooth=True,
-    )
+    # Sculpted nose bridge + tip & subtle brow-ridge overhang
+    mb.add_loft([
+        {"c": (0, -0.100 * s, 1.592 * s), "rx": 0.014 * s, "ry": 0.016 * s, "n": 8, "w": head_w},
+        {"c": (0, -0.112 * s, 1.602 * s), "rx": 0.013 * s, "ry": 0.014 * s, "n": 8, "w": head_w},
+        {"c": (0, -0.102 * s, 1.634 * s), "rx": 0.008 * s, "ry": 0.010 * s, "n": 8, "w": head_w},
+    ], color=skin_hi, cap_bottom=True, cap_top=True, smooth=True)
+    # Sculpted chin highlight & contoured outer ears
+    mb.add_lobe((0.0, -0.072 * s, 1.522 * s), (0.022 * s, 0.020 * s, 0.016 * s), skin_hi, head_w, subdiv=1, smooth=True)
     for sx in (-1.0, 1.0):
         mb.add_lobe(
-            (sx * 0.090 * s, 0.004 * s, 1.618 * s), (0.015 * s, 0.020 * s, 0.028 * s),
-            shade_srgb(hex_to_srgb(skin_c), 0.93), head_w, subdiv=1, smooth=True,
+            (sx * 0.090 * s, 0.004 * s, 1.616 * s), (0.015 * s, 0.022 * s, 0.030 * s),
+            skin_sh, head_w, subdiv=1, smooth=True, rot_euler=(0.0, sx * math.radians(10), sx * math.radians(-12)),
         )
-    # Crisp dark OSRS eyes & eyebrows
-    eye_c = "#161412"
-    brow_c = "#3A3028"
+        # Sculpted orbital brow arch
+        mb.add_wedge(
+            (sx * 0.034 * s, -0.101 * s, 1.652 * s), (0.036 * s, 0.016 * s, 0.011 * s),
+            taper_top=(0.82, 0.72), color=skin_sh, weights=head_w,
+            rot_euler=(math.radians(8), 0.0, sx * math.radians(6)), smooth=True,
+        )
+
+    # Expressive stylized HDOS eyes (crisp dark iris + subtle warm brow + eyelid contour) & sculpted mouth
+    eye_c = "#141210"
+    brow_c = "#382E26"
     for sx in (-1.0, 1.0):
         ex = sx * 0.033 * s
-        ey = -0.099 * s
-        ez = 1.632 * s
-        ew = 0.013 * s
-        eh = 0.0085 * s
+        ey = -0.100 * s
+        ez = 1.631 * s
+        ew = 0.0135 * s
+        eh = 0.009 * s
         mb.add_quad_patch(
             (ex - ew, ey, ez - eh), (ex + ew, ey, ez - eh),
             (ex + ew, ey, ez + eh), (ex - ew, ey, ez + eh),
             color=eye_c, weights=head_w, ao_strength=0.05,
         )
+        # Subtle iris light-catch glint (reads crisp even from medium zoom!)
         mb.add_quad_patch(
-            (ex - ew * 1.25, ey - 0.002 * s, ez + eh * 1.5),
-            (ex + ew * 1.25, ey - 0.002 * s, ez + eh * 1.5),
-            (ex + ew * 1.25, ey - 0.002 * s, ez + eh * 2.2),
-            (ex - ew * 1.25, ey - 0.002 * s, ez + eh * 2.2),
+            (ex + ew * 0.15, ey - 0.0012 * s, ez + eh * 0.05),
+            (ex + ew * 0.65, ey - 0.0012 * s, ez + eh * 0.05),
+            (ex + ew * 0.65, ey - 0.0012 * s, ez + eh * 0.60),
+            (ex + ew * 0.15, ey - 0.0012 * s, ez + eh * 0.60),
+            color="#D8D6D2", weights=head_w, ao_strength=0.0,
+        )
+        mb.add_quad_patch(
+            (ex - ew * 1.28, ey - 0.003 * s, ez + eh * 1.55),
+            (ex + ew * 1.28, ey - 0.003 * s, ez + eh * 1.55),
+            (ex + ew * 1.28, ey - 0.003 * s, ez + eh * 2.30),
+            (ex - ew * 1.28, ey - 0.003 * s, ez + eh * 2.30),
             color=brow_c, weights=head_w, ao_strength=0.08,
         )
     mb.add_quad_patch(
-        (-0.019 * s, -0.093 * s, 1.563 * s), (0.019 * s, -0.093 * s, 1.563 * s),
-        (0.017 * s, -0.093 * s, 1.570 * s), (-0.017 * s, -0.093 * s, 1.570 * s),
-        color="#6E5248" if not tintable_mode else "#7A6A66", weights=head_w, ao_strength=0.08,
+        (-0.020 * s, -0.095 * s, 1.560 * s), (0.020 * s, -0.095 * s, 1.560 * s),
+        (0.018 * s, -0.095 * s, 1.568 * s), (-0.018 * s, -0.095 * s, 1.568 * s),
+        color="#6E5046" if not tintable_mode else "#7C6862", weights=head_w, ao_strength=0.08,
     )
     objs["Body_Skin"] = mb.finalize(part_mat("Body_Skin"), arm_obj)
 
-    # 2. Body_Torso (Smooth 12-sided HDOS tunic + rounded shoulders & 10-sided contoured sleeves)
+    # 2. Body_Torso (Athletic heroic tapered chest/clavicle, tailored tunic collar, sculpted leather belt + buckle & hem bevel!)
     mb = OSRSMeshBuilder("Body_Torso")
     tc = part_color("Body_Torso")
-    belt_c = shade_srgb(hex_to_srgb(tc), 0.62)
-    mb.add_loft([
-        {"c": (0, 0.0, 0.90 * s),      "rx": (hip_w + 0.012) * s, "ry": 0.106 * s, "n": 12, "rot": math.pi / 12, "w": {"Pelvis": 0.75, "Spine": 0.25}},
-        {"c": (0, 0.0, 1.00 * s),      "rx": waist_w * s,         "ry": 0.094 * s, "n": 12, "rot": math.pi / 12, "w": {"Pelvis": 0.25, "Spine": 0.75}},
-        {"c": (0, 0.0, 1.06 * s),      "rx": (waist_w + 0.008) * s, "ry": 0.097 * s, "n": 12, "rot": math.pi / 12, "w": {"Spine": 0.85, "Chest": 0.15}},
-        {"c": (0, -0.004 * s, 1.22 * s), "rx": (chest_w * 0.89) * s, "ry": 0.114 * s, "n": 12, "rot": math.pi / 12, "w": {"Spine": 0.25, "Chest": 0.75}, "keel_front": 0.010 * s},
-        {"c": (0, -0.004 * s, 1.36 * s), "rx": chest_w * s,         "ry": 0.120 * s, "n": 12, "rot": math.pi / 12, "w": {"Chest": 1.0}, "keel_front": 0.012 * s},
-        {"c": (0,  0.002 * s, 1.44 * s), "rx": (chest_w * 0.70) * s, "ry": 0.088 * s, "n": 12, "rot": math.pi / 12, "w": {"Chest": 0.9, "Neck": 0.1}},
-    ], color=tc, ring_colors=[tc, belt_c, tc, tc, tc], cap_bottom=True, cap_top=True, smooth=True)
+    tc_rgb = hex_to_srgb(tc)
+    belt_c = shade_srgb(tc_rgb, 0.46)
+    collar_c = shade_srgb(tc_rgb, 0.84)
+    hem_c = shade_srgb(tc_rgb, 0.88)
+    buckle_c = shade_srgb(tc_rgb, 1.10) if tintable_mode else hex_to_srgb("#D8AF44")
 
-    for side, sx in (("L", 1.0), ("R", -1.0)):
-        arm_r = 0.88 if female else 1.02
-        sh_b, ua_b, fa_b, ha_b = f"Shoulder_{side}", f"UpperArm_{side}", f"Forearm_{side}", f"Hand_{side}"
-        # Rounded deltoid cap blending seamlessly from shoulder into arm
-        mb.add_lobe(
-            (sx * (sw - 0.005) * s, 0.0, 1.375 * s), (0.072 * arm_r * s, 0.068 * arm_r * s, 0.066 * arm_r * s),
-            tc, {"Chest": 0.4, sh_b: 0.3, ua_b: 0.3}, subdiv=2, smooth=True,
-        )
-        mb.add_limb([
-            ((sx * (sw - 0.025) * s, 0.0, 1.39 * s),          0.066 * arm_r * s, 0.064 * arm_r * s, {"Chest": 0.5, sh_b: 0.5}),
-            ((sx * (sw + 0.005) * s, 0.005 * s, 1.33 * s),    0.062 * arm_r * s, 0.060 * arm_r * s, {sh_b: 0.25, ua_b: 0.75}),
-            ((sx * (sw + 0.018) * s, 0.012 * s, 1.22 * s),    0.056 * arm_r * s, 0.055 * arm_r * s, {ua_b: 1.0}),
-            ((sx * (sw + 0.025) * s, 0.015 * s, 1.12 * s),    0.049 * arm_r * s, 0.049 * arm_r * s, {ua_b: 0.5, fa_b: 0.5}),
-            ((sx * (sw + 0.030) * s, 0.002 * s, 1.00 * s),    0.047 * arm_r * s, 0.046 * arm_r * s, {fa_b: 1.0}),
-            ((sx * (sw + 0.035) * s, -0.020 * s, 0.875 * s),  0.038 * arm_r * s, 0.036 * arm_r * s, {fa_b: 0.75, ha_b: 0.25}),
-        ], color=tc, n_sides=10, cap_start=True, cap_end=True, smooth=True)
+    mb.add_loft([
+        {"c": (0,  0.000,      0.845 * s), "rx": (hip_w + 0.024) * s,  "ry": 0.120 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 1.0}, "back_y": 0.98},  # Flared Pelvis-anchored hem (+3.4cm over Body_Legs, tucked cleanly inside legs_skirt!)
+        {"c": (0,  0.000,      0.915 * s), "rx": (hip_w + 0.016) * s,  "ry": 0.114 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 0.72, "Spine": 0.28}},
+        {"c": (0,  0.000,      0.990 * s), "rx": (waist_w + 0.004) * s, "ry": 0.100 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 0.25, "Spine": 0.75}},  # Tapered waist (+2.2cm over inset Body_Legs!)
+        {"c": (0,  0.000,      1.055 * s), "rx": (waist_w + 0.014) * s, "ry": 0.102 * s, "n": 14, "rot": math.pi / 14, "w": {"Spine": 0.80, "Chest": 0.20}},
+        {"c": (0, -0.006 * s,  1.225 * s), "rx": (chest_w * 0.90) * s, "ry": 0.118 * s, "n": 14, "rot": math.pi / 14, "w": {"Spine": 0.22, "Chest": 0.78}, "keel_front": 0.014 * s},  # Ribcage/pectorals
+        {"c": (0, -0.007 * s,  1.355 * s), "rx": chest_w * s,          "ry": 0.124 * s, "n": 14, "rot": math.pi / 14, "w": {"Chest": 1.0}, "keel_front": 0.016 * s},  # Athletic broad chest
+        {"c": (0,  0.002 * s,  1.435 * s), "rx": (chest_w * 0.68) * s, "ry": 0.092 * s, "n": 14, "rot": math.pi / 14, "w": {"Chest": 0.88, "Neck": 0.12}},  # Clavicle slope
+    ], color=tc, ring_colors=[hem_c, tc, belt_c, tc, tc, collar_c], cap_bottom=True, cap_top=True, smooth=True)
+
+    # Tailored raised medieval tunic collar & V-neck placket seam
+    mb.add_loft([
+        {"c": (0,  0.002 * s, 1.418 * s), "rx": 0.098 * s, "ry": 0.082 * s, "n": 12, "w": {"Chest": 0.8, "Neck": 0.2}},
+        {"c": (0,  0.004 * s, 1.454 * s), "rx": 0.082 * s, "ry": 0.072 * s, "n": 12, "w": {"Chest": 0.45, "Neck": 0.55}},
+    ], color=collar_c, cap_bottom=False, cap_top=True, smooth=True)
+    # Sculpted leather waist belt band & proud front belt buckle
+    mb.add_loft([
+        {"c": (0, -0.001 * s, 0.962 * s), "rx": (waist_w + 0.011) * s, "ry": 0.104 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 0.4, "Spine": 0.6}},
+        {"c": (0, -0.001 * s, 1.028 * s), "rx": (waist_w + 0.010) * s, "ry": 0.103 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 0.2, "Spine": 0.8}},
+    ], color=belt_c, cap_bottom=True, cap_top=True, smooth=False)
+    mb.add_wedge(
+        (0.0, -0.108 * s, 0.995 * s), (0.056 * s, 0.022 * s, 0.054 * s),
+        taper_top=(0.92, 0.85), color=buckle_c, weights={"Pelvis": 0.3, "Spine": 0.7}, smooth=False,
+    )
     objs["Body_Torso"] = mb.finalize(part_mat("Body_Torso"), arm_obj)
 
-    # 3. Body_Hands (Smooth sculpted HDOS mittens with angled thumb)
+    # 3. Body_Arms (Dedicated Makeover submesh! Smooth tapered deltoids, biceps, elbows, forearms & wrist cuffs)
+    mb = OSRSMeshBuilder("Body_Arms")
+    ac = part_color("Body_Arms")
+    ac_cuff = shade_srgb(hex_to_srgb(ac), 0.88)
+    for side, sx in (("L", 1.0), ("R", -1.0)):
+        arm_r = 0.88 if female else 1.04
+        sh_b, ua_b, fa_b, ha_b = f"Shoulder_{side}", f"UpperArm_{side}", f"Forearm_{side}", f"Hand_{side}"
+        # Single continuous anatomical shoulder-to-wrist sleeve/arm taper (ZERO stepped shoulder-pad ridge!)
+        mb.add_limb([
+            ((sx * (sw - 0.044) * s,  0.000,      1.392 * s), 0.058 * arm_r * s, 0.058 * arm_r * s, {"Chest": 0.65, sh_b: 0.35}),
+            ((sx * (sw - 0.006) * s,  0.002 * s,  1.358 * s), 0.062 * arm_r * s, 0.060 * arm_r * s, {"Chest": 0.28, sh_b: 0.32, ua_b: 0.40}),  # Natural rounded deltoid blend
+            ((sx * (sw + 0.010) * s,  0.006 * s,  1.298 * s), 0.058 * arm_r * s, 0.056 * arm_r * s, {sh_b: 0.12, ua_b: 0.88}),  # Smooth gradual taper into bicep
+            ((sx * (sw + 0.018) * s,  0.010 * s,  1.215 * s), 0.055 * arm_r * s, 0.054 * arm_r * s, {ua_b: 1.0}),               # Athletic bicep
+            ((sx * (sw + 0.025) * s,  0.015 * s,  1.120 * s), 0.047 * arm_r * s, 0.048 * arm_r * s, {ua_b: 0.5, fa_b: 0.5}),    # Tapered elbow joint
+            ((sx * (sw + 0.029) * s,  0.006 * s,  1.040 * s), 0.050 * arm_r * s, 0.048 * arm_r * s, {fa_b: 1.0}),               # Muscular upper forearm
+            ((sx * (sw + 0.033) * s, -0.010 * s,  0.940 * s), 0.042 * arm_r * s, 0.040 * arm_r * s, {fa_b: 0.9, ha_b: 0.1}),    # Lower forearm taper
+            ((sx * (sw + 0.035) * s, -0.020 * s,  0.875 * s), 0.037 * arm_r * s, 0.035 * arm_r * s, {fa_b: 0.75, ha_b: 0.25}),  # Crisp wrist cuff
+        ], color=ac, ring_colors=[ac, ac, ac, ac, ac, ac, ac_cuff], n_sides=12, cap_start=True, cap_end=True, smooth=True)
+    objs["Body_Arms"] = mb.finalize(part_mat("Body_Arms"), arm_obj)
+
+    # 4. Body_Hands (Sculpted HDOS hands w/ wrist-to-knuckle palm contour, tapered fingers & distinct thumb silhouette!)
     mb = OSRSMeshBuilder("Body_Hands")
     hc = part_color("Body_Hands")
+    hc_sh = shade_srgb(hex_to_srgb(hc), 0.94)
     for side, sx in (("L", 1.0), ("R", -1.0)):
         hw = {f"Hand_{side}": 1.0}
         hx = sx * (sw + 0.035) * s
         mb.add_loft([
-            {"c": (hx, -0.020 * s, 0.875 * s), "rx": 0.036 * s, "ry": 0.038 * s, "n": 10, "w": hw},
-            {"c": (hx, -0.032 * s, 0.822 * s), "rx": 0.038 * s, "ry": 0.044 * s, "n": 10, "w": hw},
-            {"c": (hx, -0.040 * s, 0.768 * s), "rx": 0.026 * s, "ry": 0.032 * s, "n": 10, "w": hw},
+            {"c": (hx, -0.020 * s, 0.875 * s), "rx": 0.033 * s, "ry": 0.036 * s, "n": 10, "w": hw},
+            {"c": (hx, -0.030 * s, 0.836 * s), "rx": 0.037 * s, "ry": 0.045 * s, "n": 10, "w": hw},  # Knuckle palm ridge
+            {"c": (hx, -0.038 * s, 0.798 * s), "rx": 0.032 * s, "ry": 0.040 * s, "n": 10, "w": hw},  # Mid-fingers
+            {"c": (hx, -0.042 * s, 0.766 * s), "rx": 0.021 * s, "ry": 0.028 * s, "n": 10, "w": hw},  # Tapered fingertips
         ], color=hc, cap_bottom=True, cap_top=True, smooth=True)
-        mb.add_lobe(
-            (hx - sx * 0.026 * s, -0.050 * s, 0.825 * s), (0.015 * s, 0.018 * s, 0.026 * s),
-            shade_srgb(hex_to_srgb(hc), 0.95), hw, subdiv=1, smooth=True,
-        )
+        # Articulated opposable thumb silhouette
+        mb.add_limb([
+            ((hx - sx * 0.020 * s, -0.044 * s, 0.848 * s), 0.015 * s, 0.016 * s, hw),
+            ((hx - sx * 0.032 * s, -0.062 * s, 0.818 * s), 0.013 * s, 0.014 * s, hw),
+            ((hx - sx * 0.028 * s, -0.068 * s, 0.792 * s), 0.009 * s, 0.010 * s, hw),
+        ], color=hc_sh, n_sides=8, smooth=True)
     objs["Body_Hands"] = mb.finalize(part_mat("Body_Hands"), arm_obj)
 
-    # 4. Body_Legs (Smooth 10-sided contoured thighs & calves)
+    # 5. Body_Legs (Sculpted medieval trousers w/ -2.0cm inset upper pelvis beneath belt -> ZERO tunic-hem poke-through during bends!)
     mb = OSRSMeshBuilder("Body_Legs")
     lc = part_color("Body_Legs")
+    lc_sh = shade_srgb(hex_to_srgb(lc), 0.92)
     mb.add_loft([
-        {"c": (0, 0.0, 0.79 * s), "rx": hip_w * s,           "ry": 0.100 * s, "n": 12, "rot": math.pi / 12, "w": {"Pelvis": 1.0}},
-        {"c": (0, 0.0, 0.88 * s), "rx": (hip_w + 0.008) * s, "ry": 0.106 * s, "n": 12, "rot": math.pi / 12, "w": {"Pelvis": 1.0}},
-        {"c": (0, 0.0, 0.95 * s), "rx": (hip_w - 0.008) * s, "ry": 0.098 * s, "n": 12, "rot": math.pi / 12, "w": {"Pelvis": 0.8, "Spine": 0.2}},
+        {"c": (0, 0.0, 0.780 * s), "rx": (hip_w - 0.004) * s, "ry": 0.100 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 1.0}},
+        {"c": (0, 0.0, 0.840 * s), "rx": (hip_w - 0.010) * s, "ry": 0.095 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 1.0}},
+        {"c": (0, 0.0, 0.895 * s), "rx": (hip_w - 0.018) * s, "ry": 0.088 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 1.0}},
+        {"c": (0, 0.0, 0.960 * s), "rx": (hip_w - 0.032) * s, "ry": 0.080 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 0.70, "Spine": 0.30}},
     ], color=lc, cap_bottom=True, cap_top=True, smooth=True)
 
     for side, sx in (("L", 1.0), ("R", -1.0)):
         th_b, sh_b = f"Thigh_{side}", f"Shin_{side}"
         mb.add_limb([
-            ((sx * 0.10 * s, 0.0, 0.86 * s),        0.086 * s, 0.088 * s, {"Pelvis": 0.35, th_b: 0.65}),
-            ((sx * 0.10 * s, -0.006 * s, 0.66 * s), 0.075 * s, 0.077 * s, {th_b: 1.0}),
-            ((sx * 0.10 * s, -0.012 * s, 0.46 * s), 0.060 * s, 0.064 * s, {th_b: 0.5, sh_b: 0.5}),
-            ((sx * 0.10 * s,  0.003 * s, 0.33 * s), 0.061 * s, 0.063 * s, {sh_b: 1.0}),
-            ((sx * 0.10 * s,  0.008 * s, 0.20 * s), 0.045 * s, 0.047 * s, {sh_b: 1.0}),
-        ], color=lc, n_sides=10, cap_start=True, cap_end=True, smooth=True)
+            ((sx * 0.096 * s,  0.000,     0.835 * s), 0.072 * s, 0.074 * s, {"Pelvis": 0.65, th_b: 0.35}),  # Inset hip socket cleanly inside Body_Torso hem!
+            ((sx * 0.100 * s, -0.004 * s, 0.750 * s), 0.081 * s, 0.083 * s, {"Pelvis": 0.15, th_b: 0.85}),
+            ((sx * 0.102 * s, -0.008 * s, 0.660 * s), 0.079 * s, 0.082 * s, {th_b: 1.0}),                  # Athletic quad fullness
+            ((sx * 0.100 * s, -0.014 * s, 0.505 * s), 0.065 * s, 0.068 * s, {th_b: 0.75, sh_b: 0.25}),     # Above-knee taper
+            ((sx * 0.100 * s, -0.013 * s, 0.458 * s), 0.061 * s, 0.065 * s, {th_b: 0.5, sh_b: 0.5}),       # Articulated knee joint
+            ((sx * 0.100 * s,  0.005 * s, 0.340 * s), 0.064 * s, 0.066 * s, {sh_b: 1.0}),                  # Sculpted calf muscle
+            ((sx * 0.100 * s,  0.008 * s, 0.205 * s), 0.046 * s, 0.048 * s, {sh_b: 1.0}),                  # Ankle tuck into boot
+        ], color=lc, ring_colors=[lc, lc, lc, lc_sh, lc, lc], n_sides=12, cap_start=True, cap_end=True, smooth=True)
     objs["Body_Legs"] = mb.finalize(part_mat("Body_Legs"), arm_obj)
 
-    # 5. Body_Boots (Smooth folded-cuff medieval ankle boots flush at Z=0.00)
+    # 6. Body_Boots (Cuffed medieval boots w/ folded leather top cuff, distinct sole rim, block heel & contoured toe cap, exact minY=0.000!)
     mb = OSRSMeshBuilder("Body_Boots")
     bc = part_color("Body_Boots")
-    cuff_c = shade_srgb(hex_to_srgb(bc), 1.12)
+    bc_rgb = hex_to_srgb(bc)
+    cuff_c = shade_srgb(bc_rgb, 1.14)
+    sole_c = shade_srgb(bc_rgb, 0.62)
     for side, sx in (("L", 1.0), ("R", -1.0)):
         sh_b, ft_b = f"Shin_{side}", f"Foot_{side}"
-        bx = sx * 0.10 * s
+        bx = sx * 0.100 * s
+        # Ankle shaft + folded medieval boot cuff
         mb.add_loft([
-            {"c": (bx, 0.008 * s, 0.08 * s), "rx": 0.049 * s, "ry": 0.055 * s, "n": 10, "w": {sh_b: 0.3, ft_b: 0.7}},
-            {"c": (bx, 0.008 * s, 0.18 * s), "rx": 0.051 * s, "ry": 0.053 * s, "n": 10, "w": {sh_b: 0.9, ft_b: 0.1}},
-            {"c": (bx, 0.006 * s, 0.23 * s), "rx": 0.059 * s, "ry": 0.061 * s, "n": 10, "w": {sh_b: 1.0}},
-        ], color=bc, ring_colors=[bc, cuff_c], cap_bottom=False, cap_top=True, smooth=True)
+            {"c": (bx, 0.008 * s, 0.082 * s), "rx": 0.050 * s, "ry": 0.056 * s, "n": 12, "w": {sh_b: 0.3, ft_b: 0.7}},
+            {"c": (bx, 0.008 * s, 0.185 * s), "rx": 0.052 * s, "ry": 0.054 * s, "n": 12, "w": {sh_b: 0.9, ft_b: 0.1}},
+            {"c": (bx, 0.006 * s, 0.212 * s), "rx": 0.062 * s, "ry": 0.064 * s, "n": 12, "w": {sh_b: 1.0}},
+            {"c": (bx, 0.006 * s, 0.244 * s), "rx": 0.060 * s, "ry": 0.062 * s, "n": 12, "w": {sh_b: 1.0}},
+        ], color=bc, ring_colors=[bc, cuff_c, cuff_c], cap_bottom=False, cap_top=True, smooth=True)
         fw = {ft_b: 1.0}
+        # Distinct grounded sole + block heel (z = 0.000..0.024) transitioning into sculpted leather vamp & toe cap!
         mb.add_loft([
-            ([(bx - 0.048 * s,  0.062 * s, 0.000), (bx + 0.048 * s,  0.062 * s, 0.000),
-              (bx + 0.052 * s, -0.055 * s, 0.000), (bx + 0.036 * s, -0.165 * s, 0.004 * s),
-              (bx - 0.036 * s, -0.165 * s, 0.004 * s), (bx - 0.052 * s, -0.055 * s, 0.000)], fw),
-            ([(bx - 0.044 * s,  0.054 * s, 0.088 * s), (bx + 0.044 * s,  0.054 * s, 0.088 * s),
-              (bx + 0.046 * s, -0.045 * s, 0.072 * s), (bx + 0.028 * s, -0.155 * s, 0.040 * s),
-              (bx - 0.028 * s, -0.155 * s, 0.040 * s), (bx - 0.046 * s, -0.045 * s, 0.072 * s)], fw),
-        ], color=bc, cap_bottom=True, cap_top=True, smooth=True)
+            ([(bx - 0.050 * s,  0.064 * s, 0.000),     (bx + 0.050 * s,  0.064 * s, 0.000),
+              (bx + 0.054 * s, -0.055 * s, 0.000),     (bx + 0.038 * s, -0.168 * s, 0.003 * s),
+              (bx - 0.038 * s, -0.168 * s, 0.003 * s), (bx - 0.054 * s, -0.055 * s, 0.000)], fw),
+            ([(bx - 0.051 * s,  0.064 * s, 0.024 * s), (bx + 0.051 * s,  0.064 * s, 0.024 * s),
+              (bx + 0.054 * s, -0.055 * s, 0.020 * s), (bx + 0.038 * s, -0.168 * s, 0.020 * s),
+              (bx - 0.038 * s, -0.168 * s, 0.020 * s), (bx - 0.054 * s, -0.055 * s, 0.020 * s)], fw),
+            ([(bx - 0.045 * s,  0.055 * s, 0.088 * s), (bx + 0.045 * s,  0.055 * s, 0.088 * s),
+              (bx + 0.047 * s, -0.045 * s, 0.075 * s), (bx + 0.028 * s, -0.156 * s, 0.044 * s),
+              (bx - 0.028 * s, -0.156 * s, 0.044 * s), (bx - 0.047 * s, -0.045 * s, 0.075 * s)], fw),
+        ], color=bc, ring_colors=[sole_c, bc], cap_bottom=True, cap_top=True, smooth=True)
     objs["Body_Boots"] = mb.finalize(part_mat("Body_Boots"), arm_obj)
 
-    # 6. Body_Hair
+    # 7. Body_Hair (Upgraded layered HDOS hair)
     if include_hair:
         mb = OSRSMeshBuilder("Body_Hair")
         add_hair_short_geom(mb, origin_z=1.51 * s, scale=s, color=part_color("Body_Hair"), weights={"Head": 1.0})
@@ -925,23 +995,35 @@ def build_human_base_meshes(arm_obj, scale=1.0, female=False, tintable_mode=True
 
 
 def add_hair_short_geom(mb: OSRSMeshBuilder, origin_z: float, scale: float, color, weights=None):
+    """Upgraded HDOS layered medieval short haircut w/ swept sculpted bangs, crown volume, sideburns & tapered nape!"""
     s = scale
     z0 = origin_z
+    c_rgb = hex_to_srgb(color) if isinstance(color, str) else color
+    c_sh = shade_srgb(c_rgb, 0.88)
+    c_hi = shade_srgb(c_rgb, 1.06)
     mb.add_loft([
-        {"c": (0,  0.018 * s, z0 + 0.115 * s), "rx": 0.094 * s, "ry": 0.098 * s, "n": 12, "rot": math.pi / 12, "w": weights, "front_y": 0.85, "back_y": 1.15},
-        {"c": (0,  0.006 * s, z0 + 0.168 * s), "rx": 0.098 * s, "ry": 0.112 * s, "n": 12, "rot": math.pi / 12, "w": weights, "front_y": 1.02, "back_y": 1.08},
-        {"c": (0,  0.004 * s, z0 + 0.220 * s), "rx": 0.092 * s, "ry": 0.106 * s, "n": 12, "rot": math.pi / 12, "w": weights},
-        {"c": (0,  0.006 * s, z0 + 0.260 * s), "rx": 0.056 * s, "ry": 0.068 * s, "n": 12, "rot": math.pi / 12, "w": weights},
-    ], color=color, cap_bottom=True, cap_top=True, smooth=True)
+        {"c": (0,  0.028 * s, z0 + 0.095 * s), "rx": 0.092 * s, "ry": 0.092 * s, "n": 14, "rot": math.pi / 14, "w": weights, "front_y": 0.62, "back_y": 1.18},  # Tapered nape
+        {"c": (0,  0.015 * s, z0 + 0.145 * s), "rx": 0.098 * s, "ry": 0.106 * s, "n": 14, "rot": math.pi / 14, "w": weights, "front_y": 0.88, "back_y": 1.14},
+        {"c": (0,  0.006 * s, z0 + 0.188 * s), "rx": 0.102 * s, "ry": 0.116 * s, "n": 14, "rot": math.pi / 14, "w": weights, "front_y": 1.04, "back_y": 1.08},  # Fuller crown volume
+        {"c": (0,  0.004 * s, z0 + 0.232 * s), "rx": 0.094 * s, "ry": 0.108 * s, "n": 14, "rot": math.pi / 14, "w": weights},
+        {"c": (0,  0.006 * s, z0 + 0.266 * s), "rx": 0.056 * s, "ry": 0.068 * s, "n": 14, "rot": math.pi / 14, "w": weights},
+    ], color=c_rgb, ring_colors=[c_sh, c_rgb, c_hi, c_hi], cap_bottom=True, cap_top=True, smooth=True)
+    # Layered tousled bangs sweeping naturally across forehead
     mb.add_wedge(
-        (0.0, -0.094 * s, z0 + 0.180 * s), (0.125 * s, 0.036 * s, 0.034 * s),
-        taper_top=(0.82, 0.75), color=color, weights=weights, rot_euler=(math.radians(-18), 0, 0), smooth=True,
+        (-0.022 * s, -0.096 * s, z0 + 0.184 * s), (0.092 * s, 0.036 * s, 0.038 * s),
+        taper_top=(0.82, 0.72), color=c_hi, weights=weights, rot_euler=(math.radians(-18), math.radians(-8), 0), smooth=True,
     )
+    mb.add_wedge(
+        (0.044 * s, -0.090 * s, z0 + 0.180 * s), (0.064 * s, 0.032 * s, 0.034 * s),
+        taper_top=(0.78, 0.70), color=c_rgb, weights=weights, rot_euler=(math.radians(-14), math.radians(14), 0), smooth=True,
+    )
+    # Soft tapered temple hair locks (replaces rectangular sideburn flaps!)
     for sx in (-1.0, 1.0):
-        mb.add_wedge(
-            (sx * 0.088 * s, -0.022 * s, z0 + 0.115 * s), (0.016 * s, 0.028 * s, 0.058 * s),
-            taper_top=(0.85, 0.85), color=color, weights=weights, smooth=True,
-        )
+        mb.add_limb([
+            ((sx * 0.088 * s, -0.008 * s, z0 + 0.152 * s), 0.012 * s, 0.018 * s, weights),
+            ((sx * 0.085 * s, -0.016 * s, z0 + 0.122 * s), 0.010 * s, 0.015 * s, weights),
+            ((sx * 0.080 * s, -0.018 * s, z0 + 0.096 * s), 0.005 * s, 0.008 * s, weights),
+        ], color=c_sh, n_sides=8, smooth=True)
 
 
 def author_all_29_human_animations(arm_obj, scale=1.0, heavy_factor=1.0):
@@ -1011,93 +1093,95 @@ def author_all_29_human_animations(arm_obj, scale=1.0, heavy_factor=1.0):
         (72, idle_base,   {"Pelvis": (-0.010 * s, 0, -0.012 * s)}),
     ])
 
-    # 2. walk (36f / 2t / Loop) — Crisp grounded OSRS heel-toe stride w/ subtle torso twist
+    # 2. walk (36f / 2t / Loop) — Authentic upright relaxed classic OSRS walk (0-deg torso, soft 10-16 deg hanging arms, crisp +-24 deg heel-toe stride!)
     w_cL = {
-        "Pelvis": up_rot(3, 2, 8),
-        "Spine": up_rot(4, -2, -6),
-        "Chest": up_rot(2, -1, -6),
-        "Thigh_L": limb_L(28, 2, 0), "Shin_L": limb_L(-8, 0, 0), "Foot_L": limb_L(14, 0, 0),
-        "Thigh_R": limb_R(-24, 2, 0), "Shin_R": limb_R(-20, 0, 0), "Foot_R": limb_R(-18, 0, 0),
-        "UpperArm_R": limb_R(28, 6, 0), "Forearm_R": limb_R(34, -4, 0),
-        "UpperArm_L": limb_L(-20, 6, 0), "Forearm_L": limb_L(26, -8, 0),
-        "Cape_Back": cape_rot(7, -3),
+        "Pelvis": up_rot(0, 1.5, 5),
+        "Spine": up_rot(0, -1, -4),
+        "Chest": up_rot(0, 0, -3),
+        "Head": up_rot(0, 0, 2),
+        "Thigh_L": limb_L(24, 2, 0), "Shin_L": limb_L(-4, 0, 0), "Foot_L": limb_L(10, 0, 0),
+        "Thigh_R": limb_R(-20, 2, 0), "Shin_R": limb_R(-12, 0, 0), "Foot_R": limb_R(-12, 0, 0),
+        "UpperArm_R": limb_R(18, 5, 0), "Forearm_R": limb_R(16, -2, 0),
+        "UpperArm_L": limb_L(-16, 5, 0), "Forearm_L": limb_L(10, -2, 0),
+        "Cape_Back": cape_rot(4, -2),
     }
     w_pL = {
-        "Pelvis": up_rot(2, 0, 0), "Spine": up_rot(3, 0, 0),
-        "Thigh_L": limb_L(5, 2, 0), "Shin_L": limb_L(-6, 0, 0), "Foot_L": limb_L(0, 0, 0),
-        "Thigh_R": limb_R(10, 2, 0), "Shin_R": limb_R(-46, 0, 0), "Foot_R": limb_R(-10, 0, 0),
-        "UpperArm_R": limb_R(5, 6, 0), "Forearm_R": limb_R(28, -4, 0),
-        "UpperArm_L": limb_L(5, 6, 0), "Forearm_L": limb_L(32, -8, 0),
-        "Cape_Back": cape_rot(5, 0),
+        "Pelvis": up_rot(0, 0, 0), "Spine": up_rot(0, 0, 0), "Chest": up_rot(0, 0, 0), "Head": up_rot(0, 0, 0),
+        "Thigh_L": limb_L(2, 2, 0), "Shin_L": limb_L(-3, 0, 0), "Foot_L": limb_L(0, 0, 0),
+        "Thigh_R": limb_R(6, 2, 0), "Shin_R": limb_R(-24, 0, 0), "Foot_R": limb_R(-4, 0, 0),
+        "UpperArm_R": limb_R(1, 5, 0), "Forearm_R": limb_R(12, -2, 0),
+        "UpperArm_L": limb_L(1, 5, 0), "Forearm_L": limb_L(12, -2, 0),
+        "Cape_Back": cape_rot(3, 0),
     }
     w_cR = {
-        "Pelvis": up_rot(3, -2, -8),
-        "Spine": up_rot(4, 2, 6),
-        "Chest": up_rot(2, 1, 6),
-        "Thigh_R": limb_R(28, 2, 0), "Shin_R": limb_R(-8, 0, 0), "Foot_R": limb_R(14, 0, 0),
-        "Thigh_L": limb_L(-24, 2, 0), "Shin_L": limb_L(-20, 0, 0), "Foot_L": limb_L(-18, 0, 0),
-        "UpperArm_L": limb_L(28, 6, 0), "Forearm_L": limb_L(36, -8, 0),
-        "UpperArm_R": limb_R(-20, 6, 0), "Forearm_R": limb_R(24, -4, 0),
-        "Cape_Back": cape_rot(7, 3),
+        "Pelvis": up_rot(0, -1.5, -5),
+        "Spine": up_rot(0, 1, 4),
+        "Chest": up_rot(0, 0, 3),
+        "Head": up_rot(0, 0, -2),
+        "Thigh_R": limb_R(24, 2, 0), "Shin_R": limb_R(-4, 0, 0), "Foot_R": limb_R(10, 0, 0),
+        "Thigh_L": limb_L(-20, 2, 0), "Shin_L": limb_L(-12, 0, 0), "Foot_L": limb_L(-12, 0, 0),
+        "UpperArm_L": limb_L(18, 5, 0), "Forearm_L": limb_L(16, -2, 0),
+        "UpperArm_R": limb_R(-16, 5, 0), "Forearm_R": limb_R(10, -2, 0),
+        "Cape_Back": cape_rot(4, 2),
     }
     w_pR = {
-        "Pelvis": up_rot(2, 0, 0), "Spine": up_rot(3, 0, 0),
-        "Thigh_R": limb_R(5, 2, 0), "Shin_R": limb_R(-6, 0, 0), "Foot_R": limb_R(0, 0, 0),
-        "Thigh_L": limb_L(10, 2, 0), "Shin_L": limb_L(-46, 0, 0), "Foot_L": limb_L(-10, 0, 0),
-        "UpperArm_R": limb_R(5, 6, 0), "Forearm_R": limb_R(28, -4, 0),
-        "UpperArm_L": limb_L(5, 6, 0), "Forearm_L": limb_L(32, -8, 0),
-        "Cape_Back": cape_rot(5, 0),
+        "Pelvis": up_rot(0, 0, 0), "Spine": up_rot(0, 0, 0), "Chest": up_rot(0, 0, 0), "Head": up_rot(0, 0, 0),
+        "Thigh_R": limb_R(2, 2, 0), "Shin_R": limb_R(-3, 0, 0), "Foot_R": limb_R(0, 0, 0),
+        "Thigh_L": limb_L(6, 2, 0), "Shin_L": limb_L(-24, 0, 0), "Foot_L": limb_L(-4, 0, 0),
+        "UpperArm_R": limb_R(1, 5, 0), "Forearm_R": limb_R(12, -2, 0),
+        "UpperArm_L": limb_L(1, 5, 0), "Forearm_L": limb_L(12, -2, 0),
+        "Cape_Back": cape_rot(3, 0),
     }
     add_clip("walk", 36, True, [
-        (0,  w_cL, {"Pelvis": ( 0.012 * s, 0, -0.022 * s)}),
-        (9,  w_pL, {"Pelvis": ( 0.000,     0,  0.028 * s)}),
-        (18, w_cR, {"Pelvis": (-0.012 * s, 0, -0.022 * s)}),
-        (27, w_pR, {"Pelvis": ( 0.000,     0,  0.028 * s)}),
-        (36, w_cL, {"Pelvis": ( 0.012 * s, 0, -0.022 * s)}),
+        (0,  w_cL, {"Pelvis": ( 0.010 * s, 0, -0.012 * s)}),
+        (9,  w_pL, {"Pelvis": ( 0.000,     0,  0.013 * s)}),
+        (18, w_cR, {"Pelvis": (-0.010 * s, 0, -0.012 * s)}),
+        (27, w_pR, {"Pelvis": ( 0.000,     0,  0.013 * s)}),
+        (36, w_cL, {"Pelvis": ( 0.010 * s, 0, -0.012 * s)}),
     ])
 
-    # 3. run (18f / 1t / Loop) — Proud athletic ~11-deg forward HDOS/OSRS sprint (ZERO sideways flop, upright Shield_L & natural cape trail!)
+    # 3. run (18f / 1t / Loop) — Energetic athletic +12-deg forward HDOS/OSRS sprint (76-86 deg pumped elbows, +-44 deg wide stride!)
     r_0 = {
         "Pelvis": up_rot(3, 0, 10),
-        "Spine": up_rot(5, 0, -8),
+        "Spine": up_rot(6, 0, -8),
         "Chest": up_rot(3, 0, -6),
-        "Head": up_rot(-8, 0, 4),
+        "Head": up_rot(-9, 0, 4),
         "Thigh_L": limb_L(44, 2, 0), "Shin_L": limb_L(-14, 0, 0), "Foot_L": limb_L(14, 0, 0),
         "Thigh_R": limb_R(-34, 2, 0), "Shin_R": limb_R(-36, 0, 0), "Foot_R": limb_R(-22, 0, 0),
-        "UpperArm_R": limb_R(42, 7, 0), "Forearm_R": limb_R(76, -6, 0),
-        "UpperArm_L": limb_L(-26, 7, 0), "Forearm_L": limb_L(56, -8, 0),
+        "UpperArm_R": limb_R(44, 7, 0), "Forearm_R": limb_R(84, -6, 0),
+        "UpperArm_L": limb_L(-28, 7, 0), "Forearm_L": limb_L(68, -8, 0),
         "Shield_L": (32, 0, 0),
-        "Cape_Back": cape_rot(8, -3),
+        "Cape_Back": cape_rot(9, -3),
     }
     r_4 = {
-        "Pelvis": up_rot(3, 0, 0), "Spine": up_rot(5, 0, 0), "Chest": up_rot(3, 0, 0), "Head": up_rot(-8, 0, 0),
+        "Pelvis": up_rot(3, 0, 0), "Spine": up_rot(6, 0, 0), "Chest": up_rot(3, 0, 0), "Head": up_rot(-9, 0, 0),
         "Thigh_L": limb_L(10, 2, 0), "Shin_L": limb_L(-20, 0, 0), "Foot_L": limb_L(-4, 0, 0),
         "Thigh_R": limb_R(22, 2, 0), "Shin_R": limb_R(-66, 0, 0), "Foot_R": limb_R(-12, 0, 0),
-        "UpperArm_R": limb_R(6, 8, 0), "Forearm_R": limb_R(78, -6, 0),
-        "UpperArm_L": limb_L(6, 8, 0), "Forearm_L": limb_L(58, -8, 0),
+        "UpperArm_R": limb_R(8, 8, 0), "Forearm_R": limb_R(86, -6, 0),
+        "UpperArm_L": limb_L(8, 8, 0), "Forearm_L": limb_L(70, -8, 0),
         "Shield_L": (56, 0, 0),
-        "Cape_Back": cape_rot(10, 0),
+        "Cape_Back": cape_rot(11, 0),
     }
     r_9 = {
         "Pelvis": up_rot(3, 0, -10),
-        "Spine": up_rot(5, 0, 8),
+        "Spine": up_rot(6, 0, 8),
         "Chest": up_rot(3, 0, 6),
-        "Head": up_rot(-8, 0, -4),
+        "Head": up_rot(-9, 0, -4),
         "Thigh_R": limb_R(44, 2, 0), "Shin_R": limb_R(-14, 0, 0), "Foot_R": limb_R(14, 0, 0),
         "Thigh_L": limb_L(-34, 2, 0), "Shin_L": limb_L(-36, 0, 0), "Foot_L": limb_L(-22, 0, 0),
-        "UpperArm_L": limb_L(32, 8, 0), "Forearm_L": limb_L(54, -8, 0),
+        "UpperArm_L": limb_L(36, 8, 0), "Forearm_L": limb_L(70, -8, 0),
         "Shield_L": (70, 0, 0),
-        "UpperArm_R": limb_R(-34, 7, 0), "Forearm_R": limb_R(74, -6, 0),
-        "Cape_Back": cape_rot(8, 3),
+        "UpperArm_R": limb_R(-34, 7, 0), "Forearm_R": limb_R(80, -6, 0),
+        "Cape_Back": cape_rot(9, 3),
     }
     r_13 = {
-        "Pelvis": up_rot(3, 0, 0), "Spine": up_rot(5, 0, 0), "Chest": up_rot(3, 0, 0), "Head": up_rot(-8, 0, 0),
+        "Pelvis": up_rot(3, 0, 0), "Spine": up_rot(6, 0, 0), "Chest": up_rot(3, 0, 0), "Head": up_rot(-9, 0, 0),
         "Thigh_R": limb_R(10, 2, 0), "Shin_R": limb_R(-20, 0, 0), "Foot_R": limb_R(-4, 0, 0),
         "Thigh_L": limb_L(22, 2, 0), "Shin_L": limb_L(-66, 0, 0), "Foot_L": limb_L(-12, 0, 0),
-        "UpperArm_R": limb_R(6, 8, 0), "Forearm_R": limb_R(78, -6, 0),
-        "UpperArm_L": limb_L(6, 8, 0), "Forearm_L": limb_L(58, -8, 0),
+        "UpperArm_R": limb_R(8, 8, 0), "Forearm_R": limb_R(86, -6, 0),
+        "UpperArm_L": limb_L(8, 8, 0), "Forearm_L": limb_L(70, -8, 0),
         "Shield_L": (56, 0, 0),
-        "Cape_Back": cape_rot(10, 0),
+        "Cape_Back": cape_rot(11, 0),
     }
     add_clip("run", 18, True, [
         (0,  r_0,  {"Pelvis": (0, 0, -0.036 * s)}),
@@ -1293,162 +1377,229 @@ def author_all_29_human_animations(arm_obj, scale=1.0, heavy_factor=1.0):
         (60, d_flat,    {"Pelvis": (0, 0, 0), "Root": (0, 0.35 * s, 0.14 * s)}),
     ])
 
-    # 11. woodcut (36f / 2t / Loop) — Upright horizontal axe swing (ZERO sideways lean!)
+    # 11. woodcut (36f / 2t / Loop) — Locked 2-handed horizontal lumberjack chop (FK-solved <=4mm Hand_L grip contact on hickory shaft + flat 10deg trunk cleave!)
     wc_back = {
-        "Pelvis": up_rot(2, 0, -18), "Spine": up_rot(4, 0, -26), "Chest": up_rot(2, 0, -10), "Head": up_rot(-2, 0, 48),
-        "UpperArm_R": limb_R(64, 52, 0), "Forearm_R": limb_R(56, -12, 0),
-        "UpperArm_L": limb_L(56, -28, 0), "Forearm_L": limb_L(62, -18, 0),
-        "Thigh_L": limb_L(14, 6, 0), "Shin_L": limb_L(-16, 0, 0),
+        "Pelvis": up_rot(2, 0, -24), "Spine": up_rot(6, -2, -32), "Chest": up_rot(4, 0, -16), "Head": up_rot(-2, 0, 62),
+        "UpperArm_R": limb_R(42, 20, 0),  "Forearm_R": limb_R(68, -22, 0), "Hand_R": limb_R(-50, -50, -60),
+        "UpperArm_L": limb_L(33, -28, 0), "Forearm_L": limb_L(40, -39, 0), "Hand_L": limb_L(-10, 0, 0),
+        "Thigh_L": limb_L(18, 6, 0), "Shin_L": limb_L(-20, 0, 0),
         "Thigh_R": limb_R(-10, 6, 0), "Shin_R": limb_R(-14, 0, 0),
-        "Cape_Back": cape_rot(6, 6),
+        "Cape_Back": cape_rot(8, 7),
     }
     wc_chop = {
-        "Pelvis": up_rot(4, 0, 16), "Spine": up_rot(6, 0, 24), "Chest": up_rot(2, 0, 10), "Head": up_rot(-4, 0, -42),
-        "UpperArm_R": limb_R(70, -26, 0), "Forearm_R": limb_R(28, -18, 0),
-        "UpperArm_L": limb_L(54, 34, 0), "Forearm_L": limb_L(38, -10, 0),
-        "Thigh_L": limb_L(20, 6, 0), "Shin_L": limb_L(-22, 0, 0),
-        "Thigh_R": limb_R(-14, 6, 0), "Shin_R": limb_R(-16, 0, 0),
-        "Cape_Back": cape_rot(8, -6),
+        "Pelvis": up_rot(6, 0, 8), "Spine": up_rot(10, 2, 12), "Chest": up_rot(4, 0, 6), "Head": up_rot(-2, 0, -24),
+        "UpperArm_R": limb_R(66, -12, 0), "Forearm_R": limb_R(24, -18, 0), "Hand_R": limb_R(-26, 0, -60),
+        "UpperArm_L": limb_L(37, -22, 0), "Forearm_L": limb_L(56, -3, 0),  "Hand_L": limb_L(-14, 0, 0),
+        "Thigh_L": limb_L(24, 6, 0), "Shin_L": limb_L(-26, 0, 0),
+        "Thigh_R": limb_R(-14, 6, 0), "Shin_R": limb_R(-18, 0, 0),
+        "Cape_Back": cape_rot(11, -7),
     }
+    wc_bite = dict(wc_chop)
+    wc_bite.update({
+        "Pelvis": up_rot(6, 0, 4), "Spine": up_rot(8, 2, 8), "Chest": up_rot(4, 0, 4), "Head": up_rot(-2, 0, -16),
+        "UpperArm_R": limb_R(62, -6, 0),  "Forearm_R": limb_R(30, -18, 0), "Hand_R": limb_R(-32, 0, -60),
+        "UpperArm_L": limb_L(41, -24, 0), "Forearm_L": limb_L(44, -7, 0),
+    })
     add_clip("woodcut", 36, True, [
-        (0,  wc_back, {"Pelvis": (0, 0.04 * s, -0.04 * s)}),
-        (10, wc_back, {"Pelvis": (0, 0.05 * s, -0.04 * s)}),
-        (16, wc_chop, {"Pelvis": (0, -0.07 * s, -0.06 * s)}),
-        (22, wc_chop, {"Pelvis": (0, -0.06 * s, -0.06 * s)}),
-        (36, wc_back, {"Pelvis": (0, 0.04 * s, -0.04 * s)}),
+        (0,  wc_back, {"Pelvis": (0,  0.04 * s, -0.04 * s)}),
+        (10, wc_back, {"Pelvis": (0,  0.05 * s, -0.04 * s)}),
+        (16, wc_chop, {"Pelvis": (0, -0.09 * s, -0.07 * s)}),
+        (21, wc_bite, {"Pelvis": (0, -0.07 * s, -0.06 * s)}),
+        (36, wc_back, {"Pelvis": (0,  0.04 * s, -0.04 * s)}),
     ])
 
-    # 12. mine (36f / 2t / Loop)
+    # 12. mine (36f / 2t / Loop) — Powerful 2-handed overhead miner's pickaxe strike w/ back-arch & crisp ore-vein impact beat!
     mn_up = {
-        "Pelvis": up_rot(-4, 0, -6), "Spine": up_rot(-14, 0, -6), "Head": up_rot(-6, 0, 6),
-        "UpperArm_R": limb_R(146, 14, 0), "Forearm_R": limb_R(32, -14, 0),
-        "UpperArm_L": limb_L(126, -16, 0), "Forearm_L": limb_L(46, -18, 0),
-        "Thigh_L": limb_L(14, 6, 0), "Shin_L": limb_L(-16, 0, 0),
-        "Thigh_R": limb_R(-10, 6, 0), "Shin_R": limb_R(-14, 0, 0),
-        "Cape_Back": cape_rot(10, 0),
-    }
-    mn_hit = {
-        "Pelvis": up_rot(14, 0, 6), "Spine": up_rot(28, 0, 8), "Head": up_rot(-12, 0, -6),
-        "UpperArm_R": limb_R(32, -6, 0), "Forearm_R": limb_R(18, -8, 0), "Hand_R": limb_R(-28, 0, 0),
-        "UpperArm_L": limb_L(28, -14, 0), "Forearm_L": limb_L(32, -16, 0),
-        "Thigh_L": limb_L(28, 8, 0), "Shin_L": limb_L(-34, 0, 0),
-        "Thigh_R": limb_R(16, 8, 0), "Shin_R": limb_R(-28, 0, 0),
+        "Pelvis": up_rot(-6, 0, -6), "Spine": up_rot(-18, 0, -8), "Chest": up_rot(-10, 0, -4), "Head": up_rot(-8, 0, 8),
+        "UpperArm_R": limb_R(158, 12, 0), "Forearm_R": limb_R(36, -16, 0), "Hand_R": limb_R(16, 0, 0),
+        "UpperArm_L": limb_L(146, -18, 0), "Forearm_L": limb_L(48, -22, 0),
+        "Thigh_L": limb_L(16, 6, 0), "Shin_L": limb_L(-18, 0, 0),
+        "Thigh_R": limb_R(-12, 6, 0), "Shin_R": limb_R(-16, 0, 0),
         "Cape_Back": cape_rot(12, 0),
     }
+    mn_hit = {
+        "Pelvis": up_rot(16, 0, 6), "Spine": up_rot(34, 0, 10), "Chest": up_rot(12, 0, 4), "Head": up_rot(-14, 0, -8),
+        "UpperArm_R": limb_R(28, -8, 0), "Forearm_R": limb_R(14, -10, 0), "Hand_R": limb_R(-34, 0, 0),
+        "UpperArm_L": limb_L(24, -16, 0), "Forearm_L": limb_L(26, -18, 0),
+        "Thigh_L": limb_L(32, 8, 0), "Shin_L": limb_L(-38, 0, 0),
+        "Thigh_R": limb_R(18, 8, 0), "Shin_R": limb_R(-32, 0, 0),
+        "Cape_Back": cape_rot(16, 0),
+    }
+    mn_recoil = dict(mn_hit)
+    mn_recoil.update({
+        "Spine": up_rot(30, 0, 8), "UpperArm_R": limb_R(36, -8, 0), "Hand_R": limb_R(-26, 0, 0),
+    })
     add_clip("mine", 36, True, [
-        (0,  mn_up,  {"Pelvis": (0, 0.04 * s, 0.01 * s)}),
-        (11, mn_up,  {"Pelvis": (0, 0.05 * s, 0.02 * s)}),
-        (17, mn_hit, {"Pelvis": (0, -0.07 * s, -0.09 * s)}),
-        (24, mn_hit, {"Pelvis": (0, -0.06 * s, -0.08 * s)}),
-        (36, mn_up,  {"Pelvis": (0, 0.04 * s, 0.01 * s)}),
+        (0,  mn_up,     {"Pelvis": (0,  0.05 * s,  0.02 * s)}),
+        (11, mn_up,     {"Pelvis": (0,  0.06 * s,  0.03 * s)}),
+        (17, mn_hit,    {"Pelvis": (0, -0.09 * s, -0.11 * s)}),
+        (23, mn_recoil, {"Pelvis": (0, -0.07 * s, -0.09 * s)}),
+        (36, mn_up,     {"Pelvis": (0,  0.05 * s,  0.02 * s)}),
     ])
 
-    # 13-29: Skilling & Emotes
+    # 13. fish_net (54f / 3t / Loop) — Authentic OSRS Small Fishing Net cast, water dip & steady two-handed scoop to waist!
+    fn_ready = {
+        "Pelvis": up_rot(4, 0, 0), "Spine": up_rot(14, 0, 0), "Chest": up_rot(4, 0, 0), "Head": up_rot(14, 0, 0),
+        "UpperArm_R": limb_R(36, -4, 0), "Forearm_R": limb_R(46, -10, 0), "Hand_R": limb_R(-8, 0, 0),
+        "UpperArm_L": limb_L(36, -4, 0), "Forearm_L": limb_L(46, -10, 0), "Hand_L": limb_L(-8, 0, 0),
+        "Thigh_L": limb_L(14, 5, 0), "Shin_L": limb_L(-18, 0, 0),
+        "Thigh_R": limb_R(10, 5, 0), "Shin_R": limb_R(-14, 0, 0),
+        "Cape_Back": cape_rot(5, 0),
+    }
     fn_cast = {
-        "Spine": up_rot(28, 0, 0), "Chest": up_rot(10, 0, 0),
-        "UpperArm_R": limb_R(82, 16, 0), "Forearm_R": limb_R(18, 0, 0),
-        "UpperArm_L": limb_L(82, 16, 0), "Forearm_L": limb_L(18, 0, 0),
-        "Thigh_L": limb_L(18, 6, 0), "Shin_L": limb_L(-22, 0, 0),
-        "Thigh_R": limb_R(12, 6, 0), "Shin_R": limb_R(-18, 0, 0),
+        "Pelvis": up_rot(10, 0, 0), "Spine": up_rot(36, 0, 0), "Chest": up_rot(12, 0, 0), "Head": up_rot(18, 0, 0),
+        "UpperArm_R": limb_R(76, -4, 0), "Forearm_R": limb_R(12, -8, 0), "Hand_R": limb_R(-18, 0, 0),
+        "UpperArm_L": limb_L(76, -4, 0), "Forearm_L": limb_L(12, -8, 0), "Hand_L": limb_L(-18, 0, 0),
+        "Thigh_L": limb_L(22, 6, 0), "Shin_L": limb_L(-26, 0, 0),
+        "Thigh_R": limb_R(14, 6, 0), "Shin_R": limb_R(-20, 0, 0),
+        "Cape_Back": cape_rot(10, 0),
     }
-    fn_left = {
-        "Spine": up_rot(24, 6, 18),
-        "UpperArm_R": limb_R(56, -12, 0), "Forearm_R": limb_R(46, 0, 0),
-        "UpperArm_L": limb_L(62, 26, 0),  "Forearm_L": limb_L(38, 0, 0),
-        "Thigh_L": limb_L(16, 6, 0), "Shin_L": limb_L(-20, 0, 0),
-        "Thigh_R": limb_R(12, 6, 0), "Shin_R": limb_R(-16, 0, 0),
+    fn_sweep_r = {
+        "Pelvis": up_rot(10, -2, -6), "Spine": up_rot(34, -4, -12), "Chest": up_rot(10, 0, -6), "Head": up_rot(18, 0, -8),
+        "UpperArm_R": limb_R(66, 12, 0), "Forearm_R": limb_R(22, -4, 0), "Hand_R": limb_R(-20, 0, 0),
+        "UpperArm_L": limb_L(68, -16, 0), "Forearm_L": limb_L(24, -12, 0), "Hand_L": limb_L(-18, 0, 0),
+        "Thigh_L": limb_L(20, 6, 0), "Shin_L": limb_L(-24, 0, 0),
+        "Thigh_R": limb_R(16, 6, 0), "Shin_R": limb_R(-22, 0, 0),
+        "Cape_Back": cape_rot(9, -3),
     }
-    fn_right = {
-        "Spine": up_rot(24, -6, -18),
-        "UpperArm_R": limb_R(62, 26, 0),  "Forearm_R": limb_R(38, 0, 0),
-        "UpperArm_L": limb_L(56, -12, 0), "Forearm_L": limb_L(46, 0, 0),
-        "Thigh_L": limb_L(12, 6, 0), "Shin_L": limb_L(-16, 0, 0),
-        "Thigh_R": limb_R(16, 6, 0), "Shin_R": limb_R(-20, 0, 0),
+    fn_sweep_l = {
+        "Pelvis": up_rot(10, 2, 6), "Spine": up_rot(34, 4, 12), "Chest": up_rot(10, 0, 6), "Head": up_rot(18, 0, 8),
+        "UpperArm_R": limb_R(68, -16, 0), "Forearm_R": limb_R(24, -12, 0), "Hand_R": limb_R(-20, 0, 0),
+        "UpperArm_L": limb_L(66, 12, 0), "Forearm_L": limb_L(22, -4, 0), "Hand_L": limb_L(-18, 0, 0),
+        "Thigh_L": limb_L(22, 6, 0), "Shin_L": limb_L(-26, 0, 0),
+        "Thigh_R": limb_R(14, 6, 0), "Shin_R": limb_R(-20, 0, 0),
+        "Cape_Back": cape_rot(9, 3),
+    }
+    fn_pull = {
+        "Pelvis": up_rot(2, 0, 0), "Spine": up_rot(12, 0, 0), "Chest": up_rot(4, 0, 0), "Head": up_rot(16, 0, 0),
+        "UpperArm_R": limb_R(22, 8, 0), "Forearm_R": limb_R(72, -14, 0), "Hand_R": limb_R(6, 0, 0),
+        "UpperArm_L": limb_L(22, 8, 0), "Forearm_L": limb_L(72, -14, 0), "Hand_L": limb_L(6, 0, 0),
+        "Thigh_L": limb_L(14, 5, 0), "Shin_L": limb_L(-18, 0, 0),
+        "Thigh_R": limb_R(12, 5, 0), "Shin_R": limb_R(-16, 0, 0),
+        "Cape_Back": cape_rot(6, 0),
     }
     add_clip("fish_net", 54, True, [
-        (0,  idle_base, {"Pelvis": (0, 0, 0)}),
-        (12, fn_cast,   {"Pelvis": (0, -0.06 * s, -0.06 * s)}),
-        (22, fn_left,   {"Pelvis": (0, -0.04 * s, -0.05 * s)}),
-        (34, fn_right,  {"Pelvis": (0, -0.04 * s, -0.05 * s)}),
-        (44, fn_left,   {"Pelvis": (0, -0.03 * s, -0.04 * s)}),
-        (54, idle_base, {"Pelvis": (0, 0, 0)}),
+        (0,  fn_ready,   {"Pelvis": (0, -0.02 * s, -0.03 * s)}),
+        (10, fn_cast,    {"Pelvis": (0, -0.08 * s, -0.08 * s)}),
+        (22, fn_sweep_r, {"Pelvis": (0, -0.07 * s, -0.08 * s)}),
+        (34, fn_sweep_l, {"Pelvis": (0, -0.07 * s, -0.08 * s)}),
+        (45, fn_pull,    {"Pelvis": (0, -0.02 * s, -0.03 * s)}),
+        (54, fn_ready,   {"Pelvis": (0, -0.02 * s, -0.03 * s)}),
     ])
 
+    # 14. fish_rod (54f / 3t / Loop) — Gentle forward wrist-flick cast (rod NEVER behind vertical!) -> relaxed hold w/ bobber at water level + rhythmic nibble tug!
     fr_back = {
-        "Spine": up_rot(-10, 0, -14),
-        "UpperArm_R": limb_R(118, 16, 0), "Forearm_R": limb_R(42, 0, 0),
-        "UpperArm_L": limb_L(45, -14, 0), "Forearm_L": limb_L(62, -16, 0),
+        "Pelvis": up_rot(0, 0, -4), "Spine": up_rot(2, 0, -6), "Chest": up_rot(0, 0, -3), "Head": up_rot(8, 0, 6),
+        "UpperArm_R": limb_R(40, -6, 0), "Forearm_R": limb_R(28, -12, 0), "Hand_R": limb_R(-14, 0, 0),
+        "UpperArm_L": limb_L(36, -20, 0), "Forearm_L": limb_L(42, -22, 0),
+        "Thigh_L": limb_L(10, 4, 0), "Shin_L": limb_L(-12, 0, 0),
+        "Thigh_R": limb_R(4, 4, 0), "Shin_R": limb_R(-8, 0, 0),
+    }
+    fr_cast = {
+        "Pelvis": up_rot(3, 0, 2), "Spine": up_rot(10, 0, 2), "Chest": up_rot(4, 0, 2), "Head": up_rot(12, 0, -2),
+        "UpperArm_R": limb_R(36, -10, 0), "Forearm_R": limb_R(14, -12, 0), "Hand_R": limb_R(-32, 0, 0),
+        "UpperArm_L": limb_L(32, -20, 0), "Forearm_L": limb_L(34, -22, 0),
+        "Thigh_L": limb_L(14, 4, 0), "Shin_L": limb_L(-16, 0, 0),
+        "Thigh_R": limb_R(6, 4, 0), "Shin_R": limb_R(-10, 0, 0),
     }
     fr_hold = {
-        "Spine": up_rot(6, 0, 0),
-        "UpperArm_R": limb_R(52, -8, 0), "Forearm_R": limb_R(36, -10, 0),
-        "UpperArm_L": limb_L(48, -16, 0), "Forearm_L": limb_L(46, -16, 0),
+        "Pelvis": up_rot(2, 0, 0), "Spine": up_rot(8, 0, 0), "Chest": up_rot(2, 0, 0), "Head": up_rot(10, 0, 0),
+        "UpperArm_R": limb_R(30, -10, 0), "Forearm_R": limb_R(20, -12, 0), "Hand_R": limb_R(-30, 0, 0),
+        "UpperArm_L": limb_L(30, -20, 0), "Forearm_L": limb_L(36, -22, 0),
+        "Thigh_L": limb_L(12, 4, 0), "Shin_L": limb_L(-14, 0, 0),
+        "Thigh_R": limb_R(6, 4, 0), "Shin_R": limb_R(-10, 0, 0),
     }
-    fr_tug = {
-        "Spine": up_rot(2, 0, 0),
-        "UpperArm_R": limb_R(62, -8, 0), "Forearm_R": limb_R(48, -10, 0),
-        "UpperArm_L": limb_L(56, -16, 0), "Forearm_L": limb_L(56, -16, 0),
-    }
+    fr_tug = dict(fr_hold)
+    fr_tug.update({
+        "Pelvis": up_rot(1, 0, -2), "Spine": up_rot(5, 0, -2), "Chest": up_rot(1, 0, -1), "Head": up_rot(8, 0, 2),
+        "UpperArm_R": limb_R(35, -10, 0), "Forearm_R": limb_R(24, -12, 0), "Hand_R": limb_R(-25, 0, 0),
+        "UpperArm_L": limb_L(33, -20, 0), "Forearm_L": limb_L(40, -22, 0),
+    })
     add_clip("fish_rod", 54, True, [
-        (0,  fr_hold, {"Pelvis": (0, 0, 0)}), (8, fr_back, {"Pelvis": (0, 0.03 * s, 0)}),
-        (14, fr_hold, {"Pelvis": (0, -0.03 * s, 0)}), (26, fr_tug, {"Pelvis": (0, 0, 0)}),
-        (36, fr_hold, {"Pelvis": (0, 0, 0)}), (46, fr_tug, {"Pelvis": (0, 0, 0)}),
-        (54, fr_hold, {"Pelvis": (0, 0, 0)}),
+        (0,  fr_hold, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
+        (7,  fr_back, {"Pelvis": (0,  0.01 * s,  0.00 * s)}),
+        (14, fr_cast, {"Pelvis": (0, -0.04 * s, -0.03 * s)}),
+        (22, fr_hold, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
+        (32, fr_tug,  {"Pelvis": (0, -0.01 * s, -0.01 * s)}),
+        (42, fr_hold, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
+        (48, fr_tug,  {"Pelvis": (0, -0.01 * s, -0.01 * s)}),
+        (54, fr_hold, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
     ])
 
+    # 15. cook (36f / 2t / Loop) — Natural forward reach tending/turning food over range/fire!
     ck_a = {
-        "Spine": up_rot(26, 0, 0), "Head": up_rot(10, 0, 0),
-        "UpperArm_R": limb_R(62, -8, 0), "Forearm_R": limb_R(44, -10, 0),
-        "UpperArm_L": limb_L(58, -8, 0), "Forearm_L": limb_L(44, -10, 0),
-        "Thigh_L": limb_L(32, 6, 0), "Shin_L": limb_L(-40, 0, 0),
-        "Thigh_R": limb_R(30, 6, 0), "Shin_R": limb_R(-38, 0, 0),
+        "Pelvis": up_rot(8, 0, 0), "Spine": up_rot(22, 0, -4), "Chest": up_rot(6, 0, 0), "Head": up_rot(14, 0, 4),
+        "UpperArm_R": limb_R(64, -10, 0), "Forearm_R": limb_R(38, -10, 0), "Hand_R": limb_R(-6, 0, 0),
+        "UpperArm_L": limb_L(54, -8, 0),  "Forearm_L": limb_L(48, -12, 0),
+        "Thigh_L": limb_L(22, 6, 0), "Shin_L": limb_L(-28, 0, 0),
+        "Thigh_R": limb_R(18, 6, 0), "Shin_R": limb_R(-24, 0, 0),
     }
     ck_b = dict(ck_a)
-    ck_b.update({"UpperArm_R": limb_R(72, -10, 0), "Forearm_R": limb_R(30, -10, 0),
-                 "UpperArm_L": limb_L(66, -10, 0), "Forearm_L": limb_L(34, -10, 0)})
+    ck_b.update({
+        "Spine": up_rot(24, 0, 5), "Head": up_rot(16, 0, -5),
+        "UpperArm_R": limb_R(76, -12, 0), "Forearm_R": limb_R(22, -14, 0), "Hand_R": limb_R(14, 0, 0),
+        "UpperArm_L": limb_L(62, -10, 0), "Forearm_L": limb_L(36, -10, 0),
+    })
     add_clip("cook", 36, True, [
-        (0,  idle_base, {"Pelvis": (0, 0, 0)}), (8, ck_a, {"Pelvis": (0, -0.05 * s, -0.18 * s)}),
-        (16, ck_b, {"Pelvis": (0, -0.06 * s, -0.20 * s)}), (24, ck_a, {"Pelvis": (0, -0.05 * s, -0.18 * s)}),
-        (36, idle_base, {"Pelvis": (0, 0, 0)}),
+        (0,  ck_a, {"Pelvis": (0, -0.05 * s, -0.09 * s)}),
+        (9,  ck_b, {"Pelvis": (0, -0.07 * s, -0.10 * s)}),
+        (18, ck_a, {"Pelvis": (0, -0.05 * s, -0.09 * s)}),
+        (27, ck_b, {"Pelvis": (0, -0.07 * s, -0.10 * s)}),
+        (36, ck_a, {"Pelvis": (0, -0.05 * s, -0.09 * s)}),
     ])
 
+    # 16. smith (36f / 2t / Loop) — Forceful rhythmic right-hand anvil hammer strikes w/ outward wrist clearance past right temple!
     sm_up = {
-        "Spine": up_rot(6, 0, -10),
-        "UpperArm_L": limb_L(50, -6, 0), "Forearm_L": limb_L(42, -14, 0),
-        "UpperArm_R": limb_R(124, 16, 0), "Forearm_R": limb_R(46, -8, 0),
-        "Thigh_L": limb_L(14, 6, 0), "Shin_L": limb_L(-16, 0, 0),
+        "Pelvis": up_rot(4, 0, -8), "Spine": up_rot(6, 0, -12), "Chest": up_rot(2, 0, -6), "Head": up_rot(14, 0, 14),
+        "UpperArm_L": limb_L(52, -8, 0), "Forearm_L": limb_L(46, -16, 0), "Hand_L": limb_L(0, 0, 0),
+        "UpperArm_R": limb_R(120, 34, 0), "Forearm_R": limb_R(34, 14, 0), "Hand_R": limb_R(6, 26, -18),
+        "Thigh_L": limb_L(16, 6, 0), "Shin_L": limb_L(-18, 0, 0),
         "Thigh_R": limb_R(-10, 6, 0), "Shin_R": limb_R(-14, 0, 0),
+        "Cape_Back": cape_rot(8, 3),
     }
     sm_hit = {
-        "Spine": up_rot(18, 0, 8),
-        "UpperArm_L": limb_L(50, -6, 0), "Forearm_L": limb_L(42, -14, 0),
-        "UpperArm_R": limb_R(38, -8, 0), "Forearm_R": limb_R(28, -8, 0), "Hand_R": limb_R(-25, 0, 0),
-        "Thigh_L": limb_L(18, 6, 0), "Shin_L": limb_L(-20, 0, 0),
-        "Thigh_R": limb_R(-10, 6, 0), "Shin_R": limb_R(-16, 0, 0),
+        "Pelvis": up_rot(8, 0, 6), "Spine": up_rot(20, 0, 10), "Chest": up_rot(8, 0, 4), "Head": up_rot(12, 0, -10),
+        "UpperArm_L": limb_L(52, -8, 0), "Forearm_L": limb_L(46, -16, 0),
+        "UpperArm_R": limb_R(38, -8, 0), "Forearm_R": limb_R(22, -8, 0), "Hand_R": limb_R(-30, 0, 0),
+        "Thigh_L": limb_L(20, 6, 0), "Shin_L": limb_L(-24, 0, 0),
+        "Thigh_R": limb_R(-8, 6, 0), "Shin_R": limb_R(-16, 0, 0),
+        "Cape_Back": cape_rot(10, -3),
     }
     sm_mid = dict(sm_up)
-    sm_mid.update({"UpperArm_R": limb_R(84, 12, 0), "Forearm_R": limb_R(40, -8, 0)})
+    sm_mid.update({"Spine": up_rot(10, 0, -4), "UpperArm_R": limb_R(84, 20, 0), "Forearm_R": limb_R(34, 6, 0), "Hand_R": limb_R(-2, 12, -8)})
     add_clip("smith", 36, True, [
-        (0,  sm_mid, {"Pelvis": (0, 0, -0.02 * s)}), (9, sm_up, {"Pelvis": (0, 0.02 * s, 0)}),
-        (14, sm_hit, {"Pelvis": (0, -0.04 * s, -0.05 * s)}), (20, sm_mid, {"Pelvis": (0, 0, -0.02 * s)}),
-        (26, sm_hit, {"Pelvis": (0, -0.03 * s, -0.04 * s)}), (36, sm_mid, {"Pelvis": (0, 0, -0.02 * s)}),
+        (0,  sm_mid, {"Pelvis": (0, -0.01 * s, -0.03 * s)}),
+        (8,  sm_up,  {"Pelvis": (0,  0.02 * s,  0.00 * s)}),
+        (13, sm_hit, {"Pelvis": (0, -0.05 * s, -0.06 * s)}),
+        (19, sm_mid, {"Pelvis": (0, -0.01 * s, -0.03 * s)}),
+        (26, sm_up,  {"Pelvis": (0,  0.02 * s,  0.00 * s)}),
+        (31, sm_hit, {"Pelvis": (0, -0.05 * s, -0.06 * s)}),
+        (36, sm_mid, {"Pelvis": (0, -0.01 * s, -0.03 * s)}),
     ])
 
+    # 17. firemake (36f / 2t / Loop) — Grounded kneeling posture striking tinderbox over logs (ZERO underground boot clipping!)
     fm_a = {
-        "Pelvis": up_rot(14, 0, 0), "Spine": up_rot(40, 0, 0), "Head": up_rot(18, 0, 0),
-        "Thigh_L": limb_L(86, 8, 0), "Shin_L": limb_L(-92, 0, 0),
-        "Thigh_R": limb_R(14, 8, 0), "Shin_R": limb_R(-108, 0, 0),
-        "UpperArm_R": limb_R(56, -16, 0), "Forearm_R": limb_R(62, -16, 0),
-        "UpperArm_L": limb_L(46, -18, 0), "Forearm_L": limb_L(46, -16, 0),
+        "Pelvis": up_rot(10, 0, -3), "Spine": up_rot(42, 0, -4), "Chest": up_rot(10, 0, 0), "Head": up_rot(24, 0, 4),
+        "Thigh_L": limb_L(100, 8, 0), "Shin_L": limb_L(-100, 0, 0), "Foot_L": limb_L(10, 0, 0),
+        "Thigh_R": limb_R(14, 8, 0),  "Shin_R": limb_R(-104, 0, 0), "Foot_R": limb_R(-48, 0, 0),
+        "UpperArm_R": limb_R(62, -16, 0), "Forearm_R": limb_R(58, -18, 0), "Hand_R": limb_R(-10, 0, 0),
+        "UpperArm_L": limb_L(50, -18, 0), "Forearm_L": limb_L(46, -18, 0),
+        "Cape_Back": cape_rot(10, 0),
     }
     fm_b = dict(fm_a)
-    fm_b.update({"UpperArm_R": limb_R(42, -18, 0), "Forearm_R": limb_R(40, -16, 0),
-                 "UpperArm_L": limb_L(60, -16, 0), "Forearm_L": limb_L(68, -16, 0)})
+    fm_b.update({
+        "Spine": up_rot(44, 0, 4), "Head": up_rot(24, 0, -4),
+        "UpperArm_R": limb_R(46, -20, 0), "Forearm_R": limb_R(36, -16, 0), "Hand_R": limb_R(-22, 0, 0),
+        "UpperArm_L": limb_L(62, -16, 0), "Forearm_L": limb_L(64, -18, 0),
+    })
     add_clip("firemake", 36, True, [
-        (0,  idle_base, {"Pelvis": (0, 0, 0)}), (8, fm_a, {"Pelvis": (0, -0.06 * s, -0.40 * s)}),
-        (12, fm_b, {"Pelvis": (0, -0.06 * s, -0.40 * s)}), (16, fm_a, {"Pelvis": (0, -0.06 * s, -0.40 * s)}),
-        (20, fm_b, {"Pelvis": (0, -0.06 * s, -0.40 * s)}), (24, fm_a, {"Pelvis": (0, -0.06 * s, -0.40 * s)}),
-        (28, fm_b, {"Pelvis": (0, -0.06 * s, -0.40 * s)}), (36, idle_base, {"Pelvis": (0, 0, 0)}),
+        (0,  fm_a, {"Pelvis": (0, -0.05 * s, -0.31 * s)}),
+        (6,  fm_b, {"Pelvis": (0, -0.05 * s, -0.31 * s)}),
+        (12, fm_a, {"Pelvis": (0, -0.05 * s, -0.31 * s)}),
+        (18, fm_b, {"Pelvis": (0, -0.05 * s, -0.31 * s)}),
+        (24, fm_a, {"Pelvis": (0, -0.05 * s, -0.31 * s)}),
+        (30, fm_b, {"Pelvis": (0, -0.05 * s, -0.31 * s)}),
+        (36, fm_a, {"Pelvis": (0, -0.05 * s, -0.31 * s)}),
     ])
 
     # 18. eat (27f / 1.5t) — Bold unmistakable OSRS arm-to-mouth bite & chew!
@@ -1885,24 +2036,24 @@ def author_all_29_human_animations(arm_obj, scale=1.0, heavy_factor=1.0):
         (27, idle_base, {"Pelvis": (0, 0, 0)}),
     ])
 
-    # 43. fletch_craft (36f / 2t / Loop) — Crisp two-handed fletching / crafting / herblore mixing motion!
+    # 43. fletch_craft (36f / 2t / Loop) — Crisp waist/lower-chest level carving strokes w/ knife angled forward-outward AWAY from face (ZERO cheek/jaw clipping!)
     fc_a = {
-        "Pelvis": up_rot(4, 0, -4), "Spine": up_rot(12, 0, -4), "Head": up_rot(16, 0, 4),
-        "UpperArm_L": limb_L(54, -18, 0), "Forearm_L": limb_L(74, -24, 0),
-        "UpperArm_R": limb_R(62, -14, 0), "Forearm_R": limb_R(96, -26, 0),
+        "Pelvis": up_rot(2, 0, -4), "Spine": up_rot(8, 0, -5), "Chest": up_rot(3, 0, -3), "Head": up_rot(18, 0, 5),
+        "UpperArm_L": limb_L(28, -14, 0), "Forearm_L": limb_L(56, -24, 0), "Hand_L": limb_L(-12, 0, 0),
+        "UpperArm_R": limb_R(28, 6, 0),   "Forearm_R": limb_R(56, -24, 0), "Hand_R": limb_R(-26, 18, 0),
         "Thigh_L": limb_L(8, 3, 0), "Shin_L": limb_L(-10, 0, 0),
         "Thigh_R": limb_R(6, 3, 0), "Shin_R": limb_R(-8, 0, 0),
     }
     fc_b = dict(fc_a)
     fc_b.update({
-        "Spine": up_rot(14, 0, 4), "Head": up_rot(18, 0, -4),
-        "UpperArm_R": limb_R(46, -22, 0), "Forearm_R": limb_R(48, -18, 0),
+        "Spine": up_rot(10, 0, 4), "Chest": up_rot(4, 0, 3), "Head": up_rot(20, 0, -4),
+        "UpperArm_R": limb_R(46, -14, 0), "Forearm_R": limb_R(26, -18, 0), "Hand_R": limb_R(-38, 12, 0),
     })
     add_clip("fletch_craft", 36, True, [
         (0,  fc_a, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
-        (9,  fc_b, {"Pelvis": (0, -0.03 * s, -0.03 * s)}),
-        (18, fc_a, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
-        (27, fc_b, {"Pelvis": (0, -0.03 * s, -0.03 * s)}),
+        (8,  fc_b, {"Pelvis": (0, -0.03 * s, -0.03 * s)}),
+        (16, fc_a, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
+        (25, fc_b, {"Pelvis": (0, -0.03 * s, -0.03 * s)}),
         (36, fc_a, {"Pelvis": (0, -0.02 * s, -0.02 * s)}),
     ])
 
@@ -2094,68 +2245,121 @@ def build_human_base_glb():
 # PART 2: MODULAR HDOS EQUIPMENT & APPEARANCE PACK (37 MESHES — GLEAMING METAL PBR!)
 # ==============================================================================
 def add_hair_long_geom(mb: OSRSMeshBuilder, z0=0.0, s=1.0, color="#F2F2F2", weights=None):
+    """Upgraded HDOS layered shoulder-length flowing hair framing face & cascading smoothly down back!"""
+    c_rgb = hex_to_srgb(color) if isinstance(color, str) else color
+    c_sh = shade_srgb(c_rgb, 0.88)
+    c_hi = shade_srgb(c_rgb, 1.06)
     mb.add_loft([
-        {"c": (0,  0.022 * s, z0 + 0.100 * s), "rx": 0.098 * s, "ry": 0.105 * s, "n": 12, "rot": math.pi / 12, "w": weights, "front_y": 0.72, "back_y": 1.18},
-        {"c": (0,  0.008 * s, z0 + 0.175 * s), "rx": 0.100 * s, "ry": 0.114 * s, "n": 12, "rot": math.pi / 12, "w": weights},
-        {"c": (0,  0.005 * s, z0 + 0.228 * s), "rx": 0.092 * s, "ry": 0.105 * s, "n": 12, "rot": math.pi / 12, "w": weights},
-        {"c": (0,  0.006 * s, z0 + 0.262 * s), "rx": 0.056 * s, "ry": 0.068 * s, "n": 12, "rot": math.pi / 12, "w": weights},
-    ], color=color, cap_bottom=True, cap_top=True, smooth=True)
+        {"c": (0,  0.022 * s, z0 + 0.100 * s), "rx": 0.100 * s, "ry": 0.108 * s, "n": 14, "rot": math.pi / 14, "w": weights, "front_y": 0.72, "back_y": 1.18},
+        {"c": (0,  0.008 * s, z0 + 0.180 * s), "rx": 0.104 * s, "ry": 0.118 * s, "n": 14, "rot": math.pi / 14, "w": weights},
+        {"c": (0,  0.005 * s, z0 + 0.232 * s), "rx": 0.095 * s, "ry": 0.108 * s, "n": 14, "rot": math.pi / 14, "w": weights},
+        {"c": (0,  0.006 * s, z0 + 0.268 * s), "rx": 0.056 * s, "ry": 0.068 * s, "n": 14, "rot": math.pi / 14, "w": weights},
+    ], color=c_rgb, ring_colors=[c_sh, c_rgb, c_hi], cap_bottom=True, cap_top=True, smooth=True)
+    # Layered flowing back cascade locks
     mb.add_loft([
-        ([(-0.105 * s, 0.095 * s, z0 - 0.10 * s), ( 0.105 * s, 0.095 * s, z0 - 0.10 * s),
-          ( 0.088 * s, 0.125 * s, z0 - 0.10 * s), (-0.088 * s, 0.125 * s, z0 - 0.10 * s)], weights),
-        ([(-0.098 * s, 0.055 * s, z0 + 0.04 * s), ( 0.098 * s, 0.055 * s, z0 + 0.04 * s),
-          ( 0.092 * s, 0.118 * s, z0 + 0.04 * s), (-0.092 * s, 0.118 * s, z0 + 0.04 * s)], weights),
-        ([(-0.090 * s, 0.040 * s, z0 + 0.16 * s), ( 0.090 * s, 0.040 * s, z0 + 0.16 * s),
-          ( 0.084 * s, 0.110 * s, z0 + 0.16 * s), (-0.084 * s, 0.110 * s, z0 + 0.16 * s)], weights),
-    ], color=color, cap_bottom=True, cap_top=True, smooth=True)
+        ([(-0.112 * s, 0.095 * s, z0 - 0.13 * s), ( 0.112 * s, 0.095 * s, z0 - 0.13 * s),
+          ( 0.092 * s, 0.132 * s, z0 - 0.13 * s), (-0.092 * s, 0.132 * s, z0 - 0.13 * s)], weights),
+        ([(-0.106 * s, 0.065 * s, z0 - 0.02 * s), ( 0.106 * s, 0.065 * s, z0 - 0.02 * s),
+          ( 0.098 * s, 0.128 * s, z0 - 0.02 * s), (-0.098 * s, 0.128 * s, z0 - 0.02 * s)], weights),
+        ([(-0.098 * s, 0.050 * s, z0 + 0.09 * s), ( 0.098 * s, 0.050 * s, z0 + 0.09 * s),
+          ( 0.092 * s, 0.120 * s, z0 + 0.09 * s), (-0.092 * s, 0.120 * s, z0 + 0.09 * s)], weights),
+        ([(-0.092 * s, 0.038 * s, z0 + 0.18 * s), ( 0.092 * s, 0.038 * s, z0 + 0.18 * s),
+          ( 0.086 * s, 0.112 * s, z0 + 0.18 * s), (-0.086 * s, 0.112 * s, z0 + 0.18 * s)], weights),
+    ], color=c_rgb, ring_colors=[c_sh, c_rgb, c_hi], cap_bottom=True, cap_top=True, smooth=True)
+    # Face-framing tapered side locks & soft parted forehead sweep
     for sx in (-1.0, 1.0):
+        mb.add_limb([
+            ((sx * 0.094 * s, -0.012 * s, z0 + 0.165 * s), 0.024 * s, 0.036 * s, weights),
+            ((sx * 0.102 * s, -0.020 * s, z0 + 0.055 * s), 0.022 * s, 0.032 * s, weights),
+            ((sx * 0.098 * s, -0.014 * s, z0 - 0.065 * s), 0.014 * s, 0.020 * s, weights),
+        ], color=c_rgb, ring_colors=[c_hi, c_sh], n_sides=8, smooth=True)
         mb.add_wedge(
-            (sx * 0.094 * s, -0.015 * s, z0 + 0.05 * s), (0.032 * s, 0.058 * s, 0.21 * s),
-            taper_top=(0.85, 0.9), color=color, weights=weights, rot_euler=(0, sx * math.radians(-5), 0), smooth=True,
+            (sx * 0.048 * s, -0.094 * s, z0 + 0.194 * s), (0.066 * s, 0.032 * s, 0.036 * s),
+            taper_top=(0.75, 0.7), color=c_hi, weights=weights, rot_euler=(math.radians(-16), sx * math.radians(22), 0), smooth=True,
         )
 
 
 def add_hair_spiky_geom(mb: OSRSMeshBuilder, z0=0.0, s=1.0, color="#F2F2F2", weights=None):
+    """Upgraded HDOS heroic layered spiky hair w/ dynamic swept crown & temple spikes!"""
     add_hair_short_geom(mb, z0, s, color, weights)
+    c_rgb = hex_to_srgb(color) if isinstance(color, str) else color
+    c_hi = shade_srgb(c_rgb, 1.08)
     spikes = [
-        ((0.00, -0.055, 0.275), (0.042, 0.055, 0.085), (-24, 0, 0)),
-        ((0.00,  0.010, 0.290), (0.046, 0.060, 0.095), (6, 0, 0)),
-        ((0.00,  0.075, 0.268), (0.044, 0.056, 0.085), (34, 0, 0)),
-        (( 0.062, -0.020, 0.265), (0.038, 0.048, 0.075), (-12, -26, 0)),
-        ((-0.062, -0.020, 0.265), (0.038, 0.048, 0.075), (-12,  26, 0)),
-        (( 0.065,  0.045, 0.252), (0.038, 0.048, 0.075), (18, -32, 0)),
-        ((-0.065,  0.045, 0.252), (0.038, 0.048, 0.075), (18,  32, 0)),
+        (( 0.000, -0.062, 0.278), (0.044, 0.058, 0.092), (-28,  0, 0)),
+        (( 0.000,  0.008, 0.296), (0.048, 0.062, 0.104), (  8,  0, 0)),
+        (( 0.000,  0.080, 0.272), (0.046, 0.058, 0.092), ( 38,  0, 0)),
+        (( 0.064, -0.024, 0.268), (0.040, 0.050, 0.082), (-14, -28, 0)),
+        ((-0.064, -0.024, 0.268), (0.040, 0.050, 0.082), (-14,  28, 0)),
+        (( 0.068,  0.048, 0.256), (0.040, 0.050, 0.082), ( 20, -34, 0)),
+        ((-0.068,  0.048, 0.256), (0.040, 0.050, 0.082), ( 20,  34, 0)),
+        (( 0.086,  0.008, 0.214), (0.032, 0.040, 0.064), (  4, -56, 0)),
+        ((-0.086,  0.008, 0.214), (0.032, 0.040, 0.064), (  4,  56, 0)),
     ]
     for pos, dim, rot in spikes:
         mb.add_wedge(
             (pos[0] * s, pos[1] * s, z0 + pos[2] * s), (dim[0] * s, dim[1] * s, dim[2] * s),
-            taper_top=(0.15, 0.15), color=color, weights=weights,
+            taper_top=(0.14, 0.14), color=c_hi, weights=weights,
             rot_euler=tuple(math.radians(a) for a in rot), smooth=False,
         )
 
 
 def add_hair_ponytail_geom(mb: OSRSMeshBuilder, z0=0.0, s=1.0, color="#F2F2F2", weights=None):
+    """Upgraded HDOS swept ponytail w/ sculpted ribbon tie & cascading curved tail!"""
     add_hair_short_geom(mb, z0, s, color, weights)
+    c_rgb = hex_to_srgb(color) if isinstance(color, str) else color
+    c_tie = shade_srgb(c_rgb, 0.62)
+    c_hi = shade_srgb(c_rgb, 1.06)
+    mb.add_lobe((0, 0.106 * s, z0 + 0.175 * s), (0.034 * s, 0.024 * s, 0.034 * s), c_tie, weights, subdiv=2, smooth=True)
     mb.add_limb([
-        ((0, 0.100 * s, z0 + 0.175 * s), 0.028 * s, 0.028 * s, weights),
-        ((0, 0.155 * s, z0 + 0.155 * s), 0.040 * s, 0.036 * s, weights),
-        ((0, 0.175 * s, z0 + 0.065 * s), 0.036 * s, 0.032 * s, weights),
-        ((0, 0.165 * s, z0 - 0.045 * s), 0.018 * s, 0.016 * s, weights),
-    ], color=color, n_sides=10, smooth=True)
+        ((0, 0.104 * s, z0 + 0.175 * s), 0.026 * s, 0.026 * s, weights),
+        ((0, 0.158 * s, z0 + 0.158 * s), 0.044 * s, 0.040 * s, weights),
+        ((0, 0.184 * s, z0 + 0.072 * s), 0.040 * s, 0.036 * s, weights),
+        ((0, 0.176 * s, z0 - 0.028 * s), 0.028 * s, 0.025 * s, weights),
+        ((0, 0.162 * s, z0 - 0.095 * s), 0.012 * s, 0.012 * s, weights),
+    ], color=c_rgb, ring_colors=[c_hi, c_rgb, c_rgb, shade_srgb(c_rgb, 0.88)], n_sides=10, smooth=True)
 
 
 def add_beard_full_geom(mb: OSRSMeshBuilder, z0=0.0, s=1.0, color="#F2F2F2", weights=None):
+    """Thick sculpted medieval full beard wrapping jaw & chin + proud layered mustache!"""
+    c_rgb = hex_to_srgb(color) if isinstance(color, str) else color
+    c_sh = shade_srgb(c_rgb, 0.90)
     mb.add_loft([
-        {"c": (0, -0.062 * s, z0 - 0.092 * s), "rx": 0.020 * s, "ry": 0.022 * s, "n": 10, "w": weights},
-        {"c": (0, -0.056 * s, z0 - 0.016 * s), "rx": 0.058 * s, "ry": 0.052 * s, "n": 10, "w": weights},
-        {"c": (0, -0.042 * s, z0 + 0.042 * s), "rx": 0.076 * s, "ry": 0.066 * s, "n": 10, "w": weights},
-        {"c": (0, -0.024 * s, z0 + 0.088 * s), "rx": 0.088 * s, "ry": 0.074 * s, "n": 10, "w": weights, "front_y": 1.12},
-    ], color=color, cap_bottom=True, cap_top=True, smooth=True)
-    mb.add_wedge(
-        (0.0, -0.090 * s, z0 + 0.076 * s), (0.092 * s, 0.032 * s, 0.026 * s),
-        taper_top=(0.82, 0.8), color=shade_srgb(hex_to_srgb(color) if isinstance(color, str) else color, 0.94),
-        weights=weights, smooth=True,
-    )
+        {"c": (0, -0.064 * s, z0 - 0.096 * s), "rx": 0.022 * s, "ry": 0.024 * s, "n": 12, "w": weights},
+        {"c": (0, -0.058 * s, z0 - 0.018 * s), "rx": 0.060 * s, "ry": 0.054 * s, "n": 12, "w": weights},
+        {"c": (0, -0.044 * s, z0 + 0.042 * s), "rx": 0.078 * s, "ry": 0.068 * s, "n": 12, "w": weights},
+        {"c": (0, -0.024 * s, z0 + 0.088 * s), "rx": 0.090 * s, "ry": 0.076 * s, "n": 12, "w": weights, "front_y": 1.12},
+    ], color=c_rgb, ring_colors=[c_sh, c_rgb, c_rgb], cap_bottom=True, cap_top=True, smooth=True)
+    # Sculpted curved handlebar/medieval mustache
+    for sx in (-1.0, 1.0):
+        mb.add_wedge(
+            (sx * 0.028 * s, -0.095 * s, z0 + 0.074 * s), (0.056 * s, 0.028 * s, 0.024 * s),
+            taper_top=(0.82, 0.78), color=c_sh, weights=weights,
+            rot_euler=(0.0, sx * math.radians(-10), sx * math.radians(14)), smooth=True,
+        )
+
+
+def add_beard_trimmed_geom(mb: OSRSMeshBuilder, z0=0.0, s=1.0, color="#F2F2F2", weights=None):
+    """Distinct neat sculpted goatee / trimmed chin-beard + crisp mustache & cheek-line trim!"""
+    c_rgb = hex_to_srgb(color) if isinstance(color, str) else color
+    c_sh = shade_srgb(c_rgb, 0.90)
+    # Neat sculpted goatee hugging chin only (leaves upper cheeks cleanly visible!)
+    mb.add_loft([
+        {"c": (0, -0.066 * s, z0 - 0.018 * s), "rx": 0.022 * s, "ry": 0.022 * s, "n": 10, "w": weights},
+        {"c": (0, -0.070 * s, z0 + 0.016 * s), "rx": 0.044 * s, "ry": 0.036 * s, "n": 10, "w": weights, "front_y": 1.12},
+        {"c": (0, -0.064 * s, z0 + 0.048 * s), "rx": 0.048 * s, "ry": 0.034 * s, "n": 10, "w": weights},
+    ], color=c_rgb, ring_colors=[c_sh, c_rgb], cap_bottom=True, cap_top=True, smooth=True)
+    # Crisp neat trimmed mustache + thin jaw-line chinstrap contour
+    for sx in (-1.0, 1.0):
+        mb.add_wedge(
+            (sx * 0.024 * s, -0.096 * s, z0 + 0.075 * s), (0.048 * s, 0.022 * s, 0.018 * s),
+            taper_top=(0.85, 0.80), color=c_sh, weights=weights,
+            rot_euler=(0.0, sx * math.radians(-8), sx * math.radians(12)), smooth=True,
+        )
+        mb.add_limb([
+            ((sx * 0.040 * s, -0.062 * s, z0 + 0.030 * s), 0.010 * s, 0.012 * s, weights),
+            ((sx * 0.074 * s, -0.036 * s, z0 + 0.062 * s), 0.010 * s, 0.012 * s, weights),
+            ((sx * 0.086 * s, -0.012 * s, z0 + 0.098 * s), 0.008 * s, 0.010 * s, weights),
+        ], color=c_sh, n_sides=6, smooth=True)
 
 
 def add_helm_full_geom(mb: OSRSMeshBuilder, z0=0.0, s=1.0, color="#F2F2F2", weights=None):
@@ -2445,7 +2649,29 @@ def add_weapon_geom(mb: OSRSMeshBuilder, kind: str, origin=(0, 0, 0), s=1.0, met
         if guard_w > 0:
             mb.add_wedge((ox, oy, oz + (grip_len * 0.58) * s), (0.044 * s, guard_w * s, guard_h * s), taper_top=(0.85, 0.90), color=c_m_lo, weights=weights, smooth=False)
 
-    if kind == "wpn_dagger":
+    if kind == "wpn_knife":
+        # Compact OSRS Fletching / Whittling Knife: short warm walnut handle + brass bolster + sleek 16cm carving blade!
+        c_walnut = hex_to_srgb("#6C4424")
+        c_bolster = hex_to_srgb("#C9A23C")
+        c_steel_hi = hex_to_srgb("#DCE2EA")
+        c_steel_lo = hex_to_srgb("#8E96A0")
+        mb.add_loft([
+            {"c": (ox, oy, oz - 0.070 * s), "rx": 0.013 * s, "ry": 0.016 * s, "n": 10, "w": weights},
+            {"c": (ox, oy, oz + 0.005 * s), "rx": 0.015 * s, "ry": 0.019 * s, "n": 10, "w": weights},
+            {"c": (ox, oy, oz + 0.056 * s), "rx": 0.014 * s, "ry": 0.018 * s, "n": 10, "w": weights},
+        ], color=c_walnut, cap_bottom=True, cap_top=True, smooth=True)
+        mb.add_loft([
+            {"c": (ox, oy, oz + 0.056 * s), "rx": 0.015 * s, "ry": 0.020 * s, "n": 10, "w": weights},
+            {"c": (ox, oy, oz + 0.072 * s), "rx": 0.014 * s, "ry": 0.019 * s, "n": 10, "w": weights},
+        ], color=c_bolster, cap_bottom=True, cap_top=True, smooth=False)
+        # Compact 16cm single-edged drop-point carving blade (z = +0.072 .. +0.232)
+        mb.add_diamond_blade([
+            (ox, oy - 0.002 * s, oz + 0.072 * s, 0.028 * s, 0.009 * s),
+            (ox, oy - 0.003 * s, oz + 0.155 * s, 0.026 * s, 0.008 * s),
+            (ox, oy + 0.002 * s, oz + 0.212 * s, 0.016 * s, 0.006 * s),
+            (ox, oy + 0.006 * s, oz + 0.232 * s, 0.004 * s, 0.003 * s),
+        ], c_steel_hi, c_steel_lo, weights=weights)
+    elif kind == "wpn_dagger":
         add_hilt(0.14, 0.11, 0.022, 0.020)
         mb.add_diamond_blade([(ox, oy, oz + 0.09 * s, 0.052 * s, 0.022 * s), (ox, oy, oz + 0.22 * s, 0.060 * s, 0.020 * s), (ox, oy, oz + 0.34 * s, 0.026 * s, 0.012 * s)], c_m_hi, c_m_lo, weights=weights)
     elif kind == "wpn_sword":
@@ -2477,21 +2703,44 @@ def add_weapon_geom(mb: OSRSMeshBuilder, kind: str, origin=(0, 0, 0), s=1.0, met
             ang = k * math.pi / 3
             mb.add_wedge((ox + math.cos(ang) * 0.082 * s, oy + math.sin(ang) * 0.082 * s, oz + 0.62 * s), (0.032 * s, 0.068 * s, 0.135 * s), taper_top=(0.7, 0.65), color=c_m_hi, weights=weights, rot_euler=(0, 0, ang), smooth=False)
     elif kind == "wpn_axe":
-        mb.add_loft([{"c": (ox, oy, oz - 0.18 * s), "rx": 0.020 * s, "ry": 0.024 * s, "n": 10, "w": weights}, {"c": (ox, oy, oz + 0.60 * s), "rx": 0.022 * s, "ry": 0.028 * s, "n": 10, "w": weights}], color=c_grip, cap_bottom=True, cap_top=True, smooth=True)
-        mb.add_loft([
-            ([(ox - 0.024 * s, oy + 0.032 * s, oz + 0.49 * s), (ox + 0.024 * s, oy + 0.032 * s, oz + 0.49 * s), (ox + 0.024 * s, oy + 0.032 * s, oz + 0.59 * s), (ox - 0.024 * s, oy + 0.032 * s, oz + 0.59 * s)], weights),
-            ([(ox - 0.018 * s, oy - 0.115 * s, oz + 0.44 * s), (ox + 0.018 * s, oy - 0.115 * s, oz + 0.44 * s), (ox + 0.018 * s, oy - 0.115 * s, oz + 0.63 * s), (ox - 0.018 * s, oy - 0.115 * s, oz + 0.63 * s)], weights),
-            ([(ox - 0.004 * s, oy - 0.195 * s, oz + 0.40 * s), (ox + 0.004 * s, oy - 0.195 * s, oz + 0.40 * s), (ox + 0.004 * s, oy - 0.195 * s, oz + 0.65 * s), (ox - 0.004 * s, oy - 0.195 * s, oz + 0.65 * s)], weights),
-        ], color=c_m_hi, cap_bottom=True, cap_top=True, smooth=False)
-    elif kind == "wpn_pickaxe":
-        mb.add_loft([{"c": (ox, oy, oz - 0.20 * s), "rx": 0.020 * s, "ry": 0.024 * s, "n": 10, "w": weights}, {"c": (ox, oy, oz + 0.66 * s), "rx": 0.024 * s, "ry": 0.028 * s, "n": 10, "w": weights}], color=c_grip, cap_bottom=True, cap_top=True, smooth=True)
+        # Polished HDOS Woodcutting Hatchet/Axe: curved hickory shaft, leather grip wrap, forged collar & beveled forward-facing bearded axe head!
+        c_shaft = hex_to_srgb("#6C4828") if fixed_hilt else c_grip
         mb.add_limb([
-            ((ox, oy - 0.26 * s, oz + 0.50 * s), 0.006 * s, 0.006 * s, weights),
-            ((ox, oy - 0.14 * s, oz + 0.60 * s), 0.022 * s, 0.024 * s, weights),
-            ((ox, oy,            oz + 0.64 * s), 0.032 * s, 0.034 * s, weights),
-            ((ox, oy + 0.14 * s, oz + 0.60 * s), 0.022 * s, 0.024 * s, weights),
-            ((ox, oy + 0.25 * s, oz + 0.51 * s), 0.007 * s, 0.007 * s, weights),
-        ], color=c_m_hi, n_sides=6, smooth=False)
+            ((ox, oy + 0.012 * s, oz - 0.22 * s), 0.025 * s, 0.028 * s, weights),
+            ((ox, oy,             oz + 0.02 * s), 0.020 * s, 0.024 * s, weights),
+            ((ox, oy - 0.012 * s, oz + 0.34 * s), 0.021 * s, 0.026 * s, weights),
+            ((ox, oy - 0.004 * s, oz + 0.64 * s), 0.024 * s, 0.032 * s, weights),
+        ], color=c_shaft, n_sides=10, smooth=True)
+        # Forged axe eye socket collar + thick back poll + forward-swept sharpened bearded blade (-Y)
+        mb.add_wedge((ox, oy + 0.018 * s, oz + 0.555 * s), (0.060 * s, 0.074 * s, 0.118 * s), taper_top=(0.92, 0.92), color=c_m_lo, weights=weights, smooth=False)
+        mb.add_loft([
+            ([(ox - 0.026 * s, oy + 0.025 * s, oz + 0.495 * s), (ox + 0.026 * s, oy + 0.025 * s, oz + 0.495 * s),
+              (ox + 0.026 * s, oy + 0.025 * s, oz + 0.610 * s), (ox - 0.026 * s, oy + 0.025 * s, oz + 0.610 * s)], weights),
+            ([(ox - 0.020 * s, oy - 0.125 * s, oz + 0.435 * s), (ox + 0.020 * s, oy - 0.125 * s, oz + 0.435 * s),
+              (ox + 0.020 * s, oy - 0.125 * s, oz + 0.648 * s), (ox - 0.020 * s, oy - 0.125 * s, oz + 0.648 * s)], weights),
+            ([(ox - 0.004 * s, oy - 0.215 * s, oz + 0.388 * s), (ox + 0.004 * s, oy - 0.215 * s, oz + 0.388 * s),
+              (ox + 0.004 * s, oy - 0.215 * s, oz + 0.675 * s), (ox - 0.004 * s, oy - 0.215 * s, oz + 0.675 * s)], weights),
+        ], color=c_m_hi, ring_colors=[c_m_lo, shade_srgb(c_m_hi, 1.08)], cap_bottom=True, cap_top=True, smooth=False)
+    elif kind == "wpn_pickaxe":
+        # Polished HDOS Curved Miner's Pickaxe: ringed ash shaft, heavy forged eye collar, arched sharp front pick (-Y) & flat chisel adze (+Y)!
+        c_shaft = hex_to_srgb("#6C4828") if fixed_hilt else c_grip
+        mb.add_loft([
+            {"c": (ox, oy, oz - 0.22 * s), "rx": 0.024 * s, "ry": 0.028 * s, "n": 10, "w": weights},
+            {"c": (ox, oy, oz + 0.00 * s), "rx": 0.020 * s, "ry": 0.024 * s, "n": 10, "w": weights},
+            {"c": (ox, oy, oz + 0.68 * s), "rx": 0.026 * s, "ry": 0.032 * s, "n": 10, "w": weights},
+        ], color=c_shaft, cap_bottom=True, cap_top=True, smooth=True)
+        # Heavy forged iron pick-eye collar
+        mb.add_wedge((ox, oy, oz + 0.625 * s), (0.068 * s, 0.088 * s, 0.092 * s), taper_top=(0.94, 0.94), color=c_m_lo, weights=weights, smooth=False)
+        # Dramatic curved dual-ended pickaxe head (long forward sharp pick point at -Y + rear chisel wedge at +Y)
+        mb.add_limb([
+            ((ox, oy - 0.315 * s, oz + 0.485 * s), 0.005 * s, 0.006 * s, weights),
+            ((ox, oy - 0.205 * s, oz + 0.585 * s), 0.018 * s, 0.022 * s, weights),
+            ((ox, oy - 0.095 * s, oz + 0.635 * s), 0.026 * s, 0.030 * s, weights),
+            ((ox, oy,             oz + 0.650 * s), 0.032 * s, 0.036 * s, weights),
+            ((ox, oy + 0.115 * s, oz + 0.630 * s), 0.026 * s, 0.024 * s, weights),
+            ((ox, oy + 0.235 * s, oz + 0.560 * s), 0.024 * s, 0.012 * s, weights),
+            ((ox, oy + 0.295 * s, oz + 0.505 * s), 0.022 * s, 0.005 * s, weights),
+        ], color=c_m_hi, ring_colors=[shade_srgb(c_m_hi, 1.08), c_m_hi, c_m_lo, c_m_lo, c_m_hi, shade_srgb(c_m_hi, 1.06)], n_sides=6, smooth=False)
     elif kind in ("wpn_shortbow", "wpn_longbow"):
         # Socketed on Shield_L (left bow hand)! Wooden grip (ly=0, lz=0) sits DEAD CENTER inside Hand_L's fist
         # (-0.05 X, -0.03 Y, -0.10 Z from Shield_L), tilted +62 deg X so idle carry is a natural -18 deg ranger
@@ -2533,24 +2782,115 @@ def add_weapon_geom(mb: OSRSMeshBuilder, kind: str, origin=(0, 0, 0), s=1.0, met
         mb.add_loft([{"c": (ox, oy, oz - 0.14 * s), "rx": 0.018 * s, "ry": 0.022 * s, "n": 10, "w": weights}, {"c": (ox, oy, oz + 0.36 * s), "rx": 0.020 * s, "ry": 0.024 * s, "n": 10, "w": weights}], color=c_wood, cap_bottom=True, cap_top=True, smooth=True)
         mb.add_wedge((ox, oy, oz + 0.36 * s), (0.088 * s, 0.195 * s, 0.088 * s), taper_top=(0.90, 0.85), color=hex_to_srgb("#78808A"), weights=weights, smooth=False)
     elif kind == "wpn_net":
-        c_rope = hex_to_srgb("#B09260")
-        mb.add_loft([{"c": (ox, oy, oz - 0.12 * s), "rx": 0.018 * s, "ry": 0.018 * s, "n": 10, "w": weights}, {"c": (ox, oy, oz + 0.42 * s), "rx": 0.020 * s, "ry": 0.020 * s, "n": 10, "w": weights}], color=c_wood, cap_bottom=True, cap_top=True, smooth=True)
-        mb.add_loft([
-            {"c": (ox, oy, oz + 0.44 * s), "rx": 0.040 * s, "ry": 0.040 * s, "n": 10, "w": weights},
-            {"c": (ox, oy, oz + 0.62 * s), "rx": 0.175 * s, "ry": 0.165 * s, "n": 10, "w": weights},
-            {"c": (ox, oy + 0.08 * s, oz + 0.78 * s), "rx": 0.145 * s, "ry": 0.135 * s, "n": 10, "w": weights},
-            {"c": (ox, oy + 0.14 * s, oz + 0.88 * s), "rx": 0.055 * s, "ry": 0.055 * s, "n": 10, "w": weights},
-        ], color=c_rope, checkered_color=shade_srgb(c_rope, 0.78), cap_bottom=True, cap_top=True, smooth=True)
+        # AUTHENTIC OSRS SMALL FISHING NET (ZERO butterfly net broomstick/hoop!!):
+        # Wide draped woven beige-hemp seine/cast net hanging forward (+Z) & downward (-Y) into the water
+        # from a wooden cork-floated header rope spanning between BOTH hands (+X reaches across toward Hand_L!)
+        # down to a weighted lead-line sinker bottom cord!
+        c_hemp = hex_to_srgb("#D6BE8E")
+        c_twine = hex_to_srgb("#8C6F42")
+        c_rope = hex_to_srgb("#B08C52")
+        c_cork = hex_to_srgb("#BD793B")
+        c_sinker = hex_to_srgb("#4A525C")
+
+        # Span horizontally across BOTH hands (Weapon_R is at x=0, Hand_L is at x=+0.44)
+        cx_net = ox + 0.21 * s
+        half_w = 0.30 * s
+        nx_cols = 7
+
+        def net_pt(u_norm, v_norm):
+            """
+            Parametric draped seine net surface in Weapon_R local space:
+              u_norm in [-1, +1]: across width (right hand -> left hand)
+              v_norm in [0, 1]: header rope (0) -> weighted bottom sinker edge (1)
+            In fish_net pose, Weapon_R +Z points forward into water, -Y hangs straight DOWN toward water!
+            """
+            # Slight graceful horizontal flare toward water + natural catenary belly sag
+            w_scale = 1.0 + 0.14 * v_norm
+            px = cx_net + u_norm * half_w * w_scale
+            # Catenary droop between hands along header + natural gravity curve forward & down into water
+            header_sag = (1.0 - u_norm * u_norm) * 0.045 * s
+            belly_out = (1.0 - u_norm * u_norm) * math.sin(v_norm * math.pi) * 0.085 * s
+            py = oy - header_sag - (v_norm ** 1.15) * 0.54 * s
+            pz = oz + 0.03 * s + (v_norm ** 0.72) * 0.34 * s + belly_out
+            return (px, py, pz)
+
+        # 1. Twisted hemp header rope spanning between right hand & left hand + 5 carved wooden cork floats!
+        header_pts = [(net_pt(-1.0 + 2.0 * i / (nx_cols - 1), 0.0), 0.013 * s, 0.013 * s, weights) for i in range(nx_cols)]
+        mb.add_limb(header_pts, color=c_rope, n_sides=8, smooth=True)
+        for cf_u in (-0.72, -0.36, 0.0, 0.36, 0.72):
+            fp = net_pt(cf_u, 0.0)
+            mb.add_lobe(fp, (0.034 * s, 0.022 * s, 0.022 * s), c_cork, weights, subdiv=2, smooth=True)
+
+        # 2. Broad double-sided draped woven beige-hemp seine net sheet (checkered weave pattern!)
+        v_steps = 6
+        thickness = 0.010 * s
+        rings = []
+        for vi in range(v_steps):
+            vn = vi / (v_steps - 1)
+            front_row = []
+            back_row = []
+            for ui in range(nx_cols):
+                un = -1.0 + 2.0 * ui / (nx_cols - 1)
+                px, py, pz = net_pt(un, vn)
+                front_row.append((px, py - thickness * 0.5, pz + thickness * 0.4))
+                back_row.append((px, py + thickness * 0.5, pz - thickness * 0.4))
+            rings.append((front_row + list(reversed(back_row)), weights))
+        mb.add_loft(
+            rings, color=c_hemp, checkered_color=c_twine,
+            cap_bottom=True, cap_top=True, smooth=True, ao_strength=0.65,
+        )
+
+        # 3. Crisp diagonal criss-cross woven hemp net cords so the seine mesh reads unmistakably from OSRS camera!
+        for k in (-2, -1, 0, 1, 2):
+            pts_a, pts_b = [], []
+            for step in range(5):
+                vn = step / 4.0
+                ua = max(-1.0, min(1.0, k * 0.38 + vn * 0.58 - 0.25))
+                ub = max(-1.0, min(1.0, k * 0.38 - vn * 0.58 + 0.25))
+                pa = net_pt(ua, vn)
+                pb = net_pt(ub, vn)
+                pts_a.append(((pa[0], pa[1] - 0.008 * s, pa[2] + 0.008 * s), 0.0055 * s, 0.0055 * s, weights))
+                pts_b.append(((pb[0], pb[1] - 0.008 * s, pb[2] + 0.008 * s), 0.0055 * s, 0.0055 * s, weights))
+            mb.add_limb(pts_a, color=c_twine, n_sides=6, smooth=False)
+            mb.add_limb(pts_b, color=c_twine, n_sides=6, smooth=False)
+
+        # 4. Side border ropes + weighted lead-line bottom sinker cord w/ 5 dark iron sinker weights!
+        for edge_u in (-1.0, 1.0):
+            side_pts = [(net_pt(edge_u, vi / (v_steps - 1)), 0.011 * s, 0.011 * s, weights) for vi in range(v_steps)]
+            mb.add_limb(side_pts, color=c_rope, n_sides=6, smooth=True)
+        bottom_pts = [(net_pt(-1.0 + 2.0 * i / (nx_cols - 1), 1.0), 0.012 * s, 0.012 * s, weights) for i in range(nx_cols)]
+        mb.add_limb(bottom_pts, color=c_twine, n_sides=8, smooth=True)
+        for sw_u in (-0.80, -0.40, 0.0, 0.40, 0.80):
+            sp = net_pt(sw_u, 1.0)
+            mb.add_lobe(sp, (0.018 * s, 0.022 * s, 0.018 * s), c_sinker, weights, subdiv=1, smooth=False)
+
     elif kind == "wpn_rod":
+        # Polished HDOS Fishing Rod: cork grip, gleaming brass reel, arched bamboo shaft, white line & red/white bobber!
+        c_cork = hex_to_srgb("#C49456")
+        c_bamboo = hex_to_srgb("#8C6234")
+        c_reel = hex_to_srgb("#C9A23C")
+        mb.add_loft([
+            {"c": (ox, oy, oz - 0.22 * s), "rx": 0.022 * s, "ry": 0.022 * s, "n": 10, "w": weights},
+            {"c": (ox, oy, oz + 0.14 * s), "rx": 0.021 * s, "ry": 0.021 * s, "n": 10, "w": weights},
+        ], color=c_cork, cap_bottom=True, cap_top=True, smooth=True)
         mb.add_limb([
-            ((ox, oy, oz - 0.16 * s), 0.020 * s, 0.020 * s, weights),
-            ((ox, oy, oz + 0.45 * s), 0.016 * s, 0.016 * s, weights),
-            ((ox, oy - 0.04 * s, oz + 1.05 * s), 0.011 * s, 0.011 * s, weights),
-            ((ox, oy - 0.14 * s, oz + 1.52 * s), 0.006 * s, 0.006 * s, weights),
-        ], color=c_wood, n_sides=10, smooth=True)
-        mb.add_lobe((ox, oy - 0.032 * s, oz + 0.14 * s), (0.022 * s, 0.030 * s, 0.030 * s), color="#68707A", weights=weights, subdiv=2, smooth=True)
-        mb.add_limb([((ox, oy - 0.14 * s, oz + 1.52 * s), 0.003 * s, 0.003 * s, weights), ((ox, oy - 0.18 * s, oz + 0.96 * s), 0.003 * s, 0.003 * s, weights)], color="#EAE8E0", n_sides=6, smooth=True)
-        mb.add_lobe((ox, oy - 0.18 * s, oz + 0.93 * s), (0.022 * s, 0.022 * s, 0.028 * s), color="#E02A2A", weights=weights, subdiv=2, smooth=True)
+            ((ox, oy,             oz + 0.12 * s), 0.019 * s, 0.019 * s, weights),
+            ((ox, oy - 0.015 * s, oz + 0.56 * s), 0.015 * s, 0.015 * s, weights),
+            ((ox, oy - 0.065 * s, oz + 1.08 * s), 0.011 * s, 0.011 * s, weights),
+            ((ox, oy - 0.185 * s, oz + 1.56 * s), 0.006 * s, 0.006 * s, weights),
+            ((ox, oy - 0.285 * s, oz + 1.72 * s), 0.004 * s, 0.004 * s, weights),
+        ], color=c_bamboo, n_sides=10, smooth=True)
+        # Spinning reel & brass line guide rings
+        mb.add_lobe((ox, oy - 0.042 * s, oz + 0.15 * s), (0.026 * s, 0.036 * s, 0.036 * s), color=c_reel, weights=weights, subdiv=2, smooth=True)
+        for ry, rz in ((-0.020, 0.56), (-0.072, 1.08)):
+            mb.add_lobe((ox, oy + ry * s - 0.012 * s, oz + rz * s), (0.012 * s, 0.014 * s, 0.014 * s), color=c_reel, weights=weights, subdiv=1, smooth=False)
+        # Crisp white fishing line dropping cleanly downward toward water surface from flexed rod tip to two-tone red-and-white bobber!
+        mb.add_limb([
+            ((ox, oy - 0.285 * s, oz + 1.72 * s), 0.0038 * s, 0.0038 * s, weights),
+            ((ox, oy - 1.095 * s, oz + 0.64 * s), 0.0038 * s, 0.0038 * s, weights),
+        ], color="#F4F2EA", n_sides=6, smooth=True)
+        mb.add_lobe((ox, oy - 1.108 * s, oz + 0.625 * s), (0.026 * s, 0.028 * s, 0.026 * s), color="#E62828", weights=weights, subdiv=2, smooth=True)
+        mb.add_lobe((ox, oy - 1.136 * s, oz + 0.592 * s), (0.022 * s, 0.022 * s, 0.022 * s), color="#F7F5EE", weights=weights, subdiv=2, smooth=True)
     elif kind == "wpn_spear":
         mb.add_loft([{"c": (ox, oy, oz - 0.65 * s), "rx": 0.020 * s, "ry": 0.020 * s, "n": 10, "w": weights}, {"c": (ox, oy, oz + 0.80 * s), "rx": 0.022 * s, "ry": 0.022 * s, "n": 10, "w": weights}], color=c_grip, cap_bottom=True, cap_top=True, smooth=True)
         mb.add_diamond_blade([(ox, oy, oz + 0.80 * s, 0.056 * s, 0.024 * s), (ox, oy, oz + 0.92 * s, 0.088 * s, 0.022 * s), (ox, oy, oz + 1.08 * s, 0.038 * s, 0.012 * s)], c_m_hi, c_m_lo, weights=weights)
@@ -2826,6 +3166,7 @@ def build_equipment_pack_glb():
     add_equip("hair_ponytail", "Head", True,  "matte", lambda mb: add_hair_ponytail_geom(mb, 0.0, 1.0, "#F2F2F2"))
     add_equip("hair_bald",     "Head", True,  "matte", lambda mb: mb.add_lobe((0, 0.004, 0.225), (0.042, 0.048, 0.018), "#F2F2F2", subdiv=1))
     add_equip("beard_full",    "Head", True,  "matte", lambda mb: add_beard_full_geom(mb, 0.0, 1.0, "#F2F2F2"))
+    add_equip("beard_trimmed", "Head", True,  "matte", lambda mb: add_beard_trimmed_geom(mb, 0.0, 1.0, "#F2F2F2"))
     add_equip("helm_full",     "Head", True,  "metal", lambda mb: add_helm_full_geom(mb, 0.0, 1.0, "#F2F2F2"))
     add_equip("helm_med",      "Head", True,  "metal", lambda mb: add_helm_med_geom(mb, 0.0, 1.0, "#F2F2F2"))
     add_equip("hat_wizard",    "Head", True,  "matte", lambda mb: add_hat_wizard_geom(mb, 0.0, 1.0, "#F2F2F2", band_color="#C8C8C8"))
@@ -2961,6 +3302,169 @@ def build_equipment_pack_glb():
             ], color=c_m, cap_bottom=True, cap_top=True, smooth=True)
             mb.add_lobe((lx, -0.076, -0.40), (0.046, 0.032, 0.056), color=c_trim, subdiv=2, smooth=True)
     add_equip("armor_platelegs", "Pelvis",    True, "metal", build_platelegs)
+
+    # ==========================================================================
+    # MAKEOVER TORSO & LEG STYLE OVERLAYS (Chest / Pelvis sockets, tintable #F2F2F2!)
+    # ==========================================================================
+    def build_torso_vest(mb):
+        """Tailored sleeveless medieval doublet vest w/ raised sculpted shoulder straps (ZERO female shoulder horns!) & crisp level hem +1.5cm above legs_skirt!"""
+        c_main, c_trim, c_btn = "#F2F2F2", "#B8B8B8", "#FFFFFF"
+        mb.add_loft([
+            {"c": (0, -0.004, -0.245), "rx": 0.202, "ry": 0.140, "n": 14, "rot": math.pi / 14, "back_y": 0.96},  # Clean level hem +1.5cm ABOVE legs_skirt top rim (0.960) -> ZERO waist notch/clip!
+            {"c": (0, -0.005, -0.185), "rx": 0.194, "ry": 0.136, "n": 14, "rot": math.pi / 14, "back_y": 0.96},
+            {"c": (0, -0.008, -0.015), "rx": 0.234, "ry": 0.146, "n": 14, "rot": math.pi / 14, "keel_front": 0.010},
+            {"c": (0, -0.006,  0.145), "rx": 0.238, "ry": 0.146, "n": 14, "rot": math.pi / 14, "keel_front": 0.010},
+            {"c": (0,  0.000,  0.214), "rx": 0.212, "ry": 0.122, "n": 14, "rot": math.pi / 14},  # Sleek continuous shoulder-strap yoke covering deltoid root!
+            {"c": (0,  0.002,  0.238), "rx": 0.154, "ry": 0.098, "n": 14, "rot": math.pi / 14},  # Snug neckline finish
+        ], color=c_main, ring_colors=[c_trim, c_main, c_main, c_main, c_trim], cap_bottom=True, cap_top=True, smooth=True)
+        # Flush contoured armhole shoulder-strap blend (ZERO bare-skin horns AND ZERO raised nubs in Female & Male inhale!)
+        for sx in (-1.0, 1.0):
+            mb.add_lobe(
+                (sx * 0.184, 0.000, 0.192), (0.052, 0.066, 0.032),
+                color=c_main, subdiv=2, smooth=True,
+            )
+            mb.add_limb([
+                ((sx * 0.088, -0.124, 0.224), 0.020, 0.014, None),
+                ((sx * 0.054, -0.168, 0.145), 0.022, 0.015, None),
+                ((sx * 0.016, -0.172, 0.078), 0.019, 0.014, None),
+            ], color=c_trim, n_sides=6, smooth=False)
+        mb.add_limb([
+            ((0.0, -0.148, -0.235), 0.018, 0.012, None),
+            ((0.0, -0.150, -0.160), 0.018, 0.012, None),
+            ((0.0, -0.168, -0.015), 0.018, 0.012, None),
+            ((0.0, -0.172,  0.090), 0.018, 0.012, None),
+        ], color=c_trim, n_sides=6, smooth=False)
+        for by, bz in ((-0.156, -0.20), (-0.164, -0.11), (-0.176, -0.02), (-0.180, 0.07)):
+            mb.add_lobe((0.0, by, bz), (0.015, 0.011, 0.015), color=c_btn, subdiv=1, smooth=False)
+    add_equip("torso_vest",   "Chest", True, "matte", build_torso_vest)
+
+    def build_torso_shirt(mb):
+        """Tailored collared medieval tunic-shirt w/ open folded V-collar, cross-laced chest ties & clean flared hem!"""
+        c_main, c_fold, c_lace = "#F4F4F4", "#C8C8C8", "#949494"
+        mb.add_loft([
+            {"c": (0, -0.002, -0.340), "rx": 0.220, "ry": 0.156, "n": 14, "rot": math.pi / 14},
+            {"c": (0, -0.004, -0.210), "rx": 0.198, "ry": 0.142, "n": 14, "rot": math.pi / 14},
+            {"c": (0, -0.008, -0.010), "rx": 0.238, "ry": 0.146, "n": 14, "rot": math.pi / 14},
+            {"c": (0, -0.008,  0.140), "rx": 0.256, "ry": 0.150, "n": 14, "rot": math.pi / 14},
+            {"c": (0,  0.002,  0.228), "rx": 0.188, "ry": 0.116, "n": 14, "rot": math.pi / 14},
+        ], color=c_main, ring_colors=[c_fold, c_main, c_main, c_fold], cap_bottom=True, cap_top=True, smooth=True)
+        # Folded open Renaissance shirt collar + 3 crisp chest cross-laces
+        for sx in (-1.0, 1.0):
+            mb.add_wedge(
+                (sx * 0.084, -0.114, 0.205), (0.082, 0.090, 0.042),
+                taper_top=(0.8, 0.7), color=c_fold, rot_euler=(math.radians(20), sx * math.radians(18), sx * math.radians(-18)), smooth=True,
+            )
+            mb.add_lobe((sx * 0.220, 0.000, 0.152), (0.064, 0.064, 0.064), color=c_main, subdiv=2, smooth=True)
+        for ly, lz in ((-0.162, 0.04), (-0.164, 0.10), (-0.160, 0.15)):
+            mb.add_wedge((0.0, ly, lz), (0.056, 0.016, 0.012), taper_top=(0.95, 0.9), color=c_lace, rot_euler=(0, math.radians(16), 0), smooth=False)
+            mb.add_wedge((0.0, ly, lz), (0.056, 0.016, 0.012), taper_top=(0.95, 0.9), color=c_lace, rot_euler=(0, math.radians(-16), 0), smooth=False)
+    add_equip("torso_shirt",  "Chest", True, "matte", build_torso_shirt)
+
+    def build_torso_jerkin(mb):
+        """Belted adventurer jerkin w/ upturned collar, layered shoulder caps, contoured diagonal strap & +1.8cm flared level 360° hem (ZERO Z-fighting w/ legs_breeches!)."""
+        c_main, c_trim, c_dark, c_hi = "#EBEBEB", "#B0B0B0", "#828282", "#FFFFFF"
+        mb.add_loft([
+            {"c": (0,  0.000, -0.355), "rx": 0.228, "ry": 0.164, "n": 14, "rot": math.pi / 14},  # +1.8cm flared clean level 360° hem clearing inset legs_breeches by +4.8cm across ALL idle frames!
+            {"c": (0, -0.002, -0.285), "rx": 0.214, "ry": 0.154, "n": 14, "rot": math.pi / 14},
+            {"c": (0, -0.004, -0.205), "rx": 0.198, "ry": 0.144, "n": 14, "rot": math.pi / 14},
+            {"c": (0, -0.008, -0.020), "rx": 0.242, "ry": 0.148, "n": 14, "rot": math.pi / 14, "keel_front": 0.010},
+            {"c": (0, -0.009,  0.140), "rx": 0.262, "ry": 0.152, "n": 14, "rot": math.pi / 14, "keel_front": 0.012},
+            {"c": (0,  0.002,  0.228), "rx": 0.188, "ry": 0.114, "n": 14, "rot": math.pi / 14},
+        ], color=c_main, ring_colors=[c_trim, c_trim, c_dark, c_main, c_trim], cap_bottom=True, cap_top=True, smooth=True)
+        # Upturned adventurer collar + contoured diagonal bandolier strap hugging outer chest + bold waist belt & buckle!
+        mb.add_loft([
+            {"c": (0, 0.008, 0.215), "rx": 0.114, "ry": 0.100, "n": 12, "front_y": 0.80},
+            {"c": (0, 0.016, 0.266), "rx": 0.124, "ry": 0.106, "n": 12, "front_y": 0.72},
+        ], color=c_dark, cap_bottom=False, cap_top=True, smooth=True)
+        mb.add_limb([
+            (( 0.160, -0.118,  0.210), 0.024, 0.014, None),
+            (( 0.088, -0.168,  0.125), 0.024, 0.014, None),
+            (( 0.000, -0.178,  0.020), 0.024, 0.014, None),
+            ((-0.095, -0.160, -0.095), 0.024, 0.014, None),
+            ((-0.162, -0.126, -0.205), 0.024, 0.014, None),
+        ], color=c_dark, n_sides=6, smooth=False)
+        mb.add_loft([
+            {"c": (0, -0.004, -0.244), "rx": 0.206, "ry": 0.150, "n": 14, "rot": math.pi / 14},
+            {"c": (0, -0.004, -0.182), "rx": 0.206, "ry": 0.150, "n": 14, "rot": math.pi / 14},
+        ], color=c_dark, cap_bottom=True, cap_top=True, smooth=False)
+        mb.add_wedge((0.0, -0.158, -0.214), (0.068, 0.024, 0.064), taper_top=(0.92, 0.9), color=c_hi, smooth=False)
+        # Layered angled leather shoulder-cap flaps (stop cleanly above elbow pivot!)
+        for sx in (-1.0, 1.0):
+            mb.add_wedge(
+                (sx * 0.240, 0.000, 0.174), (0.122, 0.154, 0.084),
+                taper_top=(0.72, 0.76), color=c_trim, rot_euler=(0, sx * math.radians(24), 0), smooth=False,
+            )
+            mb.add_wedge(
+                (sx * 0.256, 0.000, 0.128), (0.126, 0.158, 0.022),
+                taper_top=(0.95, 0.95), color=c_dark, rot_euler=(0, sx * math.radians(24), 0), smooth=False,
+            )
+    add_equip("torso_jerkin", "Chest", True, "matte", build_torso_jerkin)
+
+    def build_legs_flared(mb):
+        """Medieval flared-hem traveler trousers w/ inset upper waist cleanly inside torso hems & wide bell-cuff hems!"""
+        c_main, c_trim = "#F2F2F2", "#C4C4C4"
+        mb.add_loft([
+            {"c": (0, -0.002, -0.10), "rx": 0.194, "ry": 0.128, "n": 14, "rot": math.pi / 14},
+            {"c": (0,  0.000, -0.01), "rx": 0.180, "ry": 0.116, "n": 14, "rot": math.pi / 14},
+            {"c": (0,  0.000,  0.065), "rx": 0.160, "ry": 0.104, "n": 14, "rot": math.pi / 14},
+        ], color=c_main, ring_colors=[c_main, c_trim], cap_bottom=True, cap_top=True, smooth=True)
+        for sx in (-1.0, 1.0):
+            lx = sx * 0.106
+            mb.add_loft([
+                {"c": (lx, -0.006, -0.62), "rx": 0.116, "ry": 0.118, "n": 12},  # Wide stylized flared bell-cuff!
+                {"c": (lx, -0.020, -0.42), "rx": 0.094, "ry": 0.098, "n": 12},  # Clean knee clearance during idle pose!
+                {"c": (lx, -0.014, -0.22), "rx": 0.104, "ry": 0.106, "n": 12},
+                {"c": (lx, -0.002, -0.04), "rx": 0.090, "ry": 0.092, "n": 12},
+            ], color=c_main, ring_colors=[c_trim, c_main, c_main], cap_bottom=True, cap_top=True, smooth=True)
+    add_equip("legs_flared",   "Pelvis", True, "matte", build_legs_flared)
+
+    def build_legs_breeches(mb):
+        """Tailored puffy Renaissance breeches w/ -2.5cm inset & lowered upper pelvis cleanly inside torso_jerkin flared hem (ZERO 360° Z-fighting!) & banded knee cuffs!"""
+        c_main, c_cuff = "#F2F2F2", "#B0B0B0"
+        mb.add_loft([
+            {"c": (0, -0.002, -0.100), "rx": 0.196, "ry": 0.130, "n": 14, "rot": math.pi / 14},
+            {"c": (0,  0.000, -0.010), "rx": 0.180, "ry": 0.116, "n": 14, "rot": math.pi / 14},  # Cleanly inset inside torso_jerkin flared hem (0.228/0.164)!
+            {"c": (0,  0.000,  0.065), "rx": 0.160, "ry": 0.104, "n": 14, "rot": math.pi / 14},  # -2.5cm radial inset & -2.5cm lowered top Z -> ZERO idle breathing Z-fight!
+        ], color=c_main, ring_colors=[c_main, c_cuff], cap_bottom=True, cap_top=True, smooth=True)
+        for sx in (-1.0, 1.0):
+            lx = sx * 0.106
+            # Voluminous bloused Renaissance breeches starting cleanly below torso_jerkin hem (z=-0.045) down to crisp knee garter cuff!
+            mb.add_loft([
+                {"c": (lx, -0.022, -0.40), "rx": 0.088, "ry": 0.092, "n": 12},  # Clean knee garter cuff outside Body_Legs!
+                {"c": (lx, -0.020, -0.34), "rx": 0.098, "ry": 0.102, "n": 12},
+                {"c": (lx, -0.014, -0.20), "rx": 0.122, "ry": 0.126, "n": 12},  # Puffy bloused thigh volume!
+                {"c": (lx, -0.006, -0.11), "rx": 0.112, "ry": 0.116, "n": 12},
+                {"c": (lx, -0.002, -0.04), "rx": 0.088, "ry": 0.090, "n": 12},  # Cleanly tucked inside torso_jerkin hem!
+            ], color=c_main, ring_colors=[c_cuff, c_main, c_main, c_main], cap_bottom=True, cap_top=True, smooth=True)
+    add_equip("legs_breeches", "Pelvis", True, "matte", build_legs_breeches)
+
+    def build_legs_skirt(mb):
+        """Authentic OSRS knee-length pleated medieval skirt / kilt w/ full-wrap waistband sitting cleanly -1.5cm below torso_vest level hem (ZERO 360° notch/clip)!"""
+        c_main, c_pleat, c_trim = "#F2F2F2", "#D4D4D4", "#B8B8B8"
+        n_seg = 16
+        # Top waistband rim at Pelvis +0.100 (world 0.960) sits cleanly -1.5cm below torso_vest bottom hem (world 0.975), while enclosing Body_Torso hem (0.845, 0.192/0.120) on all 360 deg!
+        levels = [
+            (-0.46, 0.252, 0.192, 0.016),  # Flared pleated hem
+            (-0.34, 0.238, 0.176, 0.014),
+            (-0.18, 0.220, 0.156, 0.010),
+            (-0.04, 0.212, 0.146, 0.004),  # Encloses Body_Torso hem (0.192/0.120) w/ +2.0cm all-around clearance!
+            ( 0.03, 0.202, 0.138, 0.000),
+            ( 0.100, 0.186, 0.128, 0.000), # Clean level waistband rim -1.5cm below torso_vest bottom hem!
+        ]
+        rings = []
+        for pz, rx, ry, pleat_amp in levels:
+            pts = []
+            for k in range(n_seg):
+                a = 2.0 * math.pi * k / n_seg
+                wave = pleat_amp if (k % 2 == 0) else -pleat_amp * 0.65
+                pts.append((math.cos(a) * (rx + wave), math.sin(a) * (ry + wave * 0.8), pz))
+            rings.append((pts, None))
+        mb.add_loft(
+            rings, color=c_main, checkered_color=c_pleat,
+            ring_colors=[c_trim, c_main, c_main, c_main, c_trim],
+            cap_bottom=True, cap_top=True, smooth=True,
+        )
+    add_equip("legs_skirt",    "Pelvis", True, "matte", build_legs_skirt)
 
     def build_stronghold_boots(mb, fancy=True):
         """Paired Stronghold of Security boots authored at Pelvis origin (feet at z = -0.86..-0.60)."""
@@ -3225,6 +3729,7 @@ def build_equipment_pack_glb():
     for wname in metal_wpns:
         add_equip(wname, "Weapon_R", True, "metal", lambda mb, wn=wname: add_weapon_geom(mb, wn, (0, 0, 0), 1.0, "#F2F2F2"))
 
+    add_equip("wpn_knife",         "Weapon_R", False, "metal", lambda mb: add_weapon_geom(mb, "wpn_knife",         (0, 0, 0), 1.0, "#F2F2F2", fixed_hilt=True))
     add_equip("wpn_hammer",        "Weapon_R", False, "metal", lambda mb: add_weapon_geom(mb, "wpn_hammer",        (0, 0, 0), 1.0, "#F2F2F2", fixed_hilt=True))
     add_equip("wpn_club_giant",    "Weapon_R", False, "matte", lambda mb: add_weapon_geom(mb, "wpn_club_giant",    (0, 0, 0), 1.0, "#F2F2F2", fixed_hilt=True))
     add_equip("wpn_skull_sceptre", "Weapon_R", False, "metal", lambda mb: add_weapon_geom(mb, "wpn_skull_sceptre", (0, 0, 0), 1.0, "#F2F2F2", fixed_hilt=True))
@@ -4049,6 +4554,145 @@ def build_goblin_glb():
     return out
 
 
+def build_goblin_lvl5_glb():
+    """
+    DISTINCT ARMORED LEVEL-5 GOBLIN WARRIOR (~1.26m):
+    Clearly differentiated from Level-2 Goblin: dark bronze-trimmed chestplate & layered pauldrons,
+    bronze-crested battle helm (pointed ears poking proudly out sides!), gleaming bronze spear,
+    and bronze-bossed wooden war shield!
+    """
+    clear_scene()
+    s = 0.77
+    arm_obj = create_armature("GoblinLvl5Rig", make_human_bone_defs(scale=s, shoulder_w=0.32, hunch_y=-0.12))
+    mb = OSRSMeshBuilder("GoblinLvl5")
+    mb_m = OSRSMeshBuilder("GoblinLvl5_Metal")
+
+    c_skin = "#648C26"     # Deeper battle-hardened olive goblin skin
+    c_skin_d = "#456318"
+    c_tunic = "#3B281B"    # Dark leather under-jerkin
+    c_plate = "#3A3942"    # Dark iron-charcoal cuirass
+    c_plate_hi = "#555460"
+    c_bronze = "#C48234"   # Gleaming bronze trim, helmet crest & spearhead
+    c_bronze_hi = "#E09E4A"
+    c_strap = "#2D1E13"
+    hy = -0.12 * s
+
+    # Leather under-torso + belt skirts
+    mb.add_loft([
+        {"c": (0, 0.00,      0.66 * s), "rx": 0.27 * s, "ry": 0.20 * s, "n": 12, "w": {"Pelvis": 1.0}},
+        {"c": (0, -0.04 * s, 0.90 * s), "rx": 0.30 * s, "ry": 0.23 * s, "n": 12, "w": {"Pelvis": 0.4, "Spine": 0.6}, "front_y": 1.20},
+        {"c": (0, hy * 0.6,  1.14 * s), "rx": 0.30 * s, "ry": 0.21 * s, "n": 12, "w": {"Spine": 0.4, "Chest": 0.6}},
+        {"c": (0, hy,        1.45 * s), "rx": 0.20 * s, "ry": 0.15 * s, "n": 12, "w": {"Chest": 0.8, "Neck": 0.2}},
+    ], color=c_tunic, ring_colors=[c_strap, c_tunic, c_tunic], cap_bottom=True, cap_top=True, smooth=True)
+
+    # Dark Bronze-Trimmed Goblin Chestplate Cuirass + Bronze Belt Buckle & Center Breastplate Ridge
+    mb_m.add_loft([
+        {"c": (0, -0.045 * s, 0.92 * s), "rx": 0.325 * s, "ry": 0.255 * s, "n": 12, "w": {"Pelvis": 0.35, "Spine": 0.65}, "front_y": 1.24},
+        {"c": (0, hy * 0.60,  1.15 * s), "rx": 0.345 * s, "ry": 0.242 * s, "n": 12, "w": {"Spine": 0.35, "Chest": 0.65}, "keel_front": 0.032 * s},
+        {"c": (0, hy * 0.95,  1.36 * s), "rx": 0.355 * s, "ry": 0.225 * s, "n": 12, "w": {"Chest": 1.0}, "keel_front": 0.036 * s},
+        {"c": (0, hy * 0.98,  1.45 * s), "rx": 0.245 * s, "ry": 0.175 * s, "n": 12, "w": {"Chest": 0.85, "Neck": 0.15}},
+    ], color=c_plate, ring_colors=[c_bronze, c_plate, c_bronze_hi], cap_bottom=True, cap_top=True, smooth=True)
+    # Bronze chest chevron trim & waist buckle
+    mb_m.add_wedge((0, hy * 0.82 - 0.255 * s, 1.22 * s), (0.055 * s, 0.045 * s, 0.28 * s), taper_top=(0.6, 0.6), color=c_bronze_hi, weights={"Chest": 1.0}, smooth=False)
+    mb_m.add_wedge((0, -0.27 * s, 0.91 * s), (0.12 * s, 0.05 * s, 0.08 * s), taper_top=(0.9, 0.9), color=c_bronze, weights={"Pelvis": 0.5, "Spine": 0.5}, smooth=False)
+
+    # Expressive Goblin Head w/ Fierce Amber Eyes + Swept Pointed Ears
+    hw = {"Head": 1.0}
+    hz = 1.48 * s
+    mb.add_loft([
+        {"c": (0, hy * 1.15 - 0.04 * s, hz),           "rx": 0.105 * s, "ry": 0.120 * s, "n": 12, "w": hw},
+        {"c": (0, hy * 1.15 - 0.02 * s, hz + 0.13 * s), "rx": 0.168 * s, "ry": 0.180 * s, "n": 12, "w": hw, "front_y": 1.12},
+        {"c": (0, hy * 1.15,            hz + 0.25 * s), "rx": 0.158 * s, "ry": 0.168 * s, "n": 12, "w": hw},
+        {"c": (0, hy * 1.15 + 0.02 * s, hz + 0.34 * s), "rx": 0.090 * s, "ry": 0.100 * s, "n": 12, "w": hw},
+    ], color=c_skin, cap_bottom=True, cap_top=True, smooth=True)
+    # Hooked goblin nose
+    mb.add_limb([
+        ((0, hy * 1.15 - 0.16 * s, hz + 0.16 * s), 0.056 * s, 0.052 * s, hw),
+        ((0, hy * 1.15 - 0.29 * s, hz + 0.11 * s), 0.048 * s, 0.044 * s, hw),
+        ((0, hy * 1.15 - 0.32 * s, hz + 0.04 * s), 0.026 * s, 0.024 * s, hw),
+    ], color=c_skin_d, n_sides=8, smooth=True)
+    # Long swept-back pointed ears poking cleanly out below helmet rim!
+    for sx in (-1.0, 1.0):
+        mb.add_limb([
+            ((sx * 0.15 * s, hy * 1.15 + 0.01 * s, hz + 0.15 * s), 0.048 * s, 0.050 * s, hw),
+            ((sx * 0.35 * s, hy * 1.15 + 0.09 * s, hz + 0.20 * s), 0.034 * s, 0.032 * s, hw),
+            ((sx * 0.53 * s, hy * 1.15 + 0.17 * s, hz + 0.23 * s), 0.010 * s, 0.010 * s, hw),
+        ], color=c_skin, n_sides=8, smooth=True)
+        mb.add_lobe((sx * 0.068 * s, hy * 1.15 - 0.175 * s, hz + 0.195 * s), (0.034 * s, 0.024 * s, 0.024 * s), "#FFB818", hw, subdiv=2, smooth=True, ao_strength=0.05)
+
+    # BRONZE-CRESTED GOBLIN BATTLE HELM (dark iron bowl + bronze brow guard + prominent Mohawk bronze crest!)
+    mb_m.add_loft([
+        {"c": (0, hy * 1.15 - 0.01 * s, hz + 0.21 * s), "rx": 0.184 * s, "ry": 0.196 * s, "n": 12, "w": hw, "front_y": 1.08},
+        {"c": (0, hy * 1.15 + 0.00 * s, hz + 0.29 * s), "rx": 0.176 * s, "ry": 0.188 * s, "n": 12, "w": hw},
+        {"c": (0, hy * 1.15 + 0.01 * s, hz + 0.37 * s), "rx": 0.125 * s, "ry": 0.135 * s, "n": 12, "w": hw},
+        {"c": (0, hy * 1.15 + 0.02 * s, hz + 0.41 * s), "rx": 0.055 * s, "ry": 0.065 * s, "n": 12, "w": hw},
+    ], color=c_plate_hi, ring_colors=[c_bronze, c_plate, c_bronze_hi], cap_bottom=True, cap_top=True, smooth=True)
+    # Prominent bronze nasal guard & tall curved Mohawk battle-crest fin!
+    mb_m.add_wedge((0, hy * 1.15 - 0.205 * s, hz + 0.19 * s), (0.044 * s, 0.034 * s, 0.125 * s), taper_top=(0.9, 0.7), color=c_bronze_hi, weights=hw, smooth=False)
+    mb_m.add_wedge((0, hy * 1.15 + 0.00 * s, hz + 0.43 * s), (0.042 * s, 0.31 * s, 0.155 * s), taper_top=(0.35, 0.78), color=c_bronze_hi, weights=hw, rot_euler=(math.radians(8), 0, 0), smooth=False)
+    mb_m.add_wedge((0, hy * 1.15 + 0.14 * s, hz + 0.34 * s), (0.036 * s, 0.14 * s, 0.16 * s), taper_top=(0.35, 0.65), color=c_bronze, weights=hw, rot_euler=(math.radians(48), 0, 0), smooth=False)
+
+    # Chunky muscular arms + armored bronze pauldrons + bracers + sturdy legs + bronze shin greaves!
+    for side, sx in (("L", 1.0), ("R", -1.0)):
+        ua, fa, ha, th, sh, ft = f"UpperArm_{side}", f"Forearm_{side}", f"Hand_{side}", f"Thigh_{side}", f"Shin_{side}", f"Foot_{side}"
+        mb.add_limb([
+            ((sx * 0.32 * s, hy, 1.38 * s),            0.095 * s, 0.095 * s, {ua: 1.0}),
+            ((sx * 0.35 * s, hy + 0.015 * s, 1.12 * s), 0.078 * s, 0.078 * s, {ua: 0.5, fa: 0.5}),
+            ((sx * 0.36 * s, hy - 0.02 * s, 0.87 * s),  0.068 * s, 0.068 * s, {fa: 0.8, ha: 0.2}),
+            ((sx * 0.36 * s, hy - 0.04 * s, 0.77 * s),  0.072 * s, 0.078 * s, {ha: 1.0}),
+        ], color=c_skin, n_sides=10, ring_colors=[c_tunic, c_skin, c_skin], smooth=True)
+        # Bold layered dark-plate + bronze-rimmed war pauldrons!
+        mb_m.add_wedge(
+            (sx * 0.355 * s, hy, 1.41 * s), (0.21 * s, 0.24 * s, 0.16 * s),
+            taper_top=(0.62, 0.68), color=c_plate_hi, weights={"Chest": 0.45, ua: 0.55},
+            rot_euler=(0, sx * math.radians(26), 0), smooth=False,
+        )
+        mb_m.add_wedge(
+            (sx * 0.385 * s, hy, 1.335 * s), (0.22 * s, 0.25 * s, 0.036 * s),
+            taper_top=(0.95, 0.95), color=c_bronze_hi, weights={"Chest": 0.4, ua: 0.6},
+            rot_euler=(0, sx * math.radians(26), 0), smooth=False,
+        )
+        # Bronze forearm vambrace cuff
+        mb_m.add_loft([
+            {"c": (sx * 0.355 * s, hy - 0.015 * s, 0.90 * s), "rx": 0.078 * s, "ry": 0.078 * s, "n": 10, "w": {fa: 0.85, ha: 0.15}},
+            {"c": (sx * 0.350 * s, hy + 0.005 * s, 1.05 * s), "rx": 0.084 * s, "ry": 0.084 * s, "n": 10, "w": {fa: 1.0}},
+        ], color=c_bronze, cap_bottom=True, cap_top=True, smooth=True)
+
+        # Stout bow-legs + bronze shin greaves & grounded leather boots (minY = +0.000!)
+        mb.add_limb([
+            ((sx * 0.14 * s, 0.0, 0.84 * s),       0.114 * s, 0.114 * s, {th: 1.0}),
+            ((sx * 0.17 * s, -0.02 * s, 0.46 * s), 0.090 * s, 0.092 * s, {th: 0.5, sh: 0.5}),
+            ((sx * 0.13 * s,  0.01 * s, 0.12 * s), 0.074 * s, 0.076 * s, {sh: 1.0}),
+        ], color=c_skin, n_sides=10, ring_colors=[c_strap, c_skin], smooth=True)
+        mb.add_wedge(
+            (sx * 0.13 * s, -0.055 * s, 0.052 * s), (0.145 * s, 0.255 * s, 0.104 * s),
+            taper_top=(0.82, 0.78), color=c_strap, weights={ft: 1.0}, smooth=True,
+        )
+        mb_m.add_loft([
+            {"c": (sx * 0.135 * s,  0.005 * s, 0.14 * s), "rx": 0.082 * s, "ry": 0.084 * s, "n": 10, "w": {sh: 1.0}},
+            {"c": (sx * 0.160 * s, -0.014 * s, 0.40 * s), "rx": 0.095 * s, "ry": 0.098 * s, "n": 10, "w": {sh: 0.8, th: 0.2}},
+        ], color=c_plate, ring_colors=[c_bronze], cap_bottom=True, cap_top=True, smooth=True)
+
+    # Reinforced Wooden & Bronze-Bossed Shield in Shield_L (flush bronze boss & cross-straps inside wood buckler rim!)
+    add_socket_attachment_to_mb(mb, arm_obj, "Shield_L", lambda m: add_shield_geom(m, "wood", (0, 0, 0), 0.88, "#6A4220"))
+    def add_bronze_shield_trim(m):
+        m.add_lobe((0.036, 0.0, 0.0), (0.032, 0.076, 0.076), c_bronze_hi, None, subdiv=2, smooth=True)
+        m.add_wedge((0.028, 0.0, 0.0), (0.018, 0.30, 0.036), taper_top=(0.88, 0.88), color=c_bronze, smooth=False)
+        m.add_wedge((0.028, 0.0, 0.0), (0.018, 0.036, 0.30), taper_top=(0.88, 0.88), color=c_bronze, smooth=False)
+    add_socket_attachment_to_mb(mb_m, arm_obj, "Shield_L", add_bronze_shield_trim)
+
+    # Gleaming Bronze Spear in Weapon_R
+    add_socket_attachment_to_mb(mb_m, arm_obj, "Weapon_R", lambda m: add_weapon_geom(m, "wpn_spear", (0, 0, 0), 0.90, c_bronze_hi, "#4A2E18", fixed_hilt=True))
+
+    mb.finalize(make_hdos_material("HDOS_GoblinLvl5", pbr="matte"), arm_obj)
+    mb_m.finalize(make_hdos_material("HDOS_GoblinLvl5_Metal", pbr="metal"), arm_obj)
+
+    author_npc_4_clips(arm_obj, scale=s, attack_style="stab", hunch_pitch=16.0)
+    out = NPC_OUT_DIR / "goblin_lvl5.glb"
+    export_glb(out, has_rig=True, has_anims=True)
+    return out
+
+
 def build_skeleton_glb():
     clear_scene()
     s = 0.98
@@ -4374,7 +5018,7 @@ def build_humanoid_npc_glb(
     clear_scene()
     s = scale
     arm_obj = create_armature(f"{npc_id}_Rig", make_human_bone_defs(scale=s, shoulder_w=(0.18 if female else 0.21)))
-    colors = {"Body_Skin": skin, "Body_Torso": torso, "Body_Legs": legs, "Body_Boots": boots, "Body_Hands": skin, "Body_Hair": hair}
+    colors = {"Body_Skin": skin, "Body_Torso": torso, "Body_Arms": torso, "Body_Legs": legs, "Body_Boots": boots, "Body_Hands": skin, "Body_Hair": hair}
     build_human_base_meshes(arm_obj, scale=s, female=female, tintable_mode=False, colors=colors, include_hair=False)
 
     mb_matte = OSRSMeshBuilder("NPC_Gear")
@@ -4625,7 +5269,7 @@ def build_all():
     expected_29 = [c["name"] for c in clips_meta]
     hb_stats = validate_glb(
         hb_path, expect_skin=True, expect_clips=expected_29,
-        expect_meshes=["Body_Skin", "Body_Torso", "Body_Legs", "Body_Boots", "Body_Hands", "Body_Hair"],
+        expect_meshes=["Body_Skin", "Body_Torso", "Body_Arms", "Body_Legs", "Body_Boots", "Body_Hands", "Body_Hair"],
     )
     for b in HUMAN_BONES:
         assert b in hb_stats["joints"], f"human_base.glb missing bone {b}"
@@ -4635,7 +5279,7 @@ def build_all():
         "tris": hb_stats["tris"],
         "bones": HUMAN_BONES,
         "socketBones": {"head": "Head", "chest": "Chest", "pelvis": "Pelvis", "weapon": "Weapon_R", "shield": "Shield_L", "cape": "Cape_Back"},
-        "makeoverMeshes": ["Body_Skin", "Body_Torso", "Body_Legs", "Body_Boots", "Body_Hands", "Body_Hair"],
+        "makeoverMeshes": ["Body_Skin", "Body_Torso", "Body_Arms", "Body_Legs", "Body_Boots", "Body_Hands", "Body_Hair"],
         "defaultColors": BOB_DEFAULTS,
         "clips": clips_meta,
     }
@@ -4648,6 +5292,25 @@ def build_all():
             existing["humanBase"] = manifest["humanBase"]
             manifest_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
         print(f"=== HUMAN-ONLY REBUILD COMPLETE! ({hb_path}) ===")
+        return
+
+    if "--wave14-only" in sys.argv:
+        p = build_goblin_lvl5_glb()
+        st = validate_glb(p, expect_skin=True, expect_clips=["idle", "walk", "attack", "death"])
+        print(f"  OK goblin_lvl5   .glb: {st['tris']:4d} tris, {len(st['joints']):2d} bones, {len(st['clips'])} clips, {st['bytes']//1024:3d} KB")
+        manifest_path = CHAR_OUT_DIR / "manifest.json"
+        if manifest_path.exists():
+            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+            existing["humanBase"] = manifest["humanBase"]
+            existing.setdefault("npcs", {})["goblin_lvl5"] = {
+                "path": "/" + st["file"],
+                "bytes": st["bytes"],
+                "tris": st["tris"],
+                "bones": st["joints"],
+                "clips": st["clips"],
+            }
+            manifest_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+        print(f"=== WAVE 14 REBUILD COMPLETE! ({hb_path}, {p}) ===")
         return
 
     print("=== 2/3 Building HDOS Equipment & Appearance Pack (equipment_pack.glb, 45 meshes) ===")
@@ -4690,6 +5353,7 @@ def build_all():
     print("=== 3/3 Building 23 Smooth HDOS Rigged & Animated Monsters & NPCs ===")
     npc_builders = [
         ("goblin",        build_goblin_glb),
+        ("goblin_lvl5",   build_goblin_lvl5_glb),
         ("cow",           build_cow_glb),
         ("chicken",       build_chicken_glb),
         ("sheep_woolly",  lambda: build_sheep_glb(True)),

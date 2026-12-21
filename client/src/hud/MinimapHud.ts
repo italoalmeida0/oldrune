@@ -17,11 +17,14 @@ import { NPC_SPAWNS } from '../../../shared/npcs.js';
 import { QUESTS } from '../../../shared/quests.js';
 import { SKILL_META, skillIdFromIndex } from '../../../shared/skills.js';
 import type { XpDropEvent } from '../../../shared/types.js';
+import { onLangChange, t, tSkill } from '../i18n/index.js';
 import {
   GOLD_CROWN_SVG,
   type ContextMenuOption,
+  type GroundMarkerDef,
   type HoverTargetInfo,
   type MinimapEntitySnapshot,
+  type QuestBeaconTarget,
   type TelemetrySnapshot,
 } from './hudTypes.js';
 import { drawMapFacilityIcon, MapFacilityKind, spriteAtlas } from './spriteAtlas.js';
@@ -145,6 +148,10 @@ export class MinimapHud {
   private smoothPosInitialized = false;
   private walkFlag: { x: number; z: number; plane: Plane } | null = null;
   private hintArrow: HintArrowState | null = null;
+  private shortestPath: readonly { x: number; z: number; plane: Plane }[] = [];
+  private shortestPathColor = '#00E5FF';
+  private groundMarkers: readonly GroundMarkerDef[] = [];
+  private questHelperArrow: QuestBeaconTarget | null = null;
   private xpTrackerVisible = true;
   private totalXpVal = 0;
   private sessionXpVal = 0;
@@ -171,6 +178,7 @@ export class MinimapHud {
   private lastTelFps = -1;
   private lastTelTick = '';
   private lastFpsDomUpdateMs = 0;
+  private unsubLang: () => void;
 
   constructor(
     minimapAnchor: HTMLElement,
@@ -272,7 +280,7 @@ export class MinimapHud {
     const worldMapBtn = document.createElement('button');
     worldMapBtn.type = 'button';
     worldMapBtn.className = 'osrs-worldmap-orb';
-    worldMapBtn.title = 'Open World Map (M)';
+    worldMapBtn.title = `${t('hud.worldMap')} (M)`;
     this.worldMapIconImg = document.createElement('img');
     this.worldMapIconImg.className = 'osrs-crisp';
     this.worldMapIconImg.style.width = '24px';
@@ -521,6 +529,14 @@ export class MinimapHud {
 
     this.refreshIcons();
     spriteAtlas.onReady(() => this.refreshIcons());
+    this.unsubLang = onLangChange(() => {
+      this.adminOrbEl.title = t('admin.title');
+      if (this.lastWildernessLevel > 0) {
+        this.wildernessLevelTextEl.textContent = t('hud.wilderness', {
+          lvl: this.lastWildernessLevel,
+        });
+      }
+    });
     this.drawCompass(0);
     this.renderTelemetry(true);
   }
@@ -922,15 +938,15 @@ export class MinimapHud {
     this.hpFillEl.style.background = v.poisoned ? '#24A824' : '#B81D1D';
     this.hpOrbEl.classList.toggle('poisoned', this.isPoisoned);
     this.hpOrbEl.title = this.isPoisoned
-      ? `Hitpoints: ${v.hp} / ${v.maxHp} (POISONED — Click to drink antipoison!)`
-      : `Hitpoints: ${v.hp} / ${v.maxHp}`;
+      ? `${t('hud.hp')}: ${v.hp} / ${v.maxHp} (POISONED)`
+      : `${t('hud.hp')}: ${v.hp} / ${v.maxHp}`;
 
     const prPct = Math.max(0, Math.min(1, v.prayer / Math.max(1, v.maxPrayer)));
     this.prayerValEl.textContent = `${v.prayer}`;
     this.prayerValEl.style.color = pctColor(prPct);
     this.prayerFillEl.style.height = `${Math.round(prPct * 100)}%`;
     this.prayerOrbEl.classList.toggle('active-glow', v.prayersActive);
-    this.prayerOrbEl.title = `Prayer: ${v.prayer} / ${v.maxPrayer} (Click for Quick-Prayers)`;
+    this.prayerOrbEl.title = `${t('hud.prayer')}: ${v.prayer} / ${v.maxPrayer}`;
 
     const runInt = Math.floor(Math.max(0, Math.min(10000, v.runEnergy)) / 100);
     const runPct = runInt / 100;
@@ -939,7 +955,7 @@ export class MinimapHud {
     this.runFillEl.style.height = `${runInt}%`;
     this.runFillEl.style.background = v.runEnabled ? '#E8C838' : '#8A7838';
     this.runOrbEl.classList.toggle('run-active', v.runEnabled);
-    this.runOrbEl.title = `Run Energy: ${runInt}% (${v.runEnabled ? 'Running' : 'Walking'})`;
+    this.runOrbEl.title = `${t('hud.run')}: ${runInt}%`;
 
     const specInt = Math.max(0, Math.min(100, Math.round(v.specEnergy)));
     if (v.hasSpecWeapon !== undefined) {
@@ -988,7 +1004,7 @@ export class MinimapHud {
       const row = document.createElement('div');
       row.className = 'osrs-xp-drop-item';
       row.style.top = `${idx * 18}px`;
-      row.title = `${SKILL_META[skillId].name}: +${xpVal} XP`;
+      row.title = `${tSkill(skillId) || SKILL_META[skillId].name}: +${xpVal} XP`;
 
       const icon = document.createElement('img');
       icon.className = 'osrs-crisp';
@@ -1023,6 +1039,29 @@ export class MinimapHud {
     this.hintArrow = hint;
     this.minimapDirty = true;
     this.renderMinimap();
+  }
+
+  setShortestPath(tiles: readonly { x: number; z: number; plane: Plane }[] | null, color?: string): void {
+    this.shortestPath = tiles && tiles.length > 0 ? tiles : [];
+    if (color) this.shortestPathColor = color;
+    this.minimapDirty = true;
+    this.renderMinimap();
+  }
+
+  setGroundMarkers(markers: readonly GroundMarkerDef[]): void {
+    this.groundMarkers = markers;
+    this.minimapDirty = true;
+    this.renderMinimap();
+  }
+
+  setQuestHelperArrow(target: QuestBeaconTarget | null): void {
+    this.questHelperArrow = target;
+    this.minimapDirty = true;
+    this.renderMinimap();
+  }
+
+  setQuestHelperTarget(target: QuestBeaconTarget | null): void {
+    this.setQuestHelperArrow(target);
   }
 
   setFps(fps: number): void {
@@ -1127,7 +1166,7 @@ export class MinimapHud {
       this.lastWildernessLevel = level;
       this.lastWildernessCombat = cLvl;
       if (level > 0) {
-        this.wildernessLevelTextEl.textContent = `Level: ${level}`;
+        this.wildernessLevelTextEl.textContent = t('hud.wilderness', { lvl: level });
         if (cLvl > 0) {
           const minCb = Math.max(3, cLvl - level);
           const maxCb = Math.min(126, cLvl + level);
@@ -1394,6 +1433,69 @@ export class MinimapHud {
       }
     }
 
+    // 0a. Ground Markers mini-tiles on Minimap (when enabled)
+    if (this.groundMarkers.length > 0) {
+      for (let i = 0; i < this.groundMarkers.length; i++) {
+        const gm = this.groundMarkers[i];
+        if (gm.plane !== plane) continue;
+        const dx = (gm.x + 0.5 - selfX) * PX_PER_TILE;
+        const dz = (gm.z + 0.5 - selfZ) * PX_PER_TILE;
+        if (dx * dx + dz * dz > MINIMAP_MAX_DIST_SQ) continue;
+        const sx = Math.round(MINIMAP_HALF + dx * cosYaw - dz * sinYaw);
+        const sy = Math.round(MINIMAP_HALF + dx * sinYaw + dz * cosYaw);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(sx - 2, sy - 2, 5, 5);
+        ctx.fillStyle = gm.color || '#FFD54F';
+        ctx.fillRect(sx - 1, sy - 1, 3, 3);
+      }
+    }
+
+    // 0b. Shortest Path GPS Dotted Trail (on active plane)
+    if (this.shortestPath.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 24, 38, 0.85)';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      let started = false;
+      let lastPt: { sx: number; sy: number } | null = null;
+      for (let i = 0; i < this.shortestPath.length; i++) {
+        const pt = this.shortestPath[i];
+        if (pt.plane !== plane) continue;
+        const dx = (pt.x + 0.5 - selfX) * PX_PER_TILE;
+        const dz = (pt.z + 0.5 - selfZ) * PX_PER_TILE;
+        const sx = MINIMAP_HALF + dx * cosYaw - dz * sinYaw;
+        const sy = MINIMAP_HALF + dx * sinYaw + dz * cosYaw;
+        if (!started) {
+          ctx.moveTo(sx, sy);
+          started = true;
+        } else {
+          ctx.lineTo(sx, sy);
+        }
+        lastPt = { sx, sy };
+      }
+      if (started) {
+        ctx.stroke();
+        ctx.strokeStyle = this.shortestPathColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      if (lastPt) {
+        const dSq = (lastPt.sx - MINIMAP_HALF) ** 2 + (lastPt.sy - MINIMAP_HALF) ** 2;
+        if (dSq <= MINIMAP_MAX_DIST_SQ) {
+          ctx.fillStyle = this.shortestPathColor;
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(lastPt.sx, lastPt.sy, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     // 1. Ground items (Red, hard-capped for 10k hotspot safety, zero allocs)
     const groundItems = this.snapshot.groundItems;
     let drawn = 0;
@@ -1505,6 +1607,33 @@ export class MinimapHud {
       this.lastHintPulse = -1;
     }
 
+    // Quest Helper Flashing Golden Arrow on Minimap (clamped to rim when distant!)
+    if (this.questHelperArrow) {
+      const dx = (this.questHelperArrow.x + 0.5 - selfX) * PX_PER_TILE;
+      const dz = (this.questHelperArrow.z + 0.5 - selfZ) * PX_PER_TILE;
+      let qx = dx * cosYaw - dz * sinYaw;
+      let qy = dx * sinYaw + dz * cosYaw;
+      const qDist = Math.hypot(qx, qy);
+      const maxR = MINIMAP_HALF - 9;
+      if (qDist > maxR && qDist > 0.01) {
+        qx = (qx / qDist) * maxR;
+        qy = (qy / qDist) * maxR;
+      }
+      const ax = Math.round(MINIMAP_HALF + qx);
+      const ay = Math.round(MINIMAP_HALF + qy);
+      const pulse = Math.floor(performance.now() / 360) & 1;
+      ctx.fillStyle = pulse === 0 ? '#FFD848' : '#66EEFF';
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - 4.5, ay - 8);
+      ctx.lineTo(ax + 4.5, ay - 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // Self White Dot dead-center
     ctx.fillStyle = '#000000';
     ctx.fillRect(MINIMAP_HALF - 1, MINIMAP_HALF - 1, 4, 4);
@@ -1515,6 +1644,7 @@ export class MinimapHud {
   }
 
   destroy(): void {
+    this.unsubLang();
     this.root.remove();
     this.xpTrackerEl.remove();
     this.xpDropsLayer.remove();

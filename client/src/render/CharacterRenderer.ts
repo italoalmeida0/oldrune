@@ -66,6 +66,8 @@ const MAX_BODY_MAT_CACHE = 512;
 const CROSSFADE_SEC = 0.12;
 const WALK_START_CROSSFADE_SEC = 0.06;
 const WEAPON_RESET_CROSSFADE_SEC = 0.1;
+const WALK_ANIM_SPEED = 1.05; // Stride-matched upright relaxed walk tempo (1 tile / 0.6s; NEVER slowed-down run!)
+const RUN_ANIM_SPEED = 1.0; // Energetic 2-tile/tick sprint tempo!
 const WALK_ANIM_GRACE_T = 1.42; // ~250ms jitter grace past tick so 200-300ms RTT + ±50ms jitter never flaps walk/run -> idle
 const C0_CONTINUITY_MAX_DIST = 1.25;
 const ANTICIPATION_MAX_LEAD_TILES = 0.65;
@@ -73,6 +75,36 @@ const ANTICIPATION_EXPIRE_MS = 1250; // Covers 300ms RTT + 600ms server tick + �
 const ERR_DECAY_RATE = 14; // Exponential residual error decay (~140ms half-life -> zero hard snaps!)
 const MAX_ABSORB_ERR_TILES = 2.4;
 const TIER2_PARTS_PER_PLAYER = 7; // 0:Body, 1:Limbs, 2:Cape, 3:Helm, 4:Weapon, 5:Shield, 6:BlobShadow
+const SPECTATOR_GHOST_ALPHA = 0.36;
+const SPECTATOR_HOVER_OFFSET_Y = 0.35;
+const SPECTATOR_MAX_FLY_Y_CLAMP = 45;
+
+type SpectatorPlayerState = PlayerPublicState & { spectator?: boolean; flyY?: number };
+
+const TORSO_STYLE_MESHES: readonly (string | null)[] = [
+  null, // 0: Tunic (base Body_Torso + Body_Arms)
+  'torso_vest', // 1: Vest (sleeveless doublet + bare skin Body_Arms)
+  'torso_shirt', // 2: Shirt (collared tunic-shirt + lighter sleeves)
+  'torso_jerkin', // 3: Jerkin (belted adventurer jerkin + darker leather sleeves)
+];
+
+const LEGS_STYLE_MESHES: readonly (string | null)[] = [
+  null, // 0: Trousers (base Body_Legs)
+  'legs_flared', // 1: Flared trousers
+  'legs_breeches', // 2: Renaissance breeches
+  'legs_skirt', // 3: Knee-length pleated medieval skirt/kilt
+];
+
+function adjustHexLuminance(hex: string, scale: number, add: number): string {
+  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  if (clean.length !== 6) return hex;
+  const n = parseInt(clean, 16);
+  if (!Number.isFinite(n)) return hex;
+  const r = Math.max(0, Math.min(255, Math.round(((n >> 16) & 0xff) * scale + add)));
+  const g = Math.max(0, Math.min(255, Math.round(((n >> 8) & 0xff) * scale + add)));
+  const b = Math.max(0, Math.min(255, Math.round((n & 0xff) * scale + add)));
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
 
 export type TickFrameSource = 'self' | 'sector' | 'full';
 export type HomeTeleportPhase = 'draw' | 'read' | 'rise' | 'clear';
@@ -191,17 +223,29 @@ const SKILLING_TEMP_TOOL: Record<string, string> = {
   fish_net: 'wpn_net',
   fish_rod: 'wpn_rod',
   dig_spade: 'wpn_spade',
-  fletch_craft: 'wpn_dagger',
+  fletch_craft: 'wpn_knife',
 };
 
-const TEMP_TOOL_VISUALS: Record<string, { hex: string; metallic: boolean }> = {
-  wpn_axe: { hex: '#8E98A4', metallic: true },
-  wpn_pickaxe: { hex: '#8E98A4', metallic: true },
-  wpn_hammer: { hex: '#7A828C', metallic: true },
-  wpn_dagger: { hex: '#98A2AE', metallic: true },
-  wpn_spade: { hex: '#9BA4B0', metallic: true },
+const TOOL_METAL_TIER_HEX: Readonly<Record<string, string>> = {
+  bronze: '#B0743A',
+  iron: '#8E98A4',
+  steel: '#BCC4CE',
+  black: '#3C3E44',
+  mithril: '#5668A6',
+  adamant: '#4A8054',
+  rune: '#43A6B8',
+  dragon: '#A62020',
+};
+
+const TEMP_TOOL_VISUALS: Record<string, { hex: string; metallic: boolean; metalTier?: string }> = {
+  wpn_axe: { hex: '#B0743A', metallic: true, metalTier: 'bronze' }, // Starter/Tutorial Bronze axe default!
+  wpn_pickaxe: { hex: '#B0743A', metallic: true, metalTier: 'bronze' }, // Starter/Tutorial Bronze pickaxe default!
+  wpn_hammer: { hex: '#7A828C', metallic: true, metalTier: 'iron' },
+  wpn_knife: { hex: '#98A2AE', metallic: true, metalTier: 'iron' },
+  wpn_dagger: { hex: '#98A2AE', metallic: true, metalTier: 'iron' },
+  wpn_spade: { hex: '#9BA4B0', metallic: true, metalTier: 'iron' },
   wpn_rod: { hex: '#8B5A2B', metallic: false },
-  wpn_net: { hex: '#8B5A2B', metallic: false },
+  wpn_net: { hex: '#C6B38E', metallic: false },
 };
 
 const _tmpPos = new Vector3();
@@ -227,11 +271,11 @@ export function osrsFacingToYaw(facing: number): number {
 }
 
 function appearanceKey(a: PlayerAppearance): string {
-  return `${a.gender}:${a.hairStyle}:${a.beardStyle}:${a.skinColor}:${a.hairColor}:${a.torsoColor}:${a.legsColor}:${a.feetColor}`;
+  return `${a.gender}:${a.hairStyle}:${a.beardStyle}:${a.torsoStyle}:${a.legsStyle}:${a.skinColor}:${a.hairColor}:${a.torsoColor}:${a.legsColor}:${a.feetColor}`;
 }
 
-function equipKey(eq: Partial<Record<EquipmentSlot, number>>, tempTool: string): string {
-  return `${eq.head ?? 0}:${eq.cape ?? 0}:${eq.neck ?? 0}:${eq.weapon ?? 0}:${eq.body ?? 0}:${eq.shield ?? 0}:${eq.legs ?? 0}:${eq.feet ?? 0}:${tempTool}`;
+function equipKey(eq: Partial<Record<EquipmentSlot, number>>, tempTool: string, tempToolTint = ''): string {
+  return `${eq.head ?? 0}:${eq.cape ?? 0}:${eq.neck ?? 0}:${eq.weapon ?? 0}:${eq.body ?? 0}:${eq.shield ?? 0}:${eq.legs ?? 0}:${eq.feet ?? 0}:${tempTool}:${tempToolTint}`;
 }
 
 const EQUIP_MESH_ALIASES: Record<string, string> = {
@@ -343,6 +387,7 @@ interface AttachedEquipEntry {
   mesh: Mesh3D;
   equipId: string;
   sharedMat: boolean;
+  opaqueMat: Material3D;
 }
 
 interface Tier1RigInstance {
@@ -354,6 +399,7 @@ interface Tier1RigInstance {
   boneSockets: BoneSocketRig | null;
   bodyMeshes: Map<string, Mesh3D>;
   baseBodyMaterials: Map<string, Material3D>;
+  opaqueBodyMaterials: Map<string, Material3D>;
   attachedMeshes: Map<string, AttachedEquipEntry>;
   currentAnim: string;
   oneShotPlaying: boolean;
@@ -363,6 +409,7 @@ interface Tier1RigInstance {
   capeBillowAngle: number;
   lastAppearanceKey: string;
   lastEquipKey: string;
+  spectatorGhostApplied: boolean;
   assignedPlayerId: number | null;
 }
 
@@ -419,6 +466,9 @@ export interface TrackedPlayerVisual {
   weaponIsMetal: boolean;
   shieldTintHex: string | null;
   shieldIsMetal: boolean;
+  // Known tool metal tiers remembered when wielding an axe/pickaxe (so inventory skilling preserves real tier!)
+  knownAxeTier?: { hex: string; tier: string };
+  knownPickaxeTier?: { hex: string; tier: string };
   // Combat HP bar persistence
   lastCombatMs: number;
 }
@@ -456,6 +506,7 @@ export class CharacterRenderer {
   private readonly rigPool: Tier1RigInstance[] = [];
   private readonly bodyMatCache = new Map<string, Material3D>();
   private readonly equipMatCache = new Map<string, Material3D>();
+  private readonly spectatorGhostMatCache = new Map<Material3D, Material3D>();
   private readonly visibleCandidatesBuf: VisibleCandidateSlot[] = [];
   private readonly candidateSlotPool: VisibleCandidateSlot[] = [];
   private selfId = 0;
@@ -463,6 +514,13 @@ export class CharacterRenderer {
   private lastFrameTier1Swaps = 0;
   private lastSelfRan = true;
   private localAnticipation: LocalWalkAnticipation | null = null;
+  // Admin Spectator translucent ghost-fly override (synced from GameRenderer or self tick payload!)
+  private selfSpectatorOverride: boolean | null = null;
+  private selfSpectatorFlyY = 0;
+  private selfSpectatorPose: { worldX: number; worldZ: number; yaw?: number } | null = null;
+  // Optional self inventory skilling tool tiers (e.g. Bronze..Dragon axe/pickaxe when not wielded in hand)
+  private selfAxeTier: { hex: string; tier: string } | null = null;
+  private selfPickaxeTier: { hex: string; tier: string } | null = null;
   // Adaptive server tick cadence & jitter EMA (silky movement at 200-300ms RTT + ±50ms jitter!)
   private lastCadenceTick = -1;
   private lastCadenceMs = 0;
@@ -487,6 +545,7 @@ export class CharacterRenderer {
   private tier1Count = 0;
   private tier2Count = 0;
   private shadowsEnabled = true;
+  private hideOtherPlayers = false;
   private disposed = false;
   private unsubAssets: (() => void) | null = null;
 
@@ -827,7 +886,11 @@ export class CharacterRenderer {
       this.tier2Batch.setGeometryAt(base + 1, human.tier2HeadSkinGeometry);
     }
 
-    // Clear & destroy old cached body/equipment materials (real GLB PBR materials replace fallbacks)
+    // Clear & destroy old cached body/equipment/ghost materials (real GLB PBR materials replace fallbacks)
+    for (const mat of this.spectatorGhostMatCache.values()) {
+      mat.destroy();
+    }
+    this.spectatorGhostMatCache.clear();
     for (const mat of this.bodyMatCache.values()) {
       mat.destroy();
     }
@@ -852,11 +915,14 @@ export class CharacterRenderer {
         const tracked = this.players.get(assignedId);
         if (tracked) {
           tracked.rig = fresh;
-          fresh.container.visible = tracked.tier === 1;
+          fresh.container.visible = tracked.tier === 1 && (!this.hideOtherPlayers || assignedId === this.selfId);
           fresh.container.position.set(tracked.worldX, tracked.worldY, tracked.worldZ);
           fresh.modelRoot.rotation.y = tracked.currentYaw;
-          this.syncRigAppearanceAndEquipment(fresh, tracked);
-          this.playRigAnim(fresh, tracked.state.dead ? 'death' : tracked.lastAnimId || 'idle', true);
+          const isSpectatingSelf =
+            assignedId === this.selfId &&
+            (this.selfSpectatorOverride ?? Boolean((tracked.state as SpectatorPlayerState).spectator));
+          this.syncRigAppearanceAndEquipment(fresh, tracked, isSpectatingSelf);
+          this.playRigAnim(fresh, isSpectatingSelf ? 'idle' : tracked.state.dead ? 'death' : tracked.lastAnimId || 'idle', true);
           if (fresh.boneSockets) syncBoneSockets(fresh.boneSockets);
         }
       }
@@ -959,6 +1025,7 @@ export class CharacterRenderer {
       boneSockets,
       bodyMeshes,
       baseBodyMaterials,
+      opaqueBodyMaterials: new Map(baseBodyMaterials),
       attachedMeshes: new Map(),
       currentAnim: '',
       oneShotPlaying: false,
@@ -968,6 +1035,7 @@ export class CharacterRenderer {
       capeBillowAngle: 0.08,
       lastAppearanceKey: '',
       lastEquipKey: '',
+      spectatorGhostApplied: false,
       assignedPlayerId: null,
     };
 
@@ -984,7 +1052,7 @@ export class CharacterRenderer {
     rig.fader?.stopAll();
     for (const entry of rig.attachedMeshes.values()) {
       if (!entry.sharedMat) {
-        entry.mesh.material.destroy();
+        entry.opaqueMat.destroy();
       }
     }
     rig.attachedMeshes.clear();
@@ -996,6 +1064,7 @@ export class CharacterRenderer {
       }
     }
     rig.baseBodyMaterials.clear();
+    rig.opaqueBodyMaterials.clear();
     rig.bodyMeshes.clear();
 
     parent.removeChild(rig.container);
@@ -1031,6 +1100,9 @@ export class CharacterRenderer {
 
   private releaseRig(tracked: TrackedPlayerVisual): void {
     if (!tracked.rig) return;
+    if (tracked.rig.spectatorGhostApplied) {
+      this.applyRigSpectatorGhostState(tracked.rig, false);
+    }
     tracked.rig.assignedPlayerId = null;
     tracked.rig.container.visible = false;
     tracked.rig = null;
@@ -1050,8 +1122,158 @@ export class CharacterRenderer {
   public setActivePlane(plane: Plane): void {
     if (this.activePlane !== plane) {
       this.localAnticipation = null;
+      const self = this.players.get(this.selfId);
+      if (self) self.lastCombatMs = 0;
     }
     this.activePlane = plane;
+  }
+
+  /**
+   * RuneLite Entity Hider: hide all remote players (Tier-1 + Tier-2 + overlays) while keeping selfId visible!
+   */
+  public setHideOtherPlayers(hide: boolean): void {
+    const next = Boolean(hide);
+    if (this.hideOtherPlayers === next) return;
+    this.hideOtherPlayers = next;
+    if (next) {
+      for (const tracked of this.players.values()) {
+        if (tracked.state.id === this.selfId) continue;
+        if (tracked.activeHomeTpPhase !== null) {
+          tracked.activeHomeTpPhase = null;
+          this.onHomeTeleportPhase?.(
+            tracked.state.id,
+            tracked.worldX,
+            tracked.worldY,
+            tracked.worldZ,
+            'clear',
+            tracked.currentYaw
+          );
+        }
+        if (tracked.rig) this.releaseRig(tracked);
+        tracked.tier = 0;
+      }
+      for (let i = 0; i < this.tier2Count; i++) {
+        const base = i * TIER2_PARTS_PER_PLAYER;
+        for (let p = 0; p < TIER2_PARTS_PER_PLAYER; p++) {
+          this.setTier2SlotVisible(base + p, false);
+        }
+      }
+      this.tier2Batch.visible = false;
+      this.tier2Count = 0;
+    }
+  }
+
+  public isHideOtherPlayers(): boolean {
+    return this.hideOtherPlayers;
+  }
+
+  /**
+   * Admin Spectator Ghost Fly hook (called by GameRenderer.setSpectatorState or inferred from self tick payload).
+   */
+  public setSelfSpectatorState(enabled: boolean, flyY = 0): void {
+    this.setSelfSpectatorPose(enabled, flyY);
+  }
+
+  /**
+   * 60 FPS client-predicted free-fly pose & state hook while Admin Spectator Mode is active (#922).
+   */
+  public setSelfSpectatorPose(
+    enabled: boolean,
+    flyY = 0,
+    worldX?: number,
+    worldZ?: number,
+    yaw?: number
+  ): void {
+    const next = Boolean(enabled);
+    this.selfSpectatorOverride = next;
+    if (next) {
+      this.localAnticipation = null;
+      if (Number.isFinite(flyY)) {
+        this.selfSpectatorFlyY = Math.max(0, Math.min(SPECTATOR_MAX_FLY_Y_CLAMP, flyY));
+      }
+      if (worldX !== undefined && worldZ !== undefined && Number.isFinite(worldX) && Number.isFinite(worldZ)) {
+        this.selfSpectatorPose = {
+          worldX,
+          worldZ,
+          yaw: yaw !== undefined && Number.isFinite(yaw) ? yaw : undefined,
+        };
+      }
+    } else {
+      this.selfSpectatorFlyY = 0;
+      this.selfSpectatorPose = null;
+    }
+  }
+
+  /**
+   * Optional hook to set the local player's best inventory axe/pickaxe metal tier (bronze..dragon)
+   * so unequipped skilling tools honor real metal tier tint instead of defaulting to starter bronze!
+   */
+  public setSelfSkillingToolTier(tool: 'axe' | 'pickaxe', metalTier: string | null, hexOverride?: string): void {
+    const tierKey = metalTier ?? '';
+    const resolved =
+      metalTier || hexOverride
+        ? {
+            tier: metalTier ?? 'bronze',
+            hex:
+              hexOverride ??
+              TOOL_METAL_TIER_HEX[tierKey] ??
+              (METAL_TIER_COLORS as Readonly<Record<string, string>>)[tierKey] ??
+              '#B0743A',
+          }
+        : null;
+    if (tool === 'axe') {
+      this.selfAxeTier = resolved;
+      if (resolved === null) {
+        const self = this.players.get(this.selfId);
+        if (self) self.knownAxeTier = undefined;
+      }
+    } else {
+      this.selfPickaxeTier = resolved;
+      if (resolved === null) {
+        const self = this.players.get(this.selfId);
+        if (self) self.knownPickaxeTier = undefined;
+      }
+    }
+  }
+
+  public isSelfSpectatorGhostActive(): boolean {
+    if (this.selfSpectatorOverride !== null) return this.selfSpectatorOverride;
+    const self = this.players.get(this.selfId);
+    return Boolean(self && (self.state as SpectatorPlayerState).spectator);
+  }
+
+  private getSpectatorGhostMaterial(srcMat: Material3D): Material3D {
+    const cached = this.spectatorGhostMatCache.get(srcMat);
+    if (cached && !cached.destroyed) return cached;
+    const ghost = srcMat.clone({
+      alphaMode: 'blend',
+      alpha: SPECTATOR_GHOST_ALPHA,
+    });
+    this.spectatorGhostMatCache.set(srcMat, ghost);
+    return ghost;
+  }
+
+  private applyRigSpectatorGhostState(rig: Tier1RigInstance, ghost: boolean): void {
+    const allowShadow = !ghost && rig.assignedPlayerId !== -1 && this.shadowsEnabled;
+    if (rig.shadowMesh) {
+      rig.shadowMesh.visible = !ghost && !this.shadowsEnabled;
+    }
+    for (const [partName, mesh] of rig.bodyMeshes) {
+      const opaque = rig.opaqueBodyMaterials.get(partName) ?? rig.baseBodyMaterials.get(partName);
+      if (opaque) {
+        mesh.material = ghost ? this.getSpectatorGhostMaterial(opaque) : opaque;
+      }
+      mesh.castShadow = allowShadow;
+      mesh.receiveShadow = allowShadow;
+      mesh.invalidate();
+    }
+    for (const entry of rig.attachedMeshes.values()) {
+      entry.mesh.material = ghost ? this.getSpectatorGhostMaterial(entry.opaqueMat) : entry.opaqueMat;
+      entry.mesh.castShadow = allowShadow;
+      entry.mesh.receiveShadow = allowShadow;
+      entry.mesh.invalidate();
+    }
+    rig.spectatorGhostApplied = ghost;
   }
 
   /**
@@ -1229,13 +1451,14 @@ export class CharacterRenderer {
     // Update Tier-1 rigs (call mesh.invalidate() when changing receiveShadow per @pixi/3d docs!)
     for (let i = 0; i < this.rigPool.length; i++) {
       const rig = this.rigPool[i];
+      const allowShadow = enabled && !rig.spectatorGhostApplied;
       if (rig.shadowMesh) {
-        rig.shadowMesh.visible = !enabled;
+        rig.shadowMesh.visible = !enabled && !rig.spectatorGhostApplied;
       }
       rig.modelRoot.traverse((node) => {
         if (node instanceof Mesh3D) {
-          node.castShadow = enabled;
-          node.receiveShadow = enabled;
+          node.castShadow = allowShadow;
+          node.receiveShadow = allowShadow;
           node.invalidate();
         }
       });
@@ -1295,6 +1518,19 @@ export class CharacterRenderer {
       const nextWeaponId = p.visibleEquip.weapon ?? 0;
       const nextShieldId = p.visibleEquip.shield ?? 0;
       const holdingBow = isBowWeaponNumId(nextWeaponId);
+      const equippedWpnItem = nextWeaponId ? getItemByNumericId(nextWeaponId) : undefined;
+      const equippedWpnMesh = resolveEquipMeshId(equippedWpnItem?.equipMeshId);
+      const equippedToolTier =
+        equippedWpnItem && (equippedWpnMesh === 'wpn_axe' || equippedWpnMesh === 'wpn_pickaxe')
+          ? {
+              tier: equippedWpnItem.metalTier || 'bronze',
+              hex:
+                equippedWpnItem.colorHex ??
+                TOOL_METAL_TIER_HEX[equippedWpnItem.metalTier] ??
+                METAL_TIER_COLORS[equippedWpnItem.metalTier] ??
+                '#B0743A',
+            }
+          : null;
 
       if (!tracked) {
         const yaw = osrsFacingToYaw(p.facing);
@@ -1306,8 +1542,13 @@ export class CharacterRenderer {
             ? p.animId
             : null;
         const movingStep = p.prevX !== p.x || p.prevZ !== p.z;
+        const initialRan =
+          movingStep &&
+          p.ran &&
+          (((p.midX !== p.prevX || p.midZ !== p.prevZ) && (p.x !== p.midX || p.z !== p.midZ)) ||
+            Math.max(Math.abs(p.x - p.prevX), Math.abs(p.z - p.prevZ)) >= 2);
         if (isSelf && movingStep) {
-          this.lastSelfRan = p.ran;
+          this.lastSelfRan = initialRan;
         }
         tracked = {
           state: p,
@@ -1328,7 +1569,7 @@ export class CharacterRenderer {
           serverCurrX: p.x,
           serverCurrZ: p.z,
           wasMovingStep: false,
-          ran: p.ran,
+          ran: initialRan,
           plane: p.plane,
           tickStartMs: now,
           worldX: destWorldX,
@@ -1359,14 +1600,19 @@ export class CharacterRenderer {
           weaponIsMetal: weaponVis?.metallic ?? false,
           shieldTintHex: shieldVis?.hex ?? null,
           shieldIsMetal: shieldVis?.metallic ?? false,
+          knownAxeTier: equippedWpnMesh === 'wpn_axe' && equippedToolTier ? equippedToolTier : undefined,
+          knownPickaxeTier: equippedWpnMesh === 'wpn_pickaxe' && equippedToolTier ? equippedToolTier : undefined,
           lastCombatMs: p.inCombat || p.hp < p.maxHp ? now : 0,
         };
         this.players.set(p.id, tracked);
       } else {
-        // Never allow a stale v3 sector frame to overwrite self's fresher v4 state/animId/animSeq!
+        // Never allow a stale v3 sector frame to overwrite self's fresher v4 state/animId/animSeq or active spectator ghost!
         // Epoch-safe: if tick jumped backward by >50 (e.g. server restart/reconnect), allow new epoch through!
+        const prevSpectatorState = tracked.state as SpectatorPlayerState;
+        const selfSpectatorActive =
+          isSelf && (this.selfSpectatorOverride === true || this.selfSpectatorPose !== null || Boolean(prevSpectatorState.spectator));
         const selfSectorTickLag = tracked.lastMoveTick - tick;
-        if (isSelf && source === 'sector' && selfSectorTickLag >= 0 && selfSectorTickLag <= 50) {
+        if (isSelf && source === 'sector' && (selfSpectatorActive || (selfSectorTickLag >= 0 && selfSectorTickLag <= 50))) {
           tracked.lastSeenTick = tick;
           continue;
         }
@@ -1377,14 +1623,37 @@ export class CharacterRenderer {
         }
         tracked.lastHp = p.hp;
 
-        // Preserve previously known name, appearance & admin badge if delta packet omitted metadata
+        // Preserve previously known name, appearance, admin badge & active spectator flags if delta/sector packet omitted them
         const mergedAppearance = p.name.length > 0 ? p.appearance : tracked.state.appearance;
         const mergedName = p.name.length > 0 ? p.name : tracked.state.name;
         const mergedIsAdmin = p.isAdmin ?? tracked.state.isAdmin;
-        const mergedState: PlayerPublicState =
-          p.name.length > 0 && p.isAdmin !== undefined
+        const incomingSpec = p as SpectatorPlayerState;
+        const preserveSpectator =
+          isSelf &&
+          incomingSpec.spectator === undefined &&
+          (source === 'sector' || this.selfSpectatorOverride === true || this.selfSpectatorPose !== null) &&
+          (this.selfSpectatorOverride === true || Boolean(prevSpectatorState.spectator));
+        const mergedState: SpectatorPlayerState =
+          p.name.length > 0 && p.isAdmin !== undefined && !preserveSpectator
             ? p
-            : { ...p, name: mergedName, appearance: mergedAppearance, isAdmin: mergedIsAdmin };
+            : {
+                ...p,
+                name: mergedName,
+                appearance: mergedAppearance,
+                isAdmin: mergedIsAdmin,
+                ...(preserveSpectator
+                  ? {
+                      spectator: true,
+                      flyY: this.selfSpectatorOverride === true ? this.selfSpectatorFlyY : prevSpectatorState.flyY,
+                    }
+                  : {}),
+              };
+
+        if (equippedWpnMesh === 'wpn_axe' && equippedToolTier) {
+          tracked.knownAxeTier = equippedToolTier;
+        } else if (equippedWpnMesh === 'wpn_pickaxe' && equippedToolTier) {
+          tracked.knownPickaxeTier = equippedToolTier;
+        }
 
         const weaponOrShieldChanged =
           nextWeaponId !== tracked.lastWeaponId || nextShieldId !== tracked.lastShieldId;
@@ -1403,7 +1672,14 @@ export class CharacterRenderer {
         tracked.shieldIsMetal = shieldVis?.metallic ?? false;
         tracked.lastSeenTick = tick;
 
-        if (p.inCombat || p.hp < p.maxHp) {
+        const planeChanged = tracked.plane !== p.plane;
+        const teleportedFar =
+          Math.hypot(p.x - tracked.currX, p.z - tracked.currZ) > 20 ||
+          Math.hypot(p.x - p.prevX, p.z - p.prevZ) > 20;
+        if (isSelf && (planeChanged || teleportedFar)) {
+          // Immediately clear lingering overhead HP bar on ladder/stair/dungeon/spell transitions (#968)!
+          tracked.lastCombatMs = 0;
+        } else if (p.inCombat || p.hp < p.maxHp) {
           tracked.lastCombatMs = now;
         }
 
@@ -1438,8 +1714,14 @@ export class CharacterRenderer {
           tracked.serverCurrX = p.x;
           tracked.serverCurrZ = p.z;
 
+          const isTwoTileSprint =
+            serverMoved &&
+            p.ran &&
+            (((p.midX !== p.prevX || p.midZ !== p.prevZ) && (p.x !== p.midX || p.z !== p.midZ)) ||
+              Math.max(Math.abs(p.x - p.prevX), Math.abs(p.z - p.prevZ)) >= 2);
+
           if (isSelf && serverMoved) {
-            this.lastSelfRan = p.ran;
+            this.lastSelfRan = isTwoTileSprint;
           }
 
           // If local walk anticipation is active on self and this tick is still stationary at the click origin
@@ -1515,7 +1797,8 @@ export class CharacterRenderer {
               tracked.midZ = p.midZ;
               tracked.currX = p.x;
               tracked.currZ = p.z;
-              tracked.ran = p.ran;
+              // Strictly run ONLY on true 2-tile sprint ticks; 1-tile walk & final 1-tile step play crisp relaxed 'walk'!
+              tracked.ran = isTwoTileSprint;
               tracked.wasMovingStep = serverMoved;
 
               if (serverMoved) {
@@ -1689,208 +1972,285 @@ export class CharacterRenderer {
   }
 
   /**
-   * Apply Makeover appearance colors + hair/beard + bone-attached equipment meshes to a Tier-1 rig.
+   * Apply Makeover appearance colors + hair/beard/torsoStyle/legsStyle + bone-attached equipment meshes to a Tier-1 rig.
    */
-  private syncRigAppearanceAndEquipment(rig: Tier1RigInstance, tracked: TrackedPlayerVisual): void {
+  private syncRigAppearanceAndEquipment(
+    rig: Tier1RigInstance,
+    tracked: TrackedPlayerVisual,
+    spectatorGhost = false
+  ): void {
     const app = tracked.state.appearance ?? DEFAULT_APPEARANCE;
     const equip = tracked.state.visibleEquip ?? {};
     const tempTool = this.resolveTempSkillingTool(tracked, rig);
+    const tempToolVisual = tempTool ? this.resolveTempToolVisual(tempTool, tracked) : null;
     const aKey = appearanceKey(app);
-    const eKey = equipKey(equip, tempTool);
+    const eKey = equipKey(equip, tempTool, tempToolVisual ? `${tempToolVisual.meshId}:${tempToolVisual.hex}` : '');
 
     const equipChanged = rig.lastEquipKey !== eKey;
     const appChanged = rig.lastAppearanceKey !== aKey;
-    if (!appChanged && !equipChanged) return;
+    const ghostChanged = rig.spectatorGhostApplied !== spectatorGhost;
+    if (!appChanged && !equipChanged && !ghostChanged) return;
 
-    // 1. Recolor Body_* makeover submeshes via shared bodyMatCache (maximizes BonePit auto-instancing!)
-    const skinHex = SKIN_COLORS[app.skinColor] ?? SKIN_COLORS[2];
-    const hairHex = HAIR_COLORS[app.hairColor] ?? HAIR_COLORS[0];
-    const torsoHex = TORSO_COLORS[app.torsoColor] ?? TORSO_COLORS[0];
-    const legsHex = LEGS_COLORS[app.legsColor] ?? LEGS_COLORS[0];
-    const feetHex = FEET_COLORS[app.feetColor] ?? FEET_COLORS[0];
+    if (appChanged || equipChanged) {
+      // 1. Recolor Body_* makeover submeshes via shared bodyMatCache (maximizes BonePit auto-instancing!)
+      const skinHex = SKIN_COLORS[app.skinColor] ?? SKIN_COLORS[2];
+      const hairHex = HAIR_COLORS[app.hairColor] ?? HAIR_COLORS[0];
+      const torsoHex = TORSO_COLORS[app.torsoColor] ?? TORSO_COLORS[0];
+      const legsHex = LEGS_COLORS[app.legsColor] ?? LEGS_COLORS[0];
+      const feetHex = FEET_COLORS[app.feetColor] ?? FEET_COLORS[0];
 
-    const setPartMaterial = (name: string, hex: string, metallic = false) => {
-      const m = rig.bodyMeshes.get(name);
-      const baseMat = rig.baseBodyMaterials.get(name);
-      if (!m || !baseMat) return;
-      m.material = this.getSharedBodyMaterial(name, baseMat, hex, metallic);
-    };
+      const setPartMaterial = (name: string, hex: string, metallic = false) => {
+        const m = rig.bodyMeshes.get(name);
+        const baseMat = rig.baseBodyMaterials.get(name);
+        if (!m || !baseMat) return;
+        const opaque = this.getSharedBodyMaterial(name, baseMat, hex, metallic);
+        rig.opaqueBodyMaterials.set(name, opaque);
+        m.material = spectatorGhost ? this.getSpectatorGhostMaterial(opaque) : opaque;
+      };
 
-    // If wearing Platebody/Chainbody/D'hide/Robe, tint underlying Body_Torso & Body_Arms so starter shirt NEVER bleeds out!
-    const bodyItem = equip.body ? getItemByNumericId(equip.body) : undefined;
-    const bodyMeshId = resolveEquipMeshId(bodyItem?.equipMeshId);
-    const isArmoredBody = Boolean(
-      bodyMeshId === 'armor_platebody' || bodyMeshId === 'armor_chainbody' || bodyMeshId === 'armor_dhide'
-    );
-    const isRobeBody = Boolean(bodyMeshId === 'robe_top');
-    const bodyTint =
-      isArmoredBody || isRobeBody
-        ? (bodyItem?.colorHex ?? (bodyItem ? METAL_TIER_COLORS[bodyItem.metalTier] : undefined) ?? torsoHex)
-        : torsoHex;
-    const bodyMetal =
-      isArmoredBody &&
-      bodyItem !== undefined &&
-      isMetallicEquipment(bodyItem.metalTier, bodyMeshId, bodyItem.id);
+      // If wearing Platebody/Chainbody/D'hide/Robe, tint underlying Body_Torso & Body_Arms so starter shirt NEVER bleeds out!
+      const bodyItem = equip.body ? getItemByNumericId(equip.body) : undefined;
+      const bodyMeshId = resolveEquipMeshId(bodyItem?.equipMeshId);
+      const hasEquippedBody = Boolean(bodyItem && bodyMeshId);
+      const isArmoredBody = Boolean(
+        bodyMeshId === 'armor_platebody' || bodyMeshId === 'armor_chainbody' || bodyMeshId === 'armor_dhide'
+      );
+      const isRobeBody = Boolean(bodyMeshId === 'robe_top');
+      const bodyTint =
+        isArmoredBody || isRobeBody
+          ? (bodyItem?.colorHex ?? (bodyItem ? METAL_TIER_COLORS[bodyItem.metalTier] : undefined) ?? torsoHex)
+          : torsoHex;
+      const bodyMetal =
+        isArmoredBody &&
+        bodyItem !== undefined &&
+        isMetallicEquipment(bodyItem.metalTier, bodyMeshId, bodyItem.id);
 
-    const feetItem = equip.feet ? getItemByNumericId(equip.feet) : undefined;
-    const feetMeshId = resolveEquipMeshId(feetItem?.equipMeshId);
-    const bootTint = feetItem
-      ? (feetItem.colorHex ?? METAL_TIER_COLORS[feetItem.metalTier] ?? feetHex)
-      : feetHex;
-    const bootMetal = feetItem ? isMetallicEquipment(feetItem.metalTier, feetMeshId, feetItem.id) : false;
-
-    setPartMaterial('Body_Skin', skinHex, false);
-    setPartMaterial('Body_Hands', skinHex, false);
-    setPartMaterial('Body_Torso', bodyTint, bodyMetal);
-    setPartMaterial('Body_Arms', bodyTint, bodyMetal);
-    setPartMaterial('Body_Legs', legsHex, false);
-    setPartMaterial('Body_Boots', bootTint, bootMetal);
-    setPartMaterial('Body_Hair', hairHex, false);
-
-    // Subtle authentic OSRS female slender silhouette
-    if (app.gender === 1) {
-      rig.modelRoot.scale.set(0.92, 0.98, 0.94);
-    } else {
-      rig.modelRoot.scale.set(1, 1, 1);
-    }
-
-    // 2. Resolve equipped headgear / armor / weapons / shields / cape
-    const headItem = equip.head ? getItemByNumericId(equip.head) : undefined;
-    const headMeshId = resolveEquipMeshId(headItem?.equipMeshId);
-    const hidesHair = Boolean(
-      headMeshId === 'helm_full' ||
-        headMeshId === 'helm_med' ||
-        headMeshId === 'helm_barrows' ||
-        headMeshId === 'helm_slayer' ||
-        headMeshId === 'hat_wizard' ||
-        headMeshId === 'hat_chef' ||
-        headMeshId === 'coif_leather'
-    );
-    const hidesBeard = headMeshId === 'helm_full' || headMeshId === 'helm_barrows' || headMeshId === 'helm_slayer';
-
-    // Hide base Body_Hair if we have equipment_pack hair OR a helmet/hat covering the head
-    const baseHairMesh = rig.bodyMeshes.get('Body_Hair');
-    if (baseHairMesh) {
-      baseHairMesh.visible = !hidesHair && !this.assets.isEquipmentLoaded();
-    }
-
-    // Hair attachment from equipment_pack.glb
-    const hairId = HAIR_STYLE_NAMES[app.hairStyle] ?? 'hair_short';
-    if (!hidesHair && this.assets.isEquipmentLoaded()) {
-      this.setSlotAttachment(rig, 'hair', hairId, hairHex);
-    } else {
-      this.clearSlotAttachment(rig, 'hair');
-    }
-
-    // Beard attachment (male only, hidden by full helm)
-    if (app.gender === 0 && app.beardStyle > 0 && !hidesBeard && this.assets.isEquipmentLoaded()) {
-      const beardMesh = this.setSlotAttachment(rig, 'beard', 'beard_full', hairHex);
-      if (beardMesh) {
-        if (app.beardStyle === 2) {
-          beardMesh.scale.set(0.9, 0.55, 0.9);
-        } else {
-          beardMesh.scale.set(1, 1, 1);
+      // Distinct arm styling per Makeover torsoStyle when unarmored:
+      // 0=Tunic (matching torso), 1=Vest (bare skin arms!), 2=Shirt (lighter sleeves), 3=Jerkin (darkened leather sleeves)
+      const torsoStyleIdx = Math.max(0, Math.min(TORSO_STYLE_MESHES.length - 1, app.torsoStyle | 0));
+      let armsTint = bodyTint;
+      if (!hasEquippedBody) {
+        if (torsoStyleIdx === 1) {
+          armsTint = skinHex;
+        } else if (torsoStyleIdx === 2) {
+          armsTint = adjustHexLuminance(torsoHex, 1.24, 24);
+        } else if (torsoStyleIdx === 3) {
+          armsTint = adjustHexLuminance(torsoHex, 0.68, -8);
         }
       }
-    } else {
-      this.clearSlotAttachment(rig, 'beard');
-    }
 
-    const validTempTool = tempTool && this.getResolvedEquipAsset(tempTool) ? tempTool : '';
-    const weaponItemObj = equip.weapon ? getItemByNumericId(equip.weapon) : undefined;
-    const equippedWeaponMeshId = resolveEquipMeshId(weaponItemObj?.equipMeshId);
-    const usingTempSkillingOverride =
-      validTempTool.length > 0 &&
-      (!equippedWeaponMeshId || !this.matchesSkillingTool(equippedWeaponMeshId, validTempTool));
+      const legsItem = equip.legs ? getItemByNumericId(equip.legs) : undefined;
+      const legsMeshId = resolveEquipMeshId(legsItem?.equipMeshId);
+      const hasEquippedLegs = Boolean(legsItem && legsMeshId);
 
-    // Equipment slots (all 59+ equipment_pack.glb meshes + procedural 3D Spade; temp skilling tools hide Weapon_R & Shield_L!)
-    for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
-      const slot = VISIBLE_EQUIP_SLOTS[s];
-      const numId = equip[slot];
+      const feetItem = equip.feet ? getItemByNumericId(equip.feet) : undefined;
+      const feetMeshId = resolveEquipMeshId(feetItem?.equipMeshId);
+      const bootTint = feetItem
+        ? (feetItem.colorHex ?? METAL_TIER_COLORS[feetItem.metalTier] ?? feetHex)
+        : feetHex;
+      const bootMetal = feetItem ? isMetallicEquipment(feetItem.metalTier, feetMeshId, feetItem.id) : false;
 
-      // During skilling (dig_spade, mine, woodcut, fish, smith, fletch_craft):
-      // ALWAYS hide Shield_L (incl. twin Dragon Claws & shields) and swap Weapon_R to the clean tool!
-      if (validTempTool && slot === 'shield') {
-        this.clearSlotAttachment(rig, 'shield');
-        continue;
+      setPartMaterial('Body_Skin', skinHex, false);
+      setPartMaterial('Body_Hands', skinHex, false);
+      setPartMaterial('Body_Torso', bodyTint, bodyMetal);
+      setPartMaterial('Body_Arms', armsTint, hasEquippedBody ? bodyMetal : false);
+      setPartMaterial('Body_Legs', legsHex, false);
+      setPartMaterial('Body_Boots', bootTint, bootMetal);
+      setPartMaterial('Body_Hair', hairHex, false);
+
+      // Distinct graceful female silhouette proportions (synced with applyTier1ProceduralPolish!)
+      if (app.gender === 1) {
+        rig.modelRoot.scale.set(0.89, 0.97, 0.91);
+      } else {
+        rig.modelRoot.scale.set(1, 1, 1);
       }
-      if (slot === 'weapon' && usingTempSkillingOverride) {
-        const toolVis = TEMP_TOOL_VISUALS[validTempTool] ?? { hex: '#8E98A4', metallic: true };
-        this.setSlotAttachment(rig, 'weapon', validTempTool, toolVis.hex, toolVis.metallic);
-        continue;
+
+      // 2. Resolve equipped headgear / armor / weapons / shields / cape
+      const headItem = equip.head ? getItemByNumericId(equip.head) : undefined;
+      const headMeshId = resolveEquipMeshId(headItem?.equipMeshId);
+      const hidesHair = Boolean(
+        headMeshId === 'helm_full' ||
+          headMeshId === 'helm_med' ||
+          headMeshId === 'helm_barrows' ||
+          headMeshId === 'helm_slayer' ||
+          headMeshId === 'hat_wizard' ||
+          headMeshId === 'hat_chef' ||
+          headMeshId === 'coif_leather'
+      );
+      const hidesBeard = headMeshId === 'helm_full' || headMeshId === 'helm_barrows' || headMeshId === 'helm_slayer';
+
+      // Hair style: hairStyle === 4 ('hair_bald') genuinely hides BOTH Body_Hair & 'hair' slot attachment!
+      const hairId = HAIR_STYLE_NAMES[app.hairStyle] ?? 'hair_short';
+      const isBald = app.hairStyle === 4 || hairId === 'hair_bald';
+      const baseHairMesh = rig.bodyMeshes.get('Body_Hair');
+      if (baseHairMesh) {
+        baseHairMesh.visible = !hidesHair && !isBald && !this.assets.isEquipmentLoaded();
       }
 
-      // Twin Dragon Claws: attach matching left-hand claw on Shield_L whenever wielding Dragon Claws!
-      if (slot === 'shield' && !numId && equippedWeaponMeshId === 'wpn_dragon_claws' && weaponItemObj) {
-        const leftClawId = this.getResolvedEquipAsset('wpn_dragon_claws_l')
-          ? 'wpn_dragon_claws_l'
-          : 'wpn_dragon_claws';
-        const tintHex = weaponItemObj.colorHex ?? METAL_TIER_COLORS[weaponItemObj.metalTier] ?? '#8C1D1D';
-        const leftMesh = this.setSlotAttachment(
+      if (!hidesHair && !isBald && this.assets.isEquipmentLoaded()) {
+        this.setSlotAttachment(rig, 'hair', hairId, hairHex, false, undefined, undefined, 'Head');
+      } else {
+        this.clearSlotAttachment(rig, 'hair');
+      }
+
+      // Beard attachment (male only; 0=Clean, 1=beard_full, 2=beard_trimmed w/ scaled beard_full fallback)
+      if (app.gender === 0 && app.beardStyle > 0 && !hidesBeard && this.assets.isEquipmentLoaded()) {
+        const wantTrimmed = app.beardStyle === 2;
+        const hasTrimmedMesh = wantTrimmed && Boolean(this.getResolvedEquipAsset('beard_trimmed'));
+        const beardMeshId = hasTrimmedMesh ? 'beard_trimmed' : 'beard_full';
+        const beardMesh = this.setSlotAttachment(
           rig,
-          'shield',
-          leftClawId,
-          tintHex,
-          true,
-          weaponItemObj.metalTier,
-          weaponItemObj.id,
-          'Shield_L'
+          'beard',
+          beardMeshId,
+          hairHex,
+          false,
+          undefined,
+          undefined,
+          'Head'
         );
-        if (leftMesh && leftClawId === 'wpn_dragon_claws') {
-          // Graceful mirror fallback if wpn_dragon_claws_l isn't loaded yet
-          leftMesh.scale.set(-1, 1, 1);
-          leftMesh.rotation.set(-0.3, 0, 0);
+        if (beardMesh) {
+          if (wantTrimmed && !hasTrimmedMesh) {
+            beardMesh.scale.set(0.9, 0.55, 0.9);
+          } else {
+            beardMesh.scale.set(1, 1, 1);
+          }
         }
-        continue;
+      } else {
+        this.clearSlotAttachment(rig, 'beard');
       }
-      if (!numId) {
-        this.clearSlotAttachment(rig, slot);
-        continue;
+
+      // Makeover Torso Style overlay (0=Tunic clears overlay; 1=torso_vest, 2=torso_shirt, 3=torso_jerkin on Chest!)
+      const torsoStyleMesh = !hasEquippedBody ? TORSO_STYLE_MESHES[torsoStyleIdx] : null;
+      if (torsoStyleMesh && this.assets.isEquipmentLoaded() && this.getResolvedEquipAsset(torsoStyleMesh)) {
+        this.setSlotAttachment(rig, 'torsoStyle', torsoStyleMesh, torsoHex, false, undefined, undefined, 'Chest');
+      } else {
+        this.clearSlotAttachment(rig, 'torsoStyle');
       }
-      const item = getItemByNumericId(numId);
-      const meshId = resolveEquipMeshId(item?.equipMeshId);
-      if (!item || !meshId) {
-        this.clearSlotAttachment(rig, slot);
-        continue;
+
+      // Makeover Legs Style overlay (0=Trousers clears overlay; 1=legs_flared, 2=legs_breeches, 3=legs_skirt on Pelvis!)
+      const legsStyleIdx = Math.max(0, Math.min(LEGS_STYLE_MESHES.length - 1, app.legsStyle | 0));
+      const legsStyleMesh = !hasEquippedLegs ? LEGS_STYLE_MESHES[legsStyleIdx] : null;
+      if (legsStyleMesh && this.assets.isEquipmentLoaded() && this.getResolvedEquipAsset(legsStyleMesh)) {
+        this.setSlotAttachment(rig, 'legsStyle', legsStyleMesh, legsHex, false, undefined, undefined, 'Pelvis');
+      } else {
+        this.clearSlotAttachment(rig, 'legsStyle');
       }
-      const tintHex = item.colorHex ?? METAL_TIER_COLORS[item.metalTier] ?? '#FFFFFF';
-      const isMetallicGear = isMetallicEquipment(item.metalTier, meshId, item.id);
-      this.setSlotAttachment(rig, slot, meshId, tintHex, isMetallicGear, item.metalTier, item.id);
+
+      const validTempTool = tempToolVisual && this.getResolvedEquipAsset(tempToolVisual.meshId) ? tempToolVisual : null;
+      const weaponItemObj = equip.weapon ? getItemByNumericId(equip.weapon) : undefined;
+      const equippedWeaponMeshId = resolveEquipMeshId(weaponItemObj?.equipMeshId);
+      const usingTempSkillingOverride =
+        validTempTool !== null &&
+        (!equippedWeaponMeshId || !this.matchesSkillingTool(equippedWeaponMeshId, tempTool));
+
+      // Equipment slots (all 66+ equipment_pack.glb meshes + procedural 3D Spade; temp skilling tools hide Weapon_R & Shield_L!)
+      for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
+        const slot = VISIBLE_EQUIP_SLOTS[s];
+        const numId = equip[slot];
+
+        // During skilling (dig_spade, mine, woodcut, fish, smith, fletch_craft):
+        // ALWAYS hide Shield_L (incl. twin Dragon Claws & shields) and swap Weapon_R to the clean tool!
+        if (validTempTool && slot === 'shield') {
+          this.clearSlotAttachment(rig, 'shield');
+          continue;
+        }
+        if (slot === 'weapon' && usingTempSkillingOverride && validTempTool) {
+          const toolMesh = this.setSlotAttachment(
+            rig,
+            'weapon',
+            validTempTool.meshId,
+            validTempTool.hex,
+            validTempTool.metallic,
+            validTempTool.metalTier,
+            undefined,
+            'Weapon_R'
+          );
+          if (toolMesh) {
+            const sc = validTempTool.scale;
+            toolMesh.scale.set(sc, sc, sc);
+          }
+          continue;
+        }
+
+        // Twin Dragon Claws: attach matching left-hand claw on Shield_L whenever wielding Dragon Claws!
+        if (slot === 'shield' && !numId && equippedWeaponMeshId === 'wpn_dragon_claws' && weaponItemObj) {
+          const leftClawId = this.getResolvedEquipAsset('wpn_dragon_claws_l')
+            ? 'wpn_dragon_claws_l'
+            : 'wpn_dragon_claws';
+          const tintHex = weaponItemObj.colorHex ?? METAL_TIER_COLORS[weaponItemObj.metalTier] ?? '#8C1D1D';
+          const leftMesh = this.setSlotAttachment(
+            rig,
+            'shield',
+            leftClawId,
+            tintHex,
+            true,
+            weaponItemObj.metalTier,
+            weaponItemObj.id,
+            'Shield_L'
+          );
+          if (leftMesh && leftClawId === 'wpn_dragon_claws') {
+            // Graceful mirror fallback if wpn_dragon_claws_l isn't loaded yet
+            leftMesh.scale.set(-1, 1, 1);
+            leftMesh.rotation.set(-0.3, 0, 0);
+          }
+          continue;
+        }
+        if (!numId) {
+          this.clearSlotAttachment(rig, slot);
+          continue;
+        }
+        const item = getItemByNumericId(numId);
+        const meshId = resolveEquipMeshId(item?.equipMeshId);
+        if (!item || !meshId) {
+          this.clearSlotAttachment(rig, slot);
+          continue;
+        }
+        const tintHex = item.colorHex ?? METAL_TIER_COLORS[item.metalTier] ?? '#FFFFFF';
+        const isMetallicGear = isMetallicEquipment(item.metalTier, meshId, item.id);
+        const attached = this.setSlotAttachment(rig, slot, meshId, tintHex, isMetallicGear, item.metalTier, item.id);
+        if (attached && slot === 'weapon') {
+          attached.scale.set(1, 1, 1);
+        }
+      }
+
+      // Optional neck (amulets) & feet (boots_fancy / boots_fighting) bone-socket meshes when present in GLB
+      const neckItem = equip.neck ? getItemByNumericId(equip.neck) : undefined;
+      const neckMeshId = resolveEquipMeshId(neckItem?.equipMeshId);
+      if (neckItem && neckMeshId && this.assets.getEquipmentMesh(neckMeshId)) {
+        const tintHex = neckItem.colorHex ?? METAL_TIER_COLORS[neckItem.metalTier] ?? '#FFFFFF';
+        this.setSlotAttachment(
+          rig,
+          'neck',
+          neckMeshId,
+          tintHex,
+          isMetallicEquipment(neckItem.metalTier, neckMeshId, neckItem.id),
+          neckItem.metalTier
+        );
+      } else {
+        this.clearSlotAttachment(rig, 'neck');
+      }
+
+      if (feetItem && feetMeshId && this.assets.getEquipmentMesh(feetMeshId)) {
+        const tintHex = feetItem.colorHex ?? METAL_TIER_COLORS[feetItem.metalTier] ?? '#FFFFFF';
+        this.setSlotAttachment(
+          rig,
+          'feet',
+          feetMeshId,
+          tintHex,
+          isMetallicEquipment(feetItem.metalTier, feetMeshId, feetItem.id),
+          feetItem.metalTier
+        );
+      } else {
+        this.clearSlotAttachment(rig, 'feet');
+      }
+
+      rig.lastAppearanceKey = aKey;
+      rig.lastEquipKey = eKey;
     }
 
-    // Optional neck (amulets) & feet (boots_fancy / boots_fighting) bone-socket meshes when present in GLB
-    const neckItem = equip.neck ? getItemByNumericId(equip.neck) : undefined;
-    const neckMeshId = resolveEquipMeshId(neckItem?.equipMeshId);
-    if (neckItem && neckMeshId && this.assets.getEquipmentMesh(neckMeshId)) {
-      const tintHex = neckItem.colorHex ?? METAL_TIER_COLORS[neckItem.metalTier] ?? '#FFFFFF';
-      this.setSlotAttachment(
-        rig,
-        'neck',
-        neckMeshId,
-        tintHex,
-        isMetallicEquipment(neckItem.metalTier, neckMeshId, neckItem.id),
-        neckItem.metalTier
-      );
-    } else {
-      this.clearSlotAttachment(rig, 'neck');
+    if (ghostChanged || spectatorGhost) {
+      this.applyRigSpectatorGhostState(rig, spectatorGhost);
     }
-
-    if (feetItem && feetMeshId && this.assets.getEquipmentMesh(feetMeshId)) {
-      const tintHex = feetItem.colorHex ?? METAL_TIER_COLORS[feetItem.metalTier] ?? '#FFFFFF';
-      this.setSlotAttachment(
-        rig,
-        'feet',
-        feetMeshId,
-        tintHex,
-        isMetallicEquipment(feetItem.metalTier, feetMeshId, feetItem.id),
-        feetItem.metalTier
-      );
-    } else {
-      this.clearSlotAttachment(rig, 'feet');
-    }
-
-    rig.lastAppearanceKey = aKey;
-    rig.lastEquipKey = eKey;
   }
 
   private getResolvedEquipAsset(equipId: string): EquipmentMeshAsset | undefined {
@@ -1911,6 +2271,50 @@ export class CharacterRenderer {
     if (SKILLING_TEMP_TOOL[liveAnim]) return SKILLING_TEMP_TOOL[liveAnim];
     if (!tracked.isMoving && SKILLING_TEMP_TOOL[rig.currentAnim]) return SKILLING_TEMP_TOOL[rig.currentAnim];
     return '';
+  }
+
+  private resolveTempToolVisual(
+    tempTool: string,
+    tracked: TrackedPlayerVisual
+  ): { meshId: string; hex: string; metallic: boolean; metalTier?: string; scale: number } {
+    // Compact whittling knife for fletch_craft: use sculpted wpn_knife (or 0.62x wpn_dagger fallback!)
+    if (tempTool === 'wpn_knife') {
+      const hasKnife = Boolean(this.getResolvedEquipAsset('wpn_knife'));
+      const base = TEMP_TOOL_VISUALS.wpn_knife;
+      return {
+        meshId: hasKnife ? 'wpn_knife' : 'wpn_dagger',
+        hex: base.hex,
+        metallic: base.metallic,
+        metalTier: base.metalTier,
+        scale: hasKnife ? 1.0 : 0.62,
+      };
+    }
+
+    // Honor real axe/pickaxe metal tier (equipped/known/inventory tier), defaulting to starter Bronze #B0743A!
+    if (tempTool === 'wpn_axe' || tempTool === 'wpn_pickaxe') {
+      const isSelf = tracked.state.id === this.selfId;
+      const tierInfo =
+        tempTool === 'wpn_axe'
+          ? (isSelf ? this.selfAxeTier : null) ?? tracked.knownAxeTier
+          : (isSelf ? this.selfPickaxeTier : null) ?? tracked.knownPickaxeTier;
+      const base = TEMP_TOOL_VISUALS[tempTool];
+      return {
+        meshId: tempTool,
+        hex: tierInfo?.hex ?? base.hex,
+        metallic: base.metallic,
+        metalTier: tierInfo?.tier ?? base.metalTier,
+        scale: 1.0,
+      };
+    }
+
+    const base = TEMP_TOOL_VISUALS[tempTool] ?? { hex: '#B0743A', metallic: true, metalTier: 'bronze' };
+    return {
+      meshId: tempTool,
+      hex: base.hex,
+      metallic: base.metallic,
+      metalTier: base.metalTier,
+      scale: 1.0,
+    };
   }
 
   private getSharedEquipMaterial(
@@ -2041,10 +2445,11 @@ export class CharacterRenderer {
     );
 
     if (existing && existing.equipId === resolvedId) {
-      if (!existing.sharedMat && existing.mesh.material !== sharedMat) {
-        existing.mesh.material.destroy();
+      if (!existing.sharedMat && existing.opaqueMat !== sharedMat) {
+        existing.opaqueMat.destroy();
       }
-      existing.mesh.material = sharedMat;
+      existing.opaqueMat = sharedMat;
+      existing.mesh.material = rig.spectatorGhostApplied ? this.getSpectatorGhostMaterial(sharedMat) : sharedMat;
       existing.sharedMat = isCached;
       existing.mesh.visible = true;
       return existing.mesh;
@@ -2052,17 +2457,17 @@ export class CharacterRenderer {
 
     this.clearSlotAttachment(rig, slotKey);
 
-    const cast = rig.assignedPlayerId !== -1 && this.shadowsEnabled;
+    const cast = !rig.spectatorGhostApplied && rig.assignedPlayerId !== -1 && this.shadowsEnabled;
     const mesh = new Mesh3D({
       label: `Equip_${slotKey}_${resolvedId}`,
       geometry: asset.geometry,
-      material: sharedMat,
+      material: rig.spectatorGhostApplied ? this.getSpectatorGhostMaterial(sharedMat) : sharedMat,
       castShadow: cast,
       receiveShadow: cast,
       parent: socket,
     });
     // All equipment_pack.glb meshes are authored at exact identity origin of their socket bone!
-    rig.attachedMeshes.set(slotKey, { mesh, equipId: resolvedId, sharedMat: isCached });
+    rig.attachedMeshes.set(slotKey, { mesh, equipId: resolvedId, sharedMat: isCached, opaqueMat: sharedMat });
     return mesh;
   }
 
@@ -2071,7 +2476,7 @@ export class CharacterRenderer {
     if (!existing) return;
     existing.mesh.parent?.removeChild(existing.mesh);
     if (!existing.sharedMat) {
-      existing.mesh.material.destroy();
+      existing.opaqueMat.destroy();
     }
     existing.mesh.destroy();
     rig.attachedMeshes.delete(slotKey);
@@ -2097,13 +2502,22 @@ export class CharacterRenderer {
           : player.animationLabels[0];
     if (!targetName) return;
 
-    if (!forceRestart && rig.currentAnim === targetName) return;
+    const desiredSpeed =
+      targetName === 'walk' ? WALK_ANIM_SPEED : targetName === 'run' ? RUN_ANIM_SPEED : 1.0;
+
+    if (!forceRestart && rig.currentAnim === targetName) {
+      if (fader.current) fader.current.animationSpeed = desiredSpeed;
+      return;
+    }
 
     const isDeath = targetName === 'death';
     const isHomeTp = targetName in HOME_TP_PHASE_BY_ANIM;
     const isHoldPose = isDeath || isHomeTp;
     const isLooping = !isHoldPose && LOOPING_ANIMS.has(targetName);
     fader.transitionTo(targetName, fadeSec, isLooping, forceRestart);
+    if (fader.current) {
+      fader.current.animationSpeed = desiredSpeed;
+    }
 
     rig.currentAnim = targetName;
     if (!isLooping && !isHoldPose) {
@@ -2131,9 +2545,9 @@ export class CharacterRenderer {
     clampedDt: number,
     elapsedSec: number
   ): void {
-    const baseScaleX = tr.state.appearance.gender === 1 ? 0.92 : 1.0;
-    const baseScaleY = tr.state.appearance.gender === 1 ? 0.98 : 1.0;
-    const baseScaleZ = tr.state.appearance.gender === 1 ? 0.94 : 1.0;
+    const baseScaleX = tr.state.appearance.gender === 1 ? 0.89 : 1.0;
+    const baseScaleY = tr.state.appearance.gender === 1 ? 0.97 : 1.0;
+    const baseScaleZ = tr.state.appearance.gender === 1 ? 0.91 : 1.0;
 
     let pitchX = 0;
     let rollZ = 0;
@@ -2200,7 +2614,8 @@ export class CharacterRenderer {
     //    + Alert 1H Weapon Combat Guard Angle!
     const isTwoHanded = TWO_HANDED_WEAPON_MESHES.has(weaponMeshId);
     const isHomeTpRig = rig.currentAnim in HOME_TP_PHASE_BY_ANIM;
-    const wantCarry = isTwoHanded && !isDead && !isAttacking && !isHomeTpRig ? 1 : 0;
+    const isSkillingRig = Boolean(SKILLING_TEMP_TOOL[rig.currentAnim]);
+    const wantCarry = isTwoHanded && !isDead && !isAttacking && !isHomeTpRig && !isSkillingRig ? 1 : 0;
     rig.twoHandCarryBlend += (wantCarry - rig.twoHandCarryBlend) * (1 - Math.exp(-14 * clampedDt));
 
     if (weaponEntry) {
@@ -2216,6 +2631,9 @@ export class CharacterRenderer {
         !isTwoHanded &&
         !isDead &&
         !isAttacking &&
+        !isSkillingRig &&
+        weaponMeshId !== 'wpn_net' &&
+        weaponMeshId !== 'wpn_rod' &&
         weaponMeshId !== 'wpn_dragon_claws' &&
         !weaponMeshId.startsWith('wpn_shortbow') &&
         !weaponMeshId.startsWith('wpn_longbow') &&
@@ -2259,7 +2677,7 @@ export class CharacterRenderer {
         : tr.isMoving
           ? tr.ran
             ? 0.44 + Math.sin(elapsedSec * 12 + tr.state.id) * 0.07
-            : 0.24 + Math.sin(elapsedSec * 8 + tr.state.id) * 0.05
+            : 0.18 + Math.sin(elapsedSec * 7 + tr.state.id) * 0.04
           : 0.08 + Math.sin(elapsedSec * 2.8 + tr.state.id) * 0.045;
       rig.capeBillowAngle += (targetAngle - rig.capeBillowAngle) * (1 - Math.exp(-10 * clampedDt));
       capeEntry.mesh.rotation.set(
@@ -2289,8 +2707,10 @@ export class CharacterRenderer {
     let candCount = 0;
 
     for (const tracked of this.players.values()) {
-      // Visibility across planes: show players on activePlane or lower planes (so courtyard below rooftop is alive!)
-      if (tracked.plane > this.activePlane) {
+      const isSelf = tracked.state.id === this.selfId;
+
+      // Visibility across planes + RuneLite Entity Hider (hide remote players while keeping selfId visible!)
+      if (tracked.plane > this.activePlane || (this.hideOtherPlayers && !isSelf)) {
         if (tracked.activeHomeTpPhase !== null) {
           tracked.activeHomeTpPhase = null;
           this.onHomeTeleportPhase?.(
@@ -2308,7 +2728,6 @@ export class CharacterRenderer {
       }
 
       // C0-Continuous 2-tile L-Curve Run Interpolation + Instant Local Click Anticipation!
-      const isSelf = tracked.state.id === this.selfId;
       let tileX: number;
       let tileZ: number;
       let moveDx = 0;
@@ -2423,22 +2842,54 @@ export class CharacterRenderer {
         if (Math.abs(tracked.errZ) < 1e-4) tracked.errZ = 0;
       }
 
-      tracked.worldX = tileX! + tracked.errX + 0.5;
-      tracked.worldZ = tileZ! + tracked.errZ + 0.5;
-      tracked.worldY = getTileHeight(this.worldMap, tracked.plane, tracked.worldX, tracked.worldZ);
+      const sState = tracked.state as SpectatorPlayerState;
+      const isSpectatingSelf =
+        isSelf &&
+        (this.selfSpectatorOverride !== null
+          ? this.selfSpectatorOverride
+          : this.selfSpectatorPose !== null || Boolean(sState.spectator));
+      const spectatorFlyY = isSpectatingSelf
+        ? Math.max(
+            0,
+            Math.min(
+              SPECTATOR_MAX_FLY_Y_CLAMP,
+              this.selfSpectatorOverride !== null ? this.selfSpectatorFlyY : (sState.flyY ?? 0)
+            )
+          )
+        : 0;
 
-      if ((tracked.isMoving || usingAnticipation) && (moveDx !== 0 || moveDz !== 0)) {
-        // Compute yaw pointing along live L-curve motion segment (+Z is yaw 0, +X is +PI/2)
-        tracked.targetYaw = Math.atan2(moveDx, moveDz);
+      if (isSpectatingSelf && this.selfSpectatorPose) {
+        tracked.worldX = this.selfSpectatorPose.worldX;
+        tracked.worldZ = this.selfSpectatorPose.worldZ;
+        const groundY = getTileHeight(this.worldMap, tracked.plane, tracked.worldX, tracked.worldZ);
+        tracked.worldY = groundY + spectatorFlyY + SPECTATOR_HOVER_OFFSET_Y + Math.sin(elapsedSec * 2.4) * 0.09;
+        tracked.isMoving = false;
+        tracked.ran = false;
+        if (this.selfSpectatorPose.yaw !== undefined) {
+          tracked.targetYaw = this.selfSpectatorPose.yaw;
+        }
+        tracked.currentYaw = lerpAngle(tracked.currentYaw, tracked.targetYaw, 1 - Math.exp(-18 * clampedDt));
       } else {
-        tracked.targetYaw = osrsFacingToYaw(tracked.state.facing);
+        tracked.worldX = tileX! + tracked.errX + 0.5;
+        tracked.worldZ = tileZ! + tracked.errZ + 0.5;
+        const groundY = getTileHeight(this.worldMap, tracked.plane, tracked.worldX, tracked.worldZ);
+        tracked.worldY = isSpectatingSelf
+          ? groundY + spectatorFlyY + SPECTATOR_HOVER_OFFSET_Y + Math.sin(elapsedSec * 2.4) * 0.09
+          : groundY;
+
+        if ((tracked.isMoving || usingAnticipation) && (moveDx !== 0 || moveDz !== 0)) {
+          // Compute yaw pointing along live L-curve motion segment (+Z is yaw 0, +X is +PI/2)
+          tracked.targetYaw = Math.atan2(moveDx, moveDz);
+        } else {
+          tracked.targetYaw = osrsFacingToYaw(tracked.state.facing);
+        }
+        const turnSpeed = usingAnticipation ? 24 : 18;
+        tracked.currentYaw = lerpAngle(
+          tracked.currentYaw,
+          tracked.targetYaw,
+          1 - Math.exp(-turnSpeed * clampedDt)
+        );
       }
-      const turnSpeed = usingAnticipation ? 24 : 18;
-      tracked.currentYaw = lerpAngle(
-        tracked.currentYaw,
-        tracked.targetYaw,
-        1 - Math.exp(-turnSpeed * clampedDt)
-      );
 
       // Sync 3-phase Home Teleport ritual VFX ('draw' -> 'read' -> 'rise' -> 'clear') across Tier-1 & Tier-2!
       const desiredHomeTpPhase: 'draw' | 'read' | 'rise' | null =
@@ -2545,10 +2996,22 @@ export class CharacterRenderer {
         rig.modelRoot.rotation.y = tr.currentYaw;
 
         // Resolve animation state machine BEFORE equipment sync so skilling temp tools swap on frame 0!
+        const sState = tr.state as SpectatorPlayerState;
+        const isSpectatingSelf =
+          tr.state.id === this.selfId &&
+          (this.selfSpectatorOverride !== null
+            ? this.selfSpectatorOverride
+            : this.selfSpectatorPose !== null || Boolean(sState.spectator));
         const holdingBow = isBowWeaponNumId(tr.state.visibleEquip.weapon);
         const staleBowPose = rig.currentAnim === 'attack_bow' && !holdingBow;
 
-        if (tr.state.dead) {
+        if (isSpectatingSelf) {
+          tr.pendingOneShot = null;
+          tr.pendingWeaponReset = false;
+          rig.oneShotPlaying = false;
+          rig.oneShotRemaining = 0;
+          this.playRigAnim(rig, 'idle', false, CROSSFADE_SEC);
+        } else if (tr.state.dead) {
           tr.pendingWeaponReset = false;
           tr.pendingHomeTpRestart = false;
           this.playRigAnim(rig, 'death', false);
@@ -2596,7 +3059,7 @@ export class CharacterRenderer {
         }
 
         // Sync appearance & bone-attached equipment AFTER state machine so temp skilling tools match live clip!
-        this.syncRigAppearanceAndEquipment(rig, tr);
+        this.syncRigAppearanceAndEquipment(rig, tr, isSpectatingSelf);
 
         // Hide equipped main-hand (weapon) and off-hand (shield / twin off-hand claw) during ALL emotes! (#862)
         const hideHandsForEmote = rig.currentAnim.startsWith('emote_');
@@ -2618,20 +3081,20 @@ export class CharacterRenderer {
         // Tier-2 GPU-Instanced BatchedMesh3D crowd player with animated stride, combat lunge & PBR gear parity!
         tr.tier = 2;
         const base = t2 * TIER2_PARTS_PER_PLAYER;
-        const stridePhase = elapsedSec * (tr.ran ? 14 : 9) + tr.state.id;
+        const stridePhase = elapsedSec * (tr.ran ? 14 : 7.5) + tr.state.id;
         const bob = tr.isMoving
-          ? Math.abs(Math.sin(stridePhase)) * (tr.ran ? 0.085 : 0.055)
+          ? Math.abs(Math.sin(stridePhase)) * (tr.ran ? 0.085 : 0.025)
           : !tr.state.dead
             ? Math.sin(elapsedSec * 2.4 + tr.state.id) * 0.012
             : 0;
         const scaleY = tr.state.dead ? 0.25 : tr.state.appearance.gender === 1 ? 0.97 : 1.0;
-        const strideYaw = tr.isMoving ? Math.sin(stridePhase) * (tr.ran ? 0.1 : 0.06) : 0;
+        const strideYaw = tr.isMoving ? Math.sin(stridePhase) * (tr.ran ? 0.1 : 0.04) : 0;
         const leanPitch = tr.state.dead
           ? 0
           : tr.isMoving
             ? tr.ran
               ? 0.14
-              : 0.06
+              : 0.0
             : tr.state.animId.startsWith('attack_')
               ? Math.sin(elapsedSec * 12 + tr.state.id) * 0.16
               : 0;
@@ -3204,6 +3667,10 @@ export class CharacterRenderer {
     }
     this.rigPool.length = 0;
 
+    for (const mat of this.spectatorGhostMatCache.values()) {
+      mat.destroy();
+    }
+    this.spectatorGhostMatCache.clear();
     for (const mat of this.bodyMatCache.values()) {
       mat.destroy();
     }

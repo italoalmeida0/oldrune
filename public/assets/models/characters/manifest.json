@@ -19,8 +19,8 @@
   },
   "humanBase": {
     "path": "/assets/models/characters/human_base.glb",
-    "bytes": 1143008,
-    "tris": 1458,
+    "bytes": 1251896,
+    "tris": 2234,
     "bones": [
       "Root",
       "Pelvis",
@@ -57,6 +57,7 @@
     "makeoverMeshes": [
       "Body_Skin",
       "Body_Torso",
+      "Body_Arms",
       "Body_Legs",
       "Body_Boots",
       "Body_Hands",
@@ -65,6 +66,7 @@
     "defaultColors": {
       "Body_Skin": "#DFA984",
       "Body_Torso": "#3F7E34",
+      "Body_Arms": "#3F7E34",
       "Body_Legs": "#866C4C",
       "Body_Boots": "#523A24",
       "Body_Hands": "#DFA984",
@@ -357,33 +359,33 @@
   },
   "equipmentPack": {
     "path": "/assets/models/characters/equipment_pack.glb",
-    "bytes": 1054492,
-    "totalTris": 11328,
-    "count": 59,
+    "bytes": 1453200,
+    "totalTris": 16000,
+    "count": 67,
     "items": {
       "hair_short": {
         "socket": "Head",
         "tintable": true,
         "pbr": "matte",
-        "tris": 128
+        "tris": 248
       },
       "hair_long": {
         "socket": "Head",
         "tintable": true,
         "pbr": "matte",
-        "tris": 136
+        "tris": 248
       },
       "hair_spiky": {
         "socket": "Head",
         "tintable": true,
         "pbr": "matte",
-        "tris": 212
+        "tris": 356
       },
       "hair_ponytail": {
         "socket": "Head",
         "tintable": true,
         "pbr": "matte",
-        "tris": 204
+        "tris": 424
       },
       "hair_bald": {
         "socket": "Head",
@@ -395,7 +397,13 @@
         "socket": "Head",
         "tintable": true,
         "pbr": "matte",
-        "tris": 88
+        "tris": 116
+      },
+      "beard_trimmed": {
+        "socket": "Head",
+        "tintable": true,
+        "pbr": "matte",
+        "tris": 144
       },
       "helm_full": {
         "socket": "Head",
@@ -474,6 +482,42 @@
         "tintable": true,
         "pbr": "metal",
         "tris": 380
+      },
+      "torso_vest": {
+        "socket": "Chest",
+        "tintable": true,
+        "pbr": "matte",
+        "tris": 512
+      },
+      "torso_shirt": {
+        "socket": "Chest",
+        "tintable": true,
+        "pbr": "matte",
+        "tris": 392
+      },
+      "torso_jerkin": {
+        "socket": "Chest",
+        "tintable": true,
+        "pbr": "matte",
+        "tris": 366
+      },
+      "legs_flared": {
+        "socket": "Pelvis",
+        "tintable": true,
+        "pbr": "matte",
+        "tris": 264
+      },
+      "legs_breeches": {
+        "socket": "Pelvis",
+        "tintable": true,
+        "pbr": "matte",
+        "tris": 312
+      },
+      "legs_skirt": {
+        "socket": "Pelvis",
+        "tintable": true,
+        "pbr": "matte",
+        "tris": 188
       },
       "boots_fancy": {
         "socket": "Pelvis",
@@ -611,19 +655,25 @@
         "socket": "Weapon_R",
         "tintable": true,
         "pbr": "metal",
-        "tris": 56
+        "tris": 108
       },
       "wpn_pickaxe": {
         "socket": "Weapon_R",
         "tintable": true,
         "pbr": "metal",
-        "tris": 92
+        "tris": 148
       },
       "wpn_spear": {
         "socket": "Weapon_R",
         "tintable": true,
         "pbr": "metal",
         "tris": 58
+      },
+      "wpn_knife": {
+        "socket": "Weapon_R",
+        "tintable": false,
+        "pbr": "metal",
+        "tris": 122
       },
       "wpn_hammer": {
         "socket": "Weapon_R",
@@ -707,13 +757,13 @@
         "socket": "Weapon_R",
         "tintable": false,
         "pbr": "matte",
-        "tris": 112
+        "tris": 1576
       },
       "wpn_rod": {
         "socket": "Weapon_R",
         "tintable": false,
         "pbr": "matte",
-        "tris": 256
+        "tris": 432
       }
     }
   },
@@ -2594,6 +2644,42 @@
       "path": "/assets/models/npcs/zombie.glb",
       "bytes": 336816,
       "tris": 1894,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ]
+    },
+    "goblin_lvl5": {
+      "path": "/assets/models/npcs/goblin_lvl5.glb",
+      "bytes": 304324,
+      "tris": 1546,
       "bones": [
         "Root",
         "Pelvis",

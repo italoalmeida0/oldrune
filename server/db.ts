@@ -46,6 +46,7 @@ import {
   LoadedPlayerRecord,
   PasswordResetRow,
   PlayerSettings,
+  RefreshTokenRow,
   ServerPlayer,
 } from './types.js';
 
@@ -164,6 +165,20 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
       failed_attempts INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_password_resets_account ON password_resets(account_id, used_at, expires_at);
+
+    CREATE TABLE IF NOT EXISTS refresh_tokens (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id  INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      family_id   TEXT NOT NULL,
+      token_hash  TEXT NOT NULL UNIQUE,
+      expires_at  INTEGER NOT NULL,
+      rotated_at  INTEGER DEFAULT NULL,
+      revoked_at  INTEGER DEFAULT NULL,
+      created_at  INTEGER NOT NULL,
+      user_agent  TEXT DEFAULT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_refresh_tokens_account ON refresh_tokens(account_id, revoked_at, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family ON refresh_tokens(family_id);
 
     CREATE TABLE IF NOT EXISTS player_state (
       account_id           INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
@@ -425,6 +440,50 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
     `UPDATE password_resets
      SET used_at = ?
      WHERE account_id = ? AND used_at IS NULL AND failed_attempts >= ?`
+  );
+  const stmtInsertRefreshToken = sqlite.prepare(
+    `INSERT INTO refresh_tokens (account_id, family_id, token_hash, expires_at, rotated_at, revoked_at, created_at, user_agent)
+     VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)`
+  );
+  const stmtGetRefreshTokenByHash = sqlite.prepare<RefreshTokenRow, [string]>(
+    `SELECT id, account_id, family_id, token_hash, expires_at, rotated_at, revoked_at, created_at, user_agent
+     FROM refresh_tokens
+     WHERE token_hash = ?
+     LIMIT 1`
+  );
+  const stmtMarkRefreshTokenRotated = sqlite.prepare(
+    `UPDATE refresh_tokens
+     SET rotated_at = ?
+     WHERE id = ? AND rotated_at IS NULL AND revoked_at IS NULL`
+  );
+  const stmtRevokeRefreshFamily = sqlite.prepare(
+    `UPDATE refresh_tokens
+     SET revoked_at = COALESCE(revoked_at, ?)
+     WHERE family_id = ?`
+  );
+  const stmtRevokeAllRefreshForAccount = sqlite.prepare(
+    `UPDATE refresh_tokens
+     SET revoked_at = COALESCE(revoked_at, ?)
+     WHERE account_id = ?`
+  );
+  const stmtPruneExpiredRefresh = sqlite.prepare(
+    `DELETE FROM refresh_tokens WHERE expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at < ?)`
+  );
+  const rotateRefreshTokenTx = sqlite.transaction(
+    (
+      oldId: number,
+      accountId: number,
+      familyId: string,
+      newTokenHash: string,
+      newExpiresAt: number,
+      now: number,
+      userAgent: string | null
+    ): boolean => {
+      const upd = stmtMarkRefreshTokenRotated.run(now, oldId);
+      if (upd.changes !== 1) return false;
+      stmtInsertRefreshToken.run(accountId, familyId, newTokenHash, newExpiresAt, now, userAgent);
+      return true;
+    }
   );
   const stmtSelectHighscoreAccounts = sqlite.prepare<
     { id: number; username: string; display_name: string; is_admin: number },
@@ -928,6 +987,55 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
         stmtLockoutExhaustedResets.run(now, accountId, maxAttempts);
       }
       return maxFail;
+    },
+
+    createRefreshToken(
+      accountId: number,
+      familyId: string,
+      tokenHash: string,
+      expiresAt: number,
+      userAgent: string | null = null
+    ): number {
+      const cleanUa = userAgent ? userAgent.slice(0, 240) : null;
+      const res = stmtInsertRefreshToken.run(
+        accountId,
+        familyId,
+        tokenHash,
+        expiresAt,
+        Date.now(),
+        cleanUa
+      );
+      return Number(res.lastInsertRowid);
+    },
+
+    getRefreshTokenByHash(tokenHash: string): RefreshTokenRow | null {
+      return stmtGetRefreshTokenByHash.get(tokenHash) ?? null;
+    },
+
+    rotateRefreshTokenRow(
+      oldId: number,
+      accountId: number,
+      familyId: string,
+      newTokenHash: string,
+      newExpiresAt: number,
+      now: number,
+      userAgent: string | null = null
+    ): boolean {
+      const cleanUa = userAgent ? userAgent.slice(0, 240) : null;
+      return rotateRefreshTokenTx(oldId, accountId, familyId, newTokenHash, newExpiresAt, now, cleanUa);
+    },
+
+    revokeRefreshTokenFamily(familyId: string, now: number): void {
+      stmtRevokeRefreshFamily.run(now, familyId);
+    },
+
+    revokeAllRefreshTokensForAccount(accountId: number, now: number): void {
+      stmtRevokeAllRefreshForAccount.run(now, accountId);
+    },
+
+    pruneExpiredRefreshTokens(now: number): void {
+      // Keep revoked rows for 7 days so reuse detection still fires for stolen tokens within window
+      stmtPruneExpiredRefresh.run(now, now - 7 * 24 * 60 * 60_000);
     },
 
     getHighscoreAccounts(): HighscoreAccountRaw[] {

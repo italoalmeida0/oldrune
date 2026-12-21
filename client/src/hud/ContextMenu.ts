@@ -1,5 +1,6 @@
 // Top-Left OSRS Hover Tooltip & Right-Click "Choose Option" Menu
 
+import { getLang, onLangChange, t, tAction } from '../i18n/index.js';
 import {
   ContextMenuOption,
   ContextTargetKind,
@@ -26,6 +27,20 @@ function getTargetColor(kind: ContextTargetKind | undefined): string {
   }
 }
 
+function formatCombatLevelTag(level: number): string {
+  const lang = getLang();
+  if (lang === 'pt-BR') return `(nível-${level})`;
+  if (lang === 'es') return `(nivel-${level})`;
+  return `(level-${level})`;
+}
+
+function formatMoreOptionsTag(count: number): string {
+  const lang = getLang();
+  if (lang === 'pt-BR') return `/ +${count} ${count === 1 ? 'opção' : 'opções'}`;
+  if (lang === 'es') return `/ +${count} ${count === 1 ? 'opción' : 'opciones'}`;
+  return `/ ${count} more option${count === 1 ? '' : 's'}`;
+}
+
 export class ContextMenu {
   readonly hoverEl: HTMLDivElement;
   readonly menuEl: HTMLDivElement;
@@ -33,11 +48,13 @@ export class ContextMenu {
   private playerCombatLevel = 3;
   private isOpen = false;
   private menuRect: DOMRect | null = null;
+  private lastHoverInfo: HoverTargetInfo | null = null;
   private lastHoverHtml = '';
   private openedAtMs = 0;
   private onDocMouseMove: (e: MouseEvent) => void;
   private onDocPointerDown: (e: PointerEvent) => void;
   private onDocKeyDown: (e: KeyboardEvent) => void;
+  private unsubLang: () => void;
 
   constructor(hostStage: HTMLElement, rootOverlay: HTMLElement) {
     this.hoverEl = document.createElement('div');
@@ -80,6 +97,12 @@ export class ContextMenu {
     document.addEventListener('mousemove', this.onDocMouseMove);
     document.addEventListener('pointerdown', this.onDocPointerDown);
     document.addEventListener('keydown', this.onDocKeyDown);
+    this.unsubLang = onLangChange(() => {
+      if (this.lastHoverInfo) {
+        this.lastHoverHtml = '';
+        this.setHoverTarget(this.lastHoverInfo);
+      }
+    });
   }
 
   setPlayerCombatLevel(lvl: number): void {
@@ -87,6 +110,7 @@ export class ContextMenu {
   }
 
   setHoverTarget(info: HoverTargetInfo | null): void {
+    this.lastHoverInfo = info;
     if (!info) {
       if (this.lastHoverHtml !== '') {
         this.lastHoverHtml = '';
@@ -94,18 +118,20 @@ export class ContextMenu {
       }
       return;
     }
-    const verbHtml = `<span style="color:#FFFFFF">${escapeHtml(info.verb)}</span>`;
+    // Translate action verbs only; NPC & Item targetName stay 100% original English!
+    const localizedVerb = tAction(info.verb);
+    const verbHtml = `<span style="color:#FFFFFF">${escapeHtml(localizedVerb)}</span>`;
     const crownHtml = info.isAdmin ? ` ${GOLD_CROWN_SVG}` : '';
     const targetHtml = info.targetName
       ? `${crownHtml} <span style="color:${info.isAdmin ? '#FFD848' : getTargetColor(info.targetKind)}">${escapeHtml(info.targetName)}</span>`
       : '';
     const lvlHtml =
       info.combatLevel && info.combatLevel > 0
-        ? ` <span style="color:${getCombatLevelColor(info.combatLevel, this.playerCombatLevel)}">(level-${info.combatLevel})</span>`
+        ? ` <span style="color:${getCombatLevelColor(info.combatLevel, this.playerCombatLevel)}">${formatCombatLevelTag(info.combatLevel)}</span>`
         : '';
     const moreHtml =
       info.moreOptionsCount && info.moreOptionsCount > 0
-        ? ` <span style="color:#FFFFFF">/ ${info.moreOptionsCount} more option${info.moreOptionsCount === 1 ? '' : 's'}</span>`
+        ? ` <span style="color:#FFFFFF">${escapeHtml(formatMoreOptionsTag(info.moreOptionsCount))}</span>`
         : '';
     const html = `${verbHtml}${targetHtml}${lvlHtml}${moreHtml}`;
     if (html !== this.lastHoverHtml) {
@@ -119,7 +145,7 @@ export class ContextMenu {
 
     const header = document.createElement('div');
     header.className = 'osrs-context-header';
-    header.textContent = 'Choose Option';
+    header.textContent = t('hud.chooseOption');
     this.menuEl.appendChild(header);
 
     const capped = options.length > 24 ? options.slice(0, 24) : options;
@@ -141,7 +167,7 @@ export class ContextMenu {
       const verbSpan = document.createElement('span');
       verbSpan.className = 'ctx-verb';
       verbSpan.style.color = '#FFFFFF';
-      verbSpan.textContent = opt.verb;
+      verbSpan.textContent = tAction(opt.verb);
       row.appendChild(verbSpan);
 
       if (opt.targetName) {
@@ -154,6 +180,7 @@ export class ContextMenu {
         }
         const targetSpan = document.createElement('span');
         targetSpan.style.color = opt.isAdmin ? '#FFD848' : getTargetColor(opt.targetKind);
+        // HARD RULE: Never translate NPC or Item names — preserve targetName verbatim!
         targetSpan.textContent = opt.targetName;
         row.appendChild(targetSpan);
       }
@@ -163,7 +190,7 @@ export class ContextMenu {
         row.appendChild(space);
         const lvlSpan = document.createElement('span');
         lvlSpan.style.color = getCombatLevelColor(opt.combatLevel, this.playerCombatLevel);
-        lvlSpan.textContent = `(level-${opt.combatLevel})`;
+        lvlSpan.textContent = formatCombatLevelTag(opt.combatLevel);
         row.appendChild(lvlSpan);
       }
 
@@ -208,6 +235,7 @@ export class ContextMenu {
   }
 
   destroy(): void {
+    this.unsubLang();
     document.removeEventListener('mousemove', this.onDocMouseMove);
     document.removeEventListener('pointerdown', this.onDocPointerDown);
     document.removeEventListener('keydown', this.onDocKeyDown);

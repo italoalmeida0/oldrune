@@ -7,6 +7,7 @@ import {
   C2SMessage,
   FullPlayerSyncPayload,
   PlayerAppearance,
+  QuestId,
   SkillId,
   TickFrame,
   TileOverlay,
@@ -31,11 +32,16 @@ import {
 import {
   ActiveUseTarget,
   ContextMenuOption,
+  GroundMarkerDef,
   HoverTargetInfo,
   HudManager,
   HudSettings,
+  QuestBeaconTarget,
+  ShortestPathTile,
 } from './hud/index.js';
+import type { RuneLitePluginSettings } from './hud/RuneLitePlugins.js';
 import { onUiModeChange } from './hud/uiMode.js';
+import { getLang, setLang, t } from './i18n/index.js';
 import { GameClient, GameStore } from './net/index.js';
 import {
   GameRenderer,
@@ -53,6 +59,24 @@ const COMBAT_SKILLS = new Set<SkillId>([
   'prayer',
   'magic',
 ]);
+
+const SKILLING_TOOL_TIERS = [
+  'dragon',
+  'rune',
+  'adamant',
+  'mithril',
+  'black',
+  'steel',
+  'iron',
+  'bronze',
+] as const;
+
+const AXE_TIER_RANK = new Map<string, number>(
+  SKILLING_TOOL_TIERS.map((tier, idx) => [`${tier}_axe`, idx])
+);
+const PICKAXE_TIER_RANK = new Map<string, number>(
+  SKILLING_TOOL_TIERS.map((tier, idx) => [`${tier}_pickaxe`, idx])
+);
 
 function playSafeSfx(sound: string, volume = 1.0, pan = 0): void {
   const canonical = resolveSfxName(sound);
@@ -100,6 +124,18 @@ function bootstrap(): void {
   let suppressTrackUnlockChat = false;
   let healthPollTimer: ReturnType<typeof setInterval> | null = null;
   let smoothSyncRafId = 0;
+  let manualAuthStarted = false;
+  let autoEnterWorldPending = false;
+  let isShiftKeyDown = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Shift') isShiftKeyDown = true;
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift') isShiftKeyDown = false;
+  });
+  window.addEventListener('blur', () => {
+    isShiftKeyDown = false;
+  });
 
   // Lightweight one-time spatial audio index populated when WorldMap worker completes
   const buildingById = new Map<number, BuildingMeta>();
@@ -280,17 +316,146 @@ function bootstrap(): void {
     });
   }
 
+  type RendererWithWave14 = GameRenderer & {
+    setRuneLitePlugins?: (cfg: Partial<RuneLitePluginSettings>) => void;
+    setDestinationTile?: (tile: { x: number; z: number; plane: 0 | 1 | 2 } | null) => void;
+    setSelfSkillingToolTier?: (
+      tool: 'axe' | 'pickaxe',
+      metalTier: string | null,
+      hexOverride?: string
+    ) => void;
+    setGroundMarkers?: (markers: readonly GroundMarkerDef[]) => void;
+    setGroundMarkerOptions?: (opts: { borderWidth?: number; fillOpacity?: number }) => void;
+    computeShortestPath?: (
+      from: ShortestPathTile,
+      to: ShortestPathTile,
+      opts?: { avoidWilderness?: boolean }
+    ) => ShortestPathTile[];
+    setShortestPath?: (tiles: readonly ShortestPathTile[] | null) => void;
+    setShortestPathOptions?: (opts: {
+      show3d?: boolean;
+      autoClear?: boolean;
+      color?: string;
+      avoidWilderness?: boolean;
+    }) => void;
+    getShortestPath?: () => readonly ShortestPathTile[];
+    onShortestPathChange?: (tiles: readonly ShortestPathTile[]) => void;
+    setQuestHelperTarget?: (target: QuestBeaconTarget | null) => void;
+    setQuestHelperOptions?: (opts: { showOverworldArrow?: boolean }) => void;
+    setSpectatorState?: (
+      enabled: boolean,
+      flyY: number,
+      flySpeed: number,
+      posOverride?: { x: number; z: number; plane: 0 | 1 | 2 }
+    ) => void;
+    onSpectatorMove?: (
+      x: number,
+      z: number,
+      plane: 0 | 1 | 2,
+      flyY: number,
+      facing: number
+    ) => void;
+  };
+
+  let lastRendererSpectatorKey = '';
+  let lastSkillingToolTierKey = '';
+
+  function syncRendererSkillingToolTiers(
+    targetRenderer: GameRenderer | null,
+    opts?: { clear?: boolean; force?: boolean }
+  ): void {
+    const r = targetRenderer as RendererWithWave14 | null;
+    if (!r?.setSelfSkillingToolTier) return;
+    let bestAxeIdx = Infinity;
+    let bestPickIdx = Infinity;
+    if (!opts?.clear) {
+      const consider = (itemId: string | undefined, noted?: boolean): void => {
+        if (!itemId || noted) return;
+        const aRank = AXE_TIER_RANK.get(itemId);
+        if (aRank !== undefined && aRank < bestAxeIdx) bestAxeIdx = aRank;
+        const pRank = PICKAXE_TIER_RANK.get(itemId);
+        if (pRank !== undefined && pRank < bestPickIdx) bestPickIdx = pRank;
+      };
+      consider(store.equipment.weapon?.itemId, store.equipment.weapon?.noted);
+      for (let i = 0; i < store.inventory.length; i++) {
+        const slot = store.inventory[i];
+        if (slot) consider(slot.itemId, slot.noted);
+      }
+    }
+    const bestAxeTier = bestAxeIdx < SKILLING_TOOL_TIERS.length ? SKILLING_TOOL_TIERS[bestAxeIdx] : null;
+    const bestPickTier =
+      bestPickIdx < SKILLING_TOOL_TIERS.length ? SKILLING_TOOL_TIERS[bestPickIdx] : null;
+    const key = `${bestAxeTier ?? ''}|${bestPickTier ?? ''}`;
+    if (!opts?.force && key === lastSkillingToolTierKey) return;
+    lastSkillingToolTierKey = key;
+    r.setSelfSkillingToolTier('axe', bestAxeTier);
+    r.setSelfSkillingToolTier('pickaxe', bestPickTier);
+  }
+
+  function syncRendererPlugins(targetRenderer: GameRenderer | null): void {
+    if (!targetRenderer) return;
+    const cfg = hud.plugins.getEffectiveSettings();
+    const r = targetRenderer as RendererWithWave14;
+    r.setRuneLitePlugins?.(cfg);
+    r.setGroundMarkerOptions?.({
+      borderWidth: cfg.groundMarkersBorderWidth,
+      fillOpacity: cfg.groundMarkersFillOpacity,
+    });
+    r.setGroundMarkers?.(hud.plugins.getGroundMarkers());
+    r.setShortestPathOptions?.({
+      show3d: cfg.shortestPath && cfg.shortestPathShow3d,
+      autoClear: cfg.shortestPathAutoClear,
+      color: cfg.shortestPathColor,
+      avoidWilderness: cfg.shortestPathAvoidWilderness,
+    });
+    if (!cfg.shortestPath) {
+      r.setShortestPath?.(null);
+    }
+    r.setQuestHelperOptions?.({
+      showOverworldArrow: cfg.questHelper && cfg.questHelperShowArrows,
+    });
+    if (!cfg.questHelper || !cfg.questHelperShowArrows) {
+      r.setQuestHelperTarget?.(null);
+    }
+  }
+
+  function syncRendererSpectator(
+    targetRenderer: GameRenderer | null,
+    enabled: boolean,
+    flyY: number,
+    flySpeed: number,
+    force = false,
+    posOverride?: { x: number; z: number; plane: 0 | 1 | 2 }
+  ): void {
+    if (!targetRenderer) return;
+    const key = `${enabled ? 1 : 0}:${Math.round(flyY * 10)}:${flySpeed}`;
+    if (!force && !posOverride && key === lastRendererSpectatorKey) return;
+    lastRendererSpectatorKey = key;
+    (targetRenderer as RendererWithWave14).setSpectatorState?.(
+      enabled,
+      flyY,
+      flySpeed,
+      posOverride
+    );
+  }
+
+  function syncRendererDestination(tile: { x: number; z: number; plane: 0 | 1 | 2 } | null): void {
+    (renderer as RendererWithWave14 | null)?.setDestinationTile?.(tile);
+  }
+
   function sendAndClearUse(msg: C2SMessage, walkTarget?: { x: number; z: number; plane: 0 | 1 | 2 }): void {
     client.send(msg);
     if (walkTarget) {
       hud.setWalkFlag(walkTarget.x, walkTarget.z, walkTarget.plane);
+      syncRendererDestination(walkTarget);
     }
     hud.clearActiveUse();
   }
 
   function buildContextOptions(
     hits: PickHit[],
-    activeUse: ActiveUseTarget | null
+    activeUse: ActiveUseTarget | null,
+    includeMarkerOpts = false
   ): ContextMenuOption[] {
     const options: ContextMenuOption[] = [];
     const selfId = store.playerId;
@@ -349,6 +514,15 @@ function bootstrap(): void {
               targetKind: 'npc',
               combatLevel: hit.combatLevel,
               onSelect: () => {
+                const liveNpc = store.npcs.get(hit.npcId);
+                hud.plugins.setActiveTarget({
+                  kind: 'npc',
+                  id: hit.npcId,
+                  name: hit.name,
+                  combatLevel: hit.combatLevel,
+                  hp: liveNpc?.hp,
+                  maxHp: liveNpc?.maxHp,
+                });
                 sendAndClearUse(
                   { t: 'cast_spell_npc', spellId: activeUse.spellId, npcId: hit.npcId }
                 );
@@ -367,6 +541,7 @@ function bootstrap(): void {
           onSelect: () => {
             hud.clearActiveUse();
             hud.setWalkFlag(terrain.tileX, terrain.tileZ, terrain.plane);
+            syncRendererDestination({ x: terrain.tileX, z: terrain.tileZ, plane: terrain.plane });
             renderer?.notifyLocalWalkClick(terrain.tileX, terrain.tileZ, store.runEnabled);
             client.send({ t: 'walk', x: terrain.tileX, z: terrain.tileZ });
           },
@@ -389,7 +564,12 @@ function bootstrap(): void {
               verb: 'Examine',
               targetName: hit.name,
               targetKind: 'npc',
-              onSelect: () => pushExamine(hit.examine),
+              onSelect: () => {
+                pushExamine(hit.examine);
+                const liveNpc = store.npcs.get(hit.npcId);
+                const typeId = liveNpc?.typeId ?? (hit as { typeId?: string }).typeId;
+                if (typeId) hud.plugins.emitNpcExamine(typeId);
+              },
             });
           } else {
             options.push({
@@ -398,7 +578,19 @@ function bootstrap(): void {
               targetKind: 'npc',
               combatLevel: hit.combatLevel > 0 ? hit.combatLevel : undefined,
               onSelect: () => {
+                if (action === 'Attack') {
+                  const liveNpc = store.npcs.get(hit.npcId);
+                  hud.plugins.setActiveTarget({
+                    kind: 'npc',
+                    id: hit.npcId,
+                    name: hit.name,
+                    combatLevel: hit.combatLevel,
+                    hp: liveNpc?.hp,
+                    maxHp: liveNpc?.maxHp,
+                  });
+                }
                 hud.setWalkFlag(hit.tileX, hit.tileZ, hit.plane);
+                syncRendererDestination({ x: hit.tileX, z: hit.tileZ, plane: hit.plane });
                 client.send({ t: 'interact_npc', npcId: hit.npcId, action });
               },
             });
@@ -418,6 +610,15 @@ function bootstrap(): void {
             combatLevel: hit.combatLevel,
             isAdmin: targetIsAdmin,
             onSelect: () => {
+              const livePlayer = store.players.get(hit.playerId);
+              hud.plugins.setActiveTarget({
+                kind: 'player',
+                id: hit.playerId,
+                name: hit.name,
+                combatLevel: hit.combatLevel,
+                hp: livePlayer?.hp,
+                maxHp: livePlayer?.maxHp,
+              });
               client.send({ t: 'interact_player', playerId: hit.playerId, action: 'Attack' });
             },
           });
@@ -469,7 +670,10 @@ function bootstrap(): void {
           verb: 'Examine',
           targetName: hit.name,
           targetKind: 'item',
-          onSelect: () => pushExamine(hit.examine),
+          onSelect: () => {
+            pushExamine(hit.examine);
+            hud.plugins.emitItemExamine(hit.itemId, hit.qty);
+          },
         });
       } else if (hit.kind === 'door') {
         if (hit.tollCostGp && !hit.isOpen) {
@@ -534,6 +738,7 @@ function bootstrap(): void {
           targetKind: 'none',
           onSelect: () => {
             hud.setWalkFlag(hit.tileX, hit.tileZ, hit.plane);
+            syncRendererDestination({ x: hit.tileX, z: hit.tileZ, plane: hit.plane });
             renderer?.notifyLocalWalkClick(hit.tileX, hit.tileZ, store.runEnabled);
             client.send({ t: 'walk', x: hit.tileX, z: hit.tileZ });
           },
@@ -550,6 +755,7 @@ function bootstrap(): void {
         targetKind: 'none',
         onSelect: () => {
           hud.setWalkFlag(target.tileX, target.tileZ, target.plane);
+          syncRendererDestination({ x: target.tileX, z: target.tileZ, plane: target.plane });
           renderer?.notifyLocalWalkClick(target.tileX, target.tileZ, store.runEnabled);
           client.send({ t: 'walk', x: target.tileX, z: target.tileZ });
         },
@@ -564,6 +770,47 @@ function bootstrap(): void {
     }
     options.push(...playerSocialQueue);
     options.push(...examineQueue);
+
+    // Wave 15B Ground Markers (Shift+Right-Click OR Always Show Mark Tile): Mark / Unmark / Label / Color!
+    if (includeMarkerOpts && hud.plugins.shouldShowGroundMarkerOptions(isShiftKeyDown)) {
+      const terrainHit = hits.find((h) => h.kind === 'terrain') ?? hits[0];
+      if (terrainHit) {
+        const mx = terrainHit.tileX;
+        const mz = terrainHit.tileZ;
+        const mp = terrainHit.plane;
+        if (hud.plugins.hasGroundMarker(mx, mz, mp)) {
+          options.push({
+            verb: 'Unmark tile',
+            targetKind: 'none',
+            onSelect: () => {
+              hud.plugins.toggleGroundMarker(mx, mz, mp);
+            },
+          });
+          options.push({
+            verb: 'Label tile',
+            targetKind: 'none',
+            onSelect: () => {
+              hud.openTileLabelPrompt(mx, mz, mp);
+            },
+          });
+          options.push({
+            verb: 'Color tile',
+            targetKind: 'none',
+            onSelect: () => {
+              hud.plugins.cycleGroundMarkerColor(mx, mz, mp);
+            },
+          });
+        } else {
+          options.push({
+            verb: 'Mark tile',
+            targetKind: 'none',
+            onSelect: () => {
+              hud.plugins.toggleGroundMarker(mx, mz, mp);
+            },
+          });
+        }
+      }
+    }
 
     return options;
   }
@@ -616,7 +863,7 @@ function bootstrap(): void {
     if (!store.inWorld || hud.isBlockingWorldInput()) return;
 
     const activeUse = hud.getActiveUseTarget();
-    const options = buildContextOptions(ev.hits, activeUse);
+    const options = buildContextOptions(ev.hits, activeUse, true);
     if (options.length === 0) return;
 
     hud.openContextMenu(ev.clientX, ev.clientY, options);
@@ -642,7 +889,7 @@ function bootstrap(): void {
   }
 
   function syncZoneAudio(x: number, z: number, plane = store.plane): void {
-    if (!worldMap) return;
+    if (!worldMap || hud?.getSpectatorState().spectator) return;
     const tx = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(x)));
     const tz = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(z)));
     const p = Math.max(0, Math.min(worldMap.planes - 1, plane));
@@ -776,6 +1023,84 @@ function bootstrap(): void {
 
   let rendererReadyPromise!: Promise<void>;
 
+  interface CookieAuthPayload {
+    ok?: boolean;
+    error?: string;
+    message?: string;
+    token?: string;
+    apiToken?: string;
+    username?: string;
+    accountId?: number;
+    email?: string | null;
+    totpEnabled?: boolean;
+    isAdmin?: boolean;
+    role?: string;
+    requires2FA?: boolean;
+    challengeToken?: string;
+    reuseDetected?: boolean;
+  }
+
+  async function postAuthWithCookies(
+    endpoint: '/api/login' | '/api/register',
+    payload: Record<string, unknown>
+  ): Promise<CookieAuthPayload> {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as CookieAuthPayload;
+      if (data.requires2FA && data.challengeToken) {
+        store.setAuthError(null);
+        return {
+          ok: false,
+          requires2FA: true,
+          challengeToken: data.challengeToken,
+          username: data.username,
+          message: data.message ?? 'Two-factor authentication code required.',
+        };
+      }
+      if (!res.ok || data.ok === false) {
+        const error = data.error ?? data.message ?? `Authentication failed (HTTP ${res.status})`;
+        store.setAuthError(error);
+        return { ok: false, error };
+      }
+      store.setAuthError(null);
+      const isAdmin = Boolean(data.isAdmin ?? data.role === 'admin');
+      const bearer = data.apiToken ?? data.token ?? null;
+      if (bearer) {
+        store.apiToken = bearer;
+        hud.setAuthToken(bearer);
+      }
+      if (data.email !== undefined) store.email = data.email ?? null;
+      if (data.totpEnabled !== undefined) store.totpEnabled = Boolean(data.totpEnabled);
+      store.isAdmin = isAdmin;
+      hud.setIsAdmin(isAdmin);
+      return { ...data, ok: true, isAdmin };
+    } catch {
+      const error = 'Unable to reach the Open OldRune server. Please check your connection.';
+      store.setAuthError(error);
+      return { ok: false, error };
+    }
+  }
+
+  function enterWorldNow(): void {
+    void audioEngine.unlock();
+    store.enterWorld();
+    stopHealthPolling();
+    syncViewportCanvasAlignment();
+    renderer?.setActivePlane(store.plane);
+    renderer?.setHintArrow(store.hintArrow.type !== 'none' ? store.hintArrow : null);
+    syncZoneAudio(store.x, store.z);
+    playSafeSfx('ui_click');
+
+    if (store.needsMakeover || store.tutorialStep === 0) {
+      ensureMakeover3dPreview(store.appearance);
+    }
+  }
+
   // =========================================================================
   // 2. INITIALIZE HUD MANAGER IMMEDIATELY (< 250ms TO INTERACTIVE LOGIN!)
   // =========================================================================
@@ -783,24 +1108,43 @@ function bootstrap(): void {
     onSend: (msg) => {
       void audioEngine.unlock();
       if (msg.t === 'walk') {
+        syncRendererDestination({ x: msg.x, z: msg.z, plane: store.plane });
         renderer?.notifyLocalWalkClick(msg.x, msg.z, store.runEnabled);
       }
       client.send(msg);
     },
     onLogin: async (username, password, opts) => {
       void audioEngine.unlock();
-      const res = opts?.challengeToken
-        ? await client.verifyLogin2FA(opts.challengeToken, opts.totpCode ?? '')
-        : await client.loginAccount(username, password, opts?.totpCode);
+      manualAuthStarted = true;
+      autoEnterWorldPending = false;
+      try {
+        sessionStorage.removeItem('oldrune_just_logged_out');
+      } catch {
+        // ignore storage errors
+      }
+      const rememberMe = hud.loginScreen.getKeepSignedIn();
+      const payload: Record<string, unknown> = opts?.challengeToken
+        ? {
+            challengeToken: opts.challengeToken,
+            totpCode: (opts.totpCode ?? '').trim(),
+            rememberMe,
+          }
+        : {
+            username: username.trim(),
+            password,
+            ...(opts?.totpCode && opts.totpCode.trim() ? { totpCode: opts.totpCode.trim() } : {}),
+            rememberMe,
+          };
+      const res = await postAuthWithCookies('/api/login', payload);
       if (res.ok && res.token) {
         if (!renderer) {
-          hud.setWorldPrepStatus('Finishing 3D world...');
+          hud.setWorldPrepStatus(t('login.finishingWorld'));
           await rendererReadyPromise;
         }
         client.connectWithToken(res.token);
       }
       return {
-        ok: res.ok,
+        ok: Boolean(res.ok),
         error: res.error,
         message: res.message,
         token: res.token,
@@ -815,16 +1159,30 @@ function bootstrap(): void {
     },
     onRegister: async (username, password, skipTutorial?: boolean, email?: string) => {
       void audioEngine.unlock();
-      const res = await client.registerAccount(username, password, skipTutorial, email);
+      manualAuthStarted = true;
+      autoEnterWorldPending = false;
+      try {
+        sessionStorage.removeItem('oldrune_just_logged_out');
+      } catch {
+        // ignore storage errors
+      }
+      const rememberMe = hud.loginScreen.getKeepSignedIn();
+      const res = await postAuthWithCookies('/api/register', {
+        username: username.trim(),
+        password,
+        ...(email && email.trim() ? { email: email.trim() } : {}),
+        ...(skipTutorial === true ? { skipTutorial: true } : {}),
+        rememberMe,
+      });
       if (res.ok && res.token) {
         if (!renderer) {
-          hud.setWorldPrepStatus('Finishing 3D world...');
+          hud.setWorldPrepStatus(t('login.finishingWorld'));
           await rendererReadyPromise;
         }
         client.connectWithToken(res.token);
       }
       return {
-        ok: res.ok,
+        ok: Boolean(res.ok),
         error: res.error,
         message: res.message,
         token: res.token,
@@ -836,24 +1194,31 @@ function bootstrap(): void {
       };
     },
     onEnterWorld: () => {
-      void audioEngine.unlock();
-      store.enterWorld();
-      stopHealthPolling();
-      syncViewportCanvasAlignment();
-      renderer?.setActivePlane(store.plane);
-      renderer?.setHintArrow(store.hintArrow.type !== 'none' ? store.hintArrow : null);
-      syncZoneAudio(store.x, store.z);
-      playSafeSfx('ui_click');
-
-      if (store.needsMakeover || store.tutorialStep === 0) {
-        ensureMakeover3dPreview(store.appearance);
-      }
+      enterWorldNow();
     },
     onLogout: () => {
+      autoEnterWorldPending = false;
+      const bearer = store.apiToken;
+      try {
+        sessionStorage.setItem('oldrune_just_logged_out', '1');
+      } catch {
+        // ignore storage errors
+      }
+      // Explicitly revoke rotating refresh cookie + Bearer session so F5 will NOT auto-relog!
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: bearer ? { Authorization: `Bearer ${bearer}` } : undefined,
+      }).catch(() => {
+        // ignore network error on logout
+      });
+      store.apiToken = null;
       disposeMakeover3dPreview();
       renderer?.setHintArrow(null);
       client.disconnect();
-      hud.showLoginScreen('landing', 'You have safely logged out.');
+      syncRendererSpectator(renderer, false, 0, 2, true);
+      syncRendererSkillingToolTiers(renderer, { clear: true, force: true });
+      hud.showLoginScreen('landing', t('login.loggedOut'));
       lastZoneMusicKey = '';
       lastTutorialStep = -1;
       lastHintArrowKey = '';
@@ -926,6 +1291,30 @@ function bootstrap(): void {
         makeoverPreview.setYaw((yawDeg * Math.PI) / 180);
       }
     },
+    onGroundMarkersChange: (markers, opts) => {
+      const r = renderer as RendererWithWave14 | null;
+      r?.setGroundMarkerOptions?.({
+        borderWidth: opts.borderWidth,
+        fillOpacity: opts.fillOpacity,
+      });
+      r?.setGroundMarkers?.(markers);
+    },
+    onComputeShortestPath: (from, to, opts) => {
+      const r = renderer as RendererWithWave14 | null;
+      return r?.computeShortestPath?.(from, to, opts) ?? [];
+    },
+    onSetShortestPath: (tiles, opts) => {
+      const r = renderer as RendererWithWave14 | null;
+      r?.setShortestPathOptions?.({
+        show3d: opts.show3d,
+        autoClear: opts.autoClear,
+        color: opts.color,
+      });
+      r?.setShortestPath?.(tiles);
+    },
+    onQuestHelperTargetChange: (target) => {
+      (renderer as RendererWithWave14 | null)?.setQuestHelperTarget?.(target);
+    },
     onSfx: (sound) => {
       playSafeSfx(sound);
     },
@@ -933,6 +1322,16 @@ function bootstrap(): void {
 
   // Reserve the Makeover preview canvas strictly for WebGL2 BEFORE makeoverModal.open() can ever touch getContext('2d')!
   hud.setMakeoverExternal3dPreview(true);
+
+  // Sync built-in RuneLite Plugin Hub settings into 3D renderer whenever toggled!
+  hud.plugins.onChange(() => {
+    syncRendererPlugins(renderer);
+  });
+
+  // Wire Admin Panel 1-click Spectator Mode (Invisible Fly) toggle button -> { t: 'toggle_spectator' }
+  hud.adminPanel.setSpectatorToggleHandler(() => {
+    client.send({ t: 'toggle_spectator' });
+  });
 
   // =========================================================================
   // 3. MOUNT 3D RENDERER & MINIMAP ASYNCHRONOUSLY WHEN WORLD WORKER COMPLETES
@@ -1022,6 +1421,22 @@ function bootstrap(): void {
     // Slice #4: activate renderer, sync viewport, replay any queued auth/tick state
     renderer = liveRenderer;
     pendingRenderer = null;
+    syncRendererPlugins(liveRenderer);
+    syncRendererSkillingToolTiers(liveRenderer, { force: true });
+    (liveRenderer as RendererWithWave14).onShortestPathChange = (tiles) => {
+      hud.syncShortestPathFromRenderer(tiles);
+    };
+    (liveRenderer as RendererWithWave14).onSpectatorMove = (x, z, plane, flyY, facing) => {
+      client.send({ t: 'spectator_move', x, z, plane, flyY, facing });
+    };
+    const initialSpec = hud.getSpectatorState();
+    syncRendererSpectator(
+      liveRenderer,
+      initialSpec.spectator,
+      initialSpec.flyY,
+      initialSpec.flySpeed,
+      true
+    );
     liveRenderer.start();
     syncViewportCanvasAlignment();
 
@@ -1083,7 +1498,7 @@ function bootstrap(): void {
   });
 
   audioEngine.onTrackUnlock((track) => {
-    if (suppressTrackUnlockChat || !store.inWorld) return;
+    if (suppressTrackUnlockChat || !store.inWorld || hud.getSpectatorState().spectator) return;
     client.send({ t: 'music_unlock', trackId: track.id });
     hud.pushChatMessage({
       channel: 'milestone',
@@ -1105,6 +1520,14 @@ function bootstrap(): void {
     if (renderer) {
       renderer.applyTickFrame(frame);
       hud.applyTickFrame(frame, renderer.getCameraYaw(), renderer.getFps());
+      if (frame.source !== 'sector') {
+        syncRendererSpectator(
+          renderer,
+          Boolean(frame.self.spectator),
+          frame.self.flyY ?? 0,
+          frame.self.flySpeed ?? 2
+        );
+      }
     } else {
       pendingTickFrame = frame;
       hud.applyTickFrame(frame, 0, 60);
@@ -1151,12 +1574,42 @@ function bootstrap(): void {
         renderer.setHintArrow(
           msg.state.hintArrow.type !== 'none' ? msg.state.hintArrow : null
         );
+        syncRendererSpectator(
+          renderer,
+          Boolean(msg.state.spectator),
+          msg.state.flyY ?? 0,
+          msg.state.flySpeed ?? 2,
+          true
+        );
+        syncRendererSkillingToolTiers(renderer, { force: true });
       } else {
         pendingAuthState = msg.state;
       }
     }
 
     hud.handleS2CMessage(msg);
+
+    if (msg.t === 'inventory_sync' || msg.t === 'equipment_sync') {
+      syncRendererSkillingToolTiers(renderer);
+    }
+
+    if (msg.t === 'spectator_state') {
+      syncRendererSpectator(renderer, Boolean(msg.spectator), msg.flyY, msg.flySpeed, true, {
+        x: msg.x,
+        z: msg.z,
+        plane: msg.plane,
+      });
+      if (renderer && worldMap) {
+        renderer.setActivePlane(msg.plane);
+      }
+    }
+
+    // Seamless F5 Auto-Login: skip the Welcome card and enter world directly on cookie refresh!
+    if (msg.t === 'auth_ok' && autoEnterWorldPending) {
+      autoEnterWorldPending = false;
+      hud.enterWorld();
+      enterWorldNow();
+    }
 
     if (msg.t === 'tutorial_sync') {
       renderer?.setHintArrow(msg.hintArrow.type !== 'none' ? msg.hintArrow : null);
@@ -1177,6 +1630,9 @@ function bootstrap(): void {
         ensureMakeover3dPreview(store.appearance);
       }
     } else if (msg.t === 'state_sync') {
+      if (msg.state.inventory !== undefined || msg.state.equipment !== undefined) {
+        syncRendererSkillingToolTiers(renderer);
+      }
       if (msg.state.hintArrow) {
         renderer?.setHintArrow(msg.state.hintArrow.type !== 'none' ? msg.state.hintArrow : null);
       }
@@ -1202,6 +1658,8 @@ function bootstrap(): void {
       }
     } else if (msg.t === 'logout_ok') {
       disposeMakeover3dPreview();
+      syncRendererSpectator(renderer, false, 0, 2, true);
+      syncRendererSkillingToolTiers(renderer, { clear: true, force: true });
       renderer?.setHintArrow(null);
       lastZoneMusicKey = '';
       lastTutorialStep = -1;
@@ -1298,9 +1756,68 @@ function bootstrap(): void {
   startHealthPolling();
   hud.showLoginScreen('landing');
   if (!renderer) {
-    hud.setWorldPrepStatus('Preparing 3D world...');
+    hud.setWorldPrepStatus(t('login.worldPrep'));
   }
   loginVisibleMs = Math.round(performance.now() - bootStartMs);
+
+  // Single-flight OWASP Rotating Refresh Token auto-login on F5 (skips ?noauto=1, ?reset_token=, or explicit logout)
+  void (async function attemptAutoLoginOnce(): Promise<void> {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('noauto') === '1' || qs.has('reset_token')) return;
+      try {
+        if (sessionStorage.getItem('oldrune_just_logged_out') === '1') {
+          sessionStorage.removeItem('oldrune_just_logged_out');
+          return;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      if (manualAuthStarted || store.loggedIn || pageTornDown) return;
+
+      hud.loginScreen.setRestoringSession(true);
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (manualAuthStarted || store.loggedIn || pageTornDown) return;
+
+      const data = (await res.json().catch(() => ({}))) as CookieAuthPayload;
+      if (res.ok && data.ok && data.token) {
+        const isAdmin = Boolean(data.isAdmin ?? data.role === 'admin');
+        const bearer = data.apiToken ?? data.token;
+        store.apiToken = bearer;
+        hud.setAuthToken(bearer);
+        if (data.email !== undefined) store.email = data.email ?? null;
+        if (data.totpEnabled !== undefined) store.totpEnabled = Boolean(data.totpEnabled);
+        store.isAdmin = isAdmin;
+        hud.setIsAdmin(isAdmin);
+
+        autoEnterWorldPending = true;
+        if (!renderer) {
+          hud.setWorldPrepStatus(t('login.finishingWorld'));
+          await rendererReadyPromise;
+        }
+        if (manualAuthStarted || store.loggedIn || pageTornDown) return;
+        client.connectWithToken(data.token);
+        return;
+      }
+
+      if (data.reuseDetected) {
+        hud.loginScreen.setRestoringSession(
+          false,
+          data.error || t('login.reuseDetected'),
+          true
+        );
+      } else {
+        hud.loginScreen.setRestoringSession(false);
+      }
+    } catch {
+      if (!manualAuthStarted && !store.loggedIn && !pageTornDown) {
+        hud.loginScreen.setRestoringSession(false);
+      }
+    }
+  })();
 
   // =========================================================================
   // 7. READ-ONLY QA TELEMETRY DEBUG HANDLE (window.__OLDRUNE_DEBUG__)
@@ -1376,6 +1893,25 @@ function bootstrap(): void {
     }),
     getAudio: () => audioEngine.getState(),
     getSettings: () => hud.getSettings(),
+    getPlugins: () => hud.plugins.getSettings(),
+    getEffectivePlugins: () => hud.plugins.getEffectiveSettings(),
+    isTutorialRawMode: () => hud.plugins.isTutorialRawMode(),
+    setTutorialRawMode: (active: boolean | null) => hud.setTutorialRawMode(active),
+    setPlugins: (patch: Partial<RuneLitePluginSettings>) => hud.plugins.updateSettings(patch),
+    openSkillCalculator: (skill?: SkillId) => hud.plugins.openSkillCalculator(skill),
+    setShortestPathTo: (x: number, z: number, plane?: 0 | 1 | 2, label?: string) =>
+      hud.setShortestPathTo(x, z, plane ?? store.plane, label),
+    toggleGroundMarker: (
+      x: number,
+      z: number,
+      plane?: 0 | 1 | 2,
+      color?: string,
+      label?: string
+    ) => hud.plugins.toggleGroundMarker(x, z, plane ?? store.plane, color, label),
+    openQuestHelper: (questId?: QuestId) => hud.plugins.openQuestHelper(questId),
+    getLang: () => getLang(),
+    setLang: (lang: string) => setLang(lang),
+    getSpectatorState: () => hud.getSpectatorState(),
   };
 
   (

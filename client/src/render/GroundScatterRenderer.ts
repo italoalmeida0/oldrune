@@ -794,8 +794,10 @@ export class GroundScatterRenderer {
             const adjWaterCardinals = (wN ? 1 : 0) + (wS ? 1 : 0) + (wW ? 1 : 0) + (wE ? 1 : 0);
             const touchesWaterAny = adjWaterCardinals > 0 || isNearWater(tx, tz);
 
-            // Cattail reeds strictly on dry mud/grass embankments bordering water (set back 0.32..0.62m inland!)
-            if (adjWaterCardinals === 1 && r1 < 0.38 && rCount < rLim) {
+            // Cattail reeds strictly on dry mud/grass embankments bordering water (set back 0.32..0.62m inland!),
+            // skipping Tutorial Survival Pond fishing shore (732..738, 982..985) so zero stalks ever poke into Small Fishing Net!
+            const inTutorialFishingShore = tx >= 732 && tx <= 738 && tz >= 982 && tz <= 985;
+            if (!inTutorialFishingShore && adjWaterCardinals === 1 && r1 < 0.38 && rCount < rLim) {
               const rx = wW ? 0.34 + r2 * 0.28 : wE ? 0.38 + r2 * 0.28 : 0.2 + r2 * 0.6;
               const rz = wN ? 0.34 + r3 * 0.28 : wS ? 0.38 + r3 * 0.28 : 0.2 + r3 * 0.6;
               const wx = tx + rx;

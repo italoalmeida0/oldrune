@@ -19,6 +19,10 @@ import {
   ObjectDeltaEvent,
   Plane,
   PlayerAppearance,
+  SPECTATOR_DEFAULT_SPEED,
+  SPECTATOR_MAX_FLY_Y,
+  SPECTATOR_MAX_SPEED,
+  SPECTATOR_MIN_SPEED,
   TickFrame,
   TileOverlay,
   WORLD_SIZE,
@@ -31,15 +35,25 @@ import { AssetLoader } from './AssetLoader.js';
 import { HdosTextureLibrary } from './hdosTextures.js';
 import { OsrsCameraOverride, OsrsCameraState, SceneManager } from './SceneManager.js';
 import { TerrainRenderer } from './TerrainRenderer.js';
+import { DistantHorizonsRenderer } from './DistantHorizonsRenderer.js';
 import { ArchitectureRenderer } from './ArchitectureRenderer.js';
 import { WorldPropRenderer } from './WorldPropRenderer.js';
 import { GroundScatterRenderer } from './GroundScatterRenderer.js';
 import { CharacterRenderer, MakeoverPreviewController } from './CharacterRenderer.js';
 import { NpcRenderer } from './NpcRenderer.js';
 import { GroundItemRenderer } from './GroundItemRenderer.js';
-import { HomeTeleportPhase, VfxRenderer } from './VfxRenderer.js';
+import {
+  GroundMarkerDef,
+  HomeTeleportPhase,
+  QuestBeaconTarget,
+  TileCoord3D,
+  VfxRenderer,
+} from './VfxRenderer.js';
+import { ShortestPathFinder, ShortestPathOptions } from './ShortestPathFinder.js';
 import { OverlayCanvas } from './OverlayCanvas.js';
 import { isSingleTapMenuEnabled, onUiModeChange } from '../hud/uiMode.js';
+
+export type { GroundMarkerDef, QuestBeaconTarget, ShortestPathOptions };
 
 interface TouchTrack {
   pointerId: number;
@@ -56,6 +70,10 @@ const TOUCH_LONG_PRESS_MS = 420;
 const TOUCH_TAP_MAX_MS = 420;
 const TOUCH_SYNTHETIC_MOUSE_GUARD_MS = 500;
 const TOUCH_STALE_TIMEOUT_MS = 6000;
+const SPECTATOR_SEND_INTERVAL_MS = 95; // ~10.5 Hz server sync while flying (within 80-120ms budget)
+const SPECTATOR_HORIZ_TILES_PER_SPEED = 6.5; // flySpeed * 6.5 tiles/sec (6.5..32.5 tiles/s)
+const SPECTATOR_VERT_MPS_PER_SPEED = 4.5; // Smooth vertical ascent/descent (4.5..22.5 m/s)
+const SPECTATOR_ROOF_REVEAL_ALTITUDE = 3.5; // Keep roofs visible when soaring above buildings!
 
 export interface RendererSettings {
   hideRoofs: boolean;
@@ -63,6 +81,38 @@ export interface RendererSettings {
   cameraSpeed: number;
   autoClickCrosshair: boolean;
   graphicsQuality: GraphicsQuality;
+}
+
+/** Shared Wave 14 RuneLite Plugin Hub contract synced with `client/src/hud/RuneLitePlugins.ts`! */
+export interface RuneLitePluginSettings {
+  tileIndicators: boolean;
+  trueTile: boolean;
+  destinationTile: boolean;
+  hoverTile: boolean;
+  groundItemsOverlay: boolean;
+  xpTracker?: boolean;
+  opponentInfo?: boolean;
+  lootTracker?: boolean;
+  boostsTimers?: boolean;
+  entityHider: boolean;
+  hideOtherPlayers: boolean;
+  hideNpcs: boolean;
+  distantHorizons: boolean;
+  distantHorizonsDistance: number;
+  lowHpNotifier?: boolean;
+  // Wave 15 Official RuneLite Parity optional sub-toggles (#960)
+  groundMarkers?: boolean;
+  groundMarkerBorderWidth?: number; // 1..4 (default 2)
+  groundMarkerFillOpacity?: number; // 0..0.50 or 0..50% (default 0.16)
+  shortestPath?: boolean;
+  shortestPathShow3d?: boolean;
+  shortestPathAutoClear?: boolean;
+  shortestPathColor?: string;
+  shortestPathAvoidWilderness?: boolean; // default true
+  shortestPathRecalcDist?: number; // tiles off-path before auto-recompute (default 4, 0 disables)
+  shortestPathFinishDist?: number; // tiles from destination to auto-clear (default 2)
+  questHelper?: boolean;
+  questHelperShowArrows?: boolean; // show 3D beacon + edge-of-screen directional arrow (default true)
 }
 
 export interface RenderStats {
@@ -186,6 +236,7 @@ export interface GameRendererOptions {
   onPrimaryClick?: (ev: PointerWorldEvent) => void;
   onContextMenu?: (ev: PointerWorldEvent) => void;
   onHoverChange?: (hits: PickHit[]) => void;
+  onSpectatorMove?: (x: number, z: number, plane: Plane, flyY: number, facing: number) => void;
 }
 
 const tmpRay = new Ray();
@@ -215,6 +266,7 @@ export class GameRenderer {
   public readonly textures: HdosTextureLibrary;
   public readonly sceneManager: SceneManager;
   public readonly terrain: TerrainRenderer;
+  public readonly distantHorizons: DistantHorizonsRenderer;
   public readonly architecture: ArchitectureRenderer;
   public readonly props: WorldPropRenderer;
   public readonly scatter: GroundScatterRenderer;
@@ -228,16 +280,58 @@ export class GameRenderer {
   private onPrimaryClick?: (ev: PointerWorldEvent) => void;
   private onContextMenu?: (ev: PointerWorldEvent) => void;
   private onHoverChange?: (hits: PickHit[]) => void;
+  public onSpectatorMove?: (x: number, z: number, plane: Plane, flyY: number, facing: number) => void;
+  /** Optional hook fired whenever Shortest Path updates via set, auto-trim, auto-recalculate, or arrival clear. */
+  public onShortestPathChange?: (tiles: readonly { x: number; z: number; plane: Plane }[]) => void;
 
   private activePlane: Plane = 0;
   private activeBuildingId = 0;
   private pendingExitBuildingId = 0;
   private pendingExitAtMs = 0;
   private selfId = 0;
+  private loginFlyoverActive = true;
   private selfTileX: number = LUMBRIDGE_SPAWN.x;
   private selfTileZ: number = LUMBRIDGE_SPAWN.z;
   private lastRunEnabled = true;
   private lastPrimaryMarkerKind: 'yellow' | 'red' | null = null;
+  private runeLitePlugins: RuneLitePluginSettings = {
+    tileIndicators: true,
+    trueTile: true,
+    destinationTile: true,
+    hoverTile: true,
+    groundItemsOverlay: true,
+    entityHider: false,
+    hideOtherPlayers: false,
+    hideNpcs: false,
+    distantHorizons: true,
+    distantHorizonsDistance: 240,
+  };
+  private destinationTile: TileCoord3D | null = null;
+  private hoveredTile: TileCoord3D | null = null;
+  private readonly pathFinder: ShortestPathFinder;
+  private shortestPath: TileCoord3D[] = [];
+  private shortestPathDestination: TileCoord3D | null = null;
+  private shortestPathAutoClear = true;
+  private shortestPathAvoidWilderness = true;
+  private shortestPathRecalcDist = 4;
+  private shortestPathFinishDist = 2;
+  private lastPathRecalcMs = -10000;
+  private questHelperShowArrows = true;
+  private savedGroundMarkers: readonly GroundMarkerDef[] = [];
+  private savedQuestHelperTarget: QuestBeaconTarget | null = null;
+
+  // Wave 14C Admin Spectator Free-Fly Noclip state (#917 / #920)
+  private spectatorEnabled = false;
+  private spectatorX: number = LUMBRIDGE_SPAWN.x + 0.5;
+  private spectatorZ: number = LUMBRIDGE_SPAWN.z + 0.5;
+  private spectatorFlyY = 0;
+  private spectatorFlySpeed = SPECTATOR_DEFAULT_SPEED;
+  private spectatorFacing = 0;
+  private spectatorYaw = 0;
+  private spectatorMoving = false;
+  private lastSpectatorSendMs = 0;
+  private lastSpectatorInputMs = 0;
+  private readonly spectatorKeysDown = new Set<string>();
 
   // Render loop & FPS tracking
   private rafId = 0;
@@ -276,6 +370,8 @@ export class GameRenderer {
   private readonly boundContextMenu: (e: MouseEvent) => void;
   private readonly boundResize: () => void;
   private readonly boundOrientationChange: () => void;
+  private readonly boundKeyDown: (e: KeyboardEvent) => void;
+  private readonly boundKeyUp: (e: KeyboardEvent) => void;
   private readonly boundBlur: () => void;
   private readonly boundVisibilityChange: () => void;
   private readonly unsubUiMode: () => void;
@@ -288,6 +384,7 @@ export class GameRenderer {
     this.onPrimaryClick = options.onPrimaryClick;
     this.onContextMenu = options.onContextMenu;
     this.onHoverChange = options.onHoverChange;
+    this.onSpectatorMove = options.onSpectatorMove;
     this.settings = {
       hideRoofs: options.settings?.hideRoofs ?? false,
       classicBlackSkybox: options.settings?.classicBlackSkybox ?? false,
@@ -308,6 +405,7 @@ export class GameRenderer {
 
     // Build all HDOS 3D world layers on @pixi/3d (synchronous mount onto worldRoot!)
     this.terrain = new TerrainRenderer(this.worldMap, this.textures);
+    this.distantHorizons = new DistantHorizonsRenderer(this.worldMap);
     this.architecture = new ArchitectureRenderer(this.worldMap, this.assets, this.textures);
     this.props = new WorldPropRenderer(
       this.worldMap,
@@ -320,6 +418,7 @@ export class GameRenderer {
     this.npcs = new NpcRenderer(this.worldMap, this.assets, (wx, wz) => this.terrain.getWaterSurfaceY(wx, wz));
     this.groundItems = new GroundItemRenderer(this.worldMap, this.assets);
     this.vfx = new VfxRenderer(this.worldMap, this.assets);
+    this.pathFinder = new ShortestPathFinder(this.worldMap);
 
     // Wire CharacterRenderer's 16-tick OSRS Home Teleport phase callback directly to VfxRenderer!
     this.characters.setHomeTeleportPhaseHandler((entityId, wx, wy, wz, phase, yaw) => {
@@ -329,6 +428,7 @@ export class GameRenderer {
     this.registerLavaDynamicLights();
 
     this.sceneManager.worldRoot.addChild(
+      this.distantHorizons.group,
       this.terrain.group,
       this.architecture.group,
       this.props.group,
@@ -341,9 +441,11 @@ export class GameRenderer {
 
     const overlayHost = options.overlayParent ?? options.canvas.parentElement ?? document.body;
     this.overlay = new OverlayCanvas(overlayHost);
+    this.overlay.setWorldMap(this.worldMap);
 
-    // Apply initial graphics preset across all subsystems cleanly
+    // Apply initial graphics preset & RuneLite plugin defaults cleanly
     this.setGraphicsQuality(this.settings.graphicsQuality);
+    this.setRuneLitePlugins(this.runeLitePlugins);
 
     // Propagate WebGPU vs WebGL2 backend capability once PixiJS 3D finishes async init
     void this.sceneManager.ready.then(() => {
@@ -352,10 +454,10 @@ export class GameRenderer {
       this.props.setIsWebGpu(this.sceneManager.isWebGPU);
     });
 
-    // Scenic default camera centered on Lumbridge Castle Courtyard until first player tick arrives
-    const initY = getTileHeight(this.worldMap, 0, LUMBRIDGE_SPAWN.x + 0.5, LUMBRIDGE_SPAWN.z + 0.5);
-    this.sceneManager.setFocusImmediate(LUMBRIDGE_SPAWN.x + 0.5, initY, LUMBRIDGE_SPAWN.z + 0.5);
-    this.terrain.update(0, LUMBRIDGE_SPAWN.x + 0.5, LUMBRIDGE_SPAWN.z + 0.5);
+    // Scenic live-3D orbital Lumbridge Castle + sunlit sky + River Lum flyover until first player tick arrives
+    this.sceneManager.setLoginFlyoverActive(true);
+    this.sceneManager.updateLoginFlyover(this.worldMap, 0);
+    this.terrain.update(0, 461.0, 824.0);
 
     // Non-intrusive QA camera-match debug hook (window.__osrsCamera) for 1:1 osrs.world side-by-side shots (#716)
     this.cameraDebugHandle = {
@@ -422,6 +524,7 @@ export class GameRenderer {
 
     this.boundPointerLeave = () => {
       this.pointerInside = false;
+      this.hoveredTile = null;
       if (this.hoveredHits.length > 0) {
         this.hoveredHits = [];
         this.onHoverChange?.([]);
@@ -454,13 +557,43 @@ export class GameRenderer {
       }, 150);
     };
 
+    this.boundKeyDown = (e: KeyboardEvent) => {
+      if (!this.spectatorEnabled) return;
+      if (this.isTypingInInput(e.target)) {
+        this.clearSpectatorKeys(true);
+        return;
+      }
+      if (
+        e.code === 'KeyW' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyD' ||
+        e.code === 'Space' ||
+        e.code === 'KeyE' ||
+        e.code === 'ShiftLeft' ||
+        e.code === 'ShiftRight' ||
+        e.code === 'KeyQ'
+      ) {
+        if (e.code === 'Space') {
+          e.preventDefault();
+        }
+        this.spectatorKeysDown.add(e.code);
+      }
+    };
+
+    this.boundKeyUp = (e: KeyboardEvent) => {
+      this.spectatorKeysDown.delete(e.code);
+    };
+
     this.boundBlur = () => {
       this.resetTouchState();
+      this.clearSpectatorKeys(true);
     };
 
     this.boundVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.hidden) {
         this.resetTouchState();
+        this.clearSpectatorKeys(true);
       }
     };
 
@@ -488,6 +621,8 @@ export class GameRenderer {
     window.addEventListener('pointercancel', this.boundPointerCancel);
     window.addEventListener('resize', this.boundResize);
     window.addEventListener('orientationchange', this.boundOrientationChange);
+    window.addEventListener('keydown', this.boundKeyDown);
+    window.addEventListener('keyup', this.boundKeyUp);
     window.addEventListener('blur', this.boundBlur);
     document.addEventListener('visibilitychange', this.boundVisibilityChange);
   }
@@ -518,15 +653,17 @@ export class GameRenderer {
     });
 
     // Instant <17ms client-side walk/run anticipation (#348/#361/#383):
-    // Only engage when click was accepted by world input (not blocked by a HUD modal).
-    if (hits.length > 0) {
+    // Only engage when click was accepted by world input (not blocked by a HUD modal) and NOT in Spectator fly mode.
+    if (hits.length > 0 && !this.spectatorEnabled) {
       const marker = this.lastPrimaryMarkerKind;
       if (marker === 'yellow' || (!this.onPrimaryClick && hits[0].kind === 'terrain')) {
         const terrainHit = hits.find((h) => h.kind === 'terrain');
         const target = terrainHit ?? hits[0];
+        this.destinationTile = { x: target.tileX, z: target.tileZ, plane: target.plane };
         this.characters.notifyLocalWalkClick(target.tileX, target.tileZ, this.lastRunEnabled);
       } else if (marker === 'red') {
         const top = hits[0];
+        this.destinationTile = { x: top.tileX, z: top.tileZ, plane: top.plane };
         const distCheb = Math.max(Math.abs(top.tileX - this.selfTileX), Math.abs(top.tileZ - this.selfTileZ));
         if (distCheb >= 2) {
           this.characters.notifyLocalWalkClick(top.tileX, top.tileZ, this.lastRunEnabled);
@@ -776,10 +913,273 @@ export class GameRenderer {
     onPrimaryClick?: (ev: PointerWorldEvent) => void;
     onContextMenu?: (ev: PointerWorldEvent) => void;
     onHoverChange?: (hits: PickHit[]) => void;
+    onSpectatorMove?: (x: number, z: number, plane: Plane, flyY: number, facing: number) => void;
   }): void {
     if (callbacks.onPrimaryClick !== undefined) this.onPrimaryClick = callbacks.onPrimaryClick;
     if (callbacks.onContextMenu !== undefined) this.onContextMenu = callbacks.onContextMenu;
     if (callbacks.onHoverChange !== undefined) this.onHoverChange = callbacks.onHoverChange;
+    if (callbacks.onSpectatorMove !== undefined) this.onSpectatorMove = callbacks.onSpectatorMove;
+  }
+
+  private isTypingInInput(target: EventTarget | null): boolean {
+    if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  private clearSpectatorKeys(emitStopIfMoving: boolean): void {
+    this.spectatorKeysDown.clear();
+    if (emitStopIfMoving && this.spectatorEnabled && this.spectatorMoving) {
+      this.spectatorMoving = false;
+      this.emitSpectatorMove(performance.now());
+    }
+  }
+
+  private emitSpectatorMove(now: number): void {
+    this.lastSpectatorSendMs = now;
+    const roundedFlyY = Math.round(this.spectatorFlyY * 100) / 100;
+    this.onSpectatorMove?.(
+      this.spectatorX,
+      this.spectatorZ,
+      this.activePlane,
+      roundedFlyY,
+      this.spectatorFacing
+    );
+  }
+
+  private syncSelfGhostPose(): void {
+    const self = this.characters.getSelfPlayer();
+    if (self) {
+      const ghostState = self.state as unknown as { spectator?: boolean; flyY?: number };
+      ghostState.spectator = this.spectatorEnabled;
+      ghostState.flyY = this.spectatorEnabled ? this.spectatorFlyY : 0;
+    }
+    this.characters.setSelfSpectatorPose(
+      this.spectatorEnabled,
+      this.spectatorEnabled ? this.spectatorFlyY : 0,
+      this.spectatorEnabled ? this.spectatorX : undefined,
+      this.spectatorEnabled ? this.spectatorZ : undefined,
+      this.spectatorEnabled ? this.spectatorYaw : undefined
+    );
+  }
+
+  /**
+   * Sync Admin Spectator Free-Fly Noclip mode (#917 / #920) from server `spectator_state` or self tick.
+   */
+  public setLoginFlyoverActive(active: boolean): void {
+    this.loginFlyoverActive = active;
+    this.sceneManager.setLoginFlyoverActive(active);
+  }
+
+  public isLoginFlyoverActive(): boolean {
+    return this.loginFlyoverActive;
+  }
+
+  public setSelfSkillingToolTier(tool: 'axe' | 'pickaxe', tier: string | null, hex?: string): void {
+    this.characters.setSelfSkillingToolTier(tool, tier, hex);
+  }
+
+  public setSpectatorState(
+    enabled: boolean,
+    flyY: number,
+    flySpeed: number,
+    posOverride?: { x?: number; z?: number; plane?: Plane }
+  ): void {
+    const clampedFlyY = Math.max(
+      0,
+      Math.min(SPECTATOR_MAX_FLY_Y, Number.isFinite(flyY) ? flyY : 0)
+    );
+    const clampedSpeed = Math.max(
+      SPECTATOR_MIN_SPEED,
+      Math.min(SPECTATOR_MAX_SPEED, Math.round(Number.isFinite(flySpeed) ? flySpeed : SPECTATOR_DEFAULT_SPEED))
+    );
+    const wasEnabled = this.spectatorEnabled;
+    this.spectatorFlySpeed = clampedSpeed;
+
+    if (enabled && !wasEnabled) {
+      this.spectatorEnabled = true;
+      const self = this.characters.getSelfPlayer();
+      const mapSize = this.worldMap.size || WORLD_SIZE;
+      const initX =
+        posOverride?.x !== undefined && Number.isFinite(posOverride.x)
+          ? posOverride.x + 0.5
+          : self
+            ? self.worldX
+            : this.selfTileX + 0.5;
+      const initZ =
+        posOverride?.z !== undefined && Number.isFinite(posOverride.z)
+          ? posOverride.z + 0.5
+          : self
+            ? self.worldZ
+            : this.selfTileZ + 0.5;
+      this.spectatorX = Math.max(1, Math.min(mapSize - 2, initX));
+      this.spectatorZ = Math.max(1, Math.min(mapSize - 2, initZ));
+      this.spectatorFlyY = clampedFlyY;
+      this.spectatorYaw = self ? self.currentYaw : 0;
+      this.spectatorMoving = false;
+      this.lastSpectatorSendMs = 0;
+      this.lastSpectatorInputMs = 0;
+      this.destinationTile = null;
+      this.characters.cancelLocalWalkAnticipation();
+      this.sceneManager.setSpectatorMode(true);
+      if (posOverride?.plane !== undefined) {
+        this.syncBuildingAndPlaneVisibility(
+          posOverride.plane,
+          Math.floor(this.spectatorX),
+          Math.floor(this.spectatorZ)
+        );
+      }
+      this.syncSelfGhostPose();
+      this.sceneManager.setFocusTarget(
+        this.worldMap,
+        this.spectatorX,
+        this.spectatorZ,
+        this.activePlane,
+        false,
+        this.spectatorFlyY
+      );
+      return;
+    }
+
+    if (enabled && wasEnabled) {
+      const holdingVert =
+        this.spectatorKeysDown.has('Space') ||
+        this.spectatorKeysDown.has('KeyE') ||
+        this.spectatorKeysDown.has('ShiftLeft') ||
+        this.spectatorKeysDown.has('ShiftRight') ||
+        this.spectatorKeysDown.has('KeyQ');
+      if (!holdingVert && performance.now() - this.lastSpectatorInputMs > 300) {
+        this.spectatorFlyY = clampedFlyY;
+      }
+      if (
+        posOverride?.x !== undefined &&
+        posOverride?.z !== undefined &&
+        Number.isFinite(posOverride.x) &&
+        Number.isFinite(posOverride.z)
+      ) {
+        const dx = posOverride.x + 0.5 - this.spectatorX;
+        const dz = posOverride.z + 0.5 - this.spectatorZ;
+        if (dx * dx + dz * dz > 144) {
+          const mapSize = this.worldMap.size || WORLD_SIZE;
+          this.spectatorX = Math.max(1, Math.min(mapSize - 2, posOverride.x + 0.5));
+          this.spectatorZ = Math.max(1, Math.min(mapSize - 2, posOverride.z + 0.5));
+        }
+      }
+      if (posOverride?.plane !== undefined && posOverride.plane !== this.activePlane) {
+        this.syncBuildingAndPlaneVisibility(
+          posOverride.plane,
+          Math.floor(this.spectatorX),
+          Math.floor(this.spectatorZ)
+        );
+      }
+      this.syncSelfGhostPose();
+      return;
+    }
+
+    if (!enabled && wasEnabled) {
+      this.spectatorEnabled = false;
+      this.spectatorMoving = false;
+      this.spectatorFlyY = 0;
+      this.spectatorKeysDown.clear();
+      this.sceneManager.setSpectatorMode(false);
+      this.syncSelfGhostPose();
+      const self = this.characters.getSelfPlayer();
+      if (self) {
+        this.sceneManager.setFocusTarget(this.worldMap, self.worldX, self.worldZ, self.plane, false, 0);
+      }
+    }
+  }
+
+  public getSpectatorState(): {
+    enabled: boolean;
+    x: number;
+    z: number;
+    plane: Plane;
+    flyY: number;
+    flySpeed: number;
+  } {
+    return {
+      enabled: this.spectatorEnabled,
+      x: this.spectatorX,
+      z: this.spectatorZ,
+      plane: this.activePlane,
+      flyY: this.spectatorFlyY,
+      flySpeed: this.spectatorFlySpeed,
+    };
+  }
+
+  private updateSpectatorFlight(dt: number, now: number): void {
+    if (!this.spectatorEnabled) return;
+
+    // Immediately drop flight keys if focus moved into chat / modal input
+    if (typeof document !== 'undefined' && this.isTypingInInput(document.activeElement)) {
+      this.clearSpectatorKeys(true);
+    }
+
+    const fwdInput =
+      (this.spectatorKeysDown.has('KeyW') ? 1 : 0) - (this.spectatorKeysDown.has('KeyS') ? 1 : 0);
+    const strafeInput =
+      (this.spectatorKeysDown.has('KeyD') ? 1 : 0) - (this.spectatorKeysDown.has('KeyA') ? 1 : 0);
+    const vertInput =
+      (this.spectatorKeysDown.has('Space') || this.spectatorKeysDown.has('KeyE') ? 1 : 0) -
+      (this.spectatorKeysDown.has('ShiftLeft') ||
+      this.spectatorKeysDown.has('ShiftRight') ||
+      this.spectatorKeysDown.has('KeyQ')
+        ? 1
+        : 0);
+
+    const prevX = this.spectatorX;
+    const prevZ = this.spectatorZ;
+    const prevFlyY = this.spectatorFlyY;
+    const mapSize = this.worldMap.size || WORLD_SIZE;
+
+    if (fwdInput !== 0 || strafeInput !== 0) {
+      // Exact camera-relative XZ basis matching SceneManager.updateCameraTransform():
+      // forward = (-sin(yaw), -cos(yaw)), right = (cos(yaw), -sin(yaw))
+      const yaw = this.sceneManager.getYaw();
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+      let moveX = fwdInput * -sinY + strafeInput * cosY;
+      let moveZ = fwdInput * -cosY + strafeInput * -sinY;
+      const len = Math.hypot(moveX, moveZ);
+      if (len > 1e-4) {
+        moveX /= len;
+        moveZ /= len;
+        const horizStep = this.spectatorFlySpeed * SPECTATOR_HORIZ_TILES_PER_SPEED * dt;
+        this.spectatorX = Math.max(1, Math.min(mapSize - 2, this.spectatorX + moveX * horizStep));
+        this.spectatorZ = Math.max(1, Math.min(mapSize - 2, this.spectatorZ + moveZ * horizStep));
+        this.spectatorYaw = Math.atan2(moveX, moveZ);
+        this.spectatorFacing = ((Math.round((Math.atan2(-moveX, moveZ) * 4) / Math.PI) % 8) + 8) % 8;
+      }
+    }
+
+    if (vertInput !== 0) {
+      const vertSpeed = Math.max(4.5, this.spectatorFlySpeed * SPECTATOR_VERT_MPS_PER_SPEED);
+      this.spectatorFlyY = Math.max(
+        0,
+        Math.min(SPECTATOR_MAX_FLY_Y, this.spectatorFlyY + vertInput * vertSpeed * dt)
+      );
+    }
+
+    const movedThisFrame =
+      Math.abs(this.spectatorX - prevX) > 1e-5 ||
+      Math.abs(this.spectatorZ - prevZ) > 1e-5 ||
+      Math.abs(this.spectatorFlyY - prevFlyY) > 1e-5;
+
+    if (movedThisFrame) {
+      this.spectatorMoving = true;
+      this.lastSpectatorInputMs = now;
+      if (now - this.lastSpectatorSendMs >= SPECTATOR_SEND_INTERVAL_MS) {
+        this.emitSpectatorMove(now);
+      }
+    } else if (this.spectatorMoving) {
+      this.spectatorMoving = false;
+      this.emitSpectatorMove(now);
+    }
+
+    this.selfTileX = Math.floor(this.spectatorX);
+    this.selfTileZ = Math.floor(this.spectatorZ);
+    this.syncSelfGhostPose();
   }
 
   public start(): void {
@@ -817,25 +1217,53 @@ export class GameRenderer {
       this.fpsLastSampleMs = now;
     }
 
+    if (this.spectatorEnabled) {
+      this.updateSpectatorFlight(dt, now);
+    }
+
     const selfPlayer = this.characters.getSelfPlayer();
-    const focusX = selfPlayer ? selfPlayer.worldX : this.selfTileX + 0.5;
-    const focusZ = selfPlayer ? selfPlayer.worldZ : this.selfTileZ + 0.5;
+    const focusX = this.spectatorEnabled
+      ? this.spectatorX
+      : selfPlayer
+        ? selfPlayer.worldX
+        : this.selfTileX + 0.5;
+    const focusZ = this.spectatorEnabled
+      ? this.spectatorZ
+      : selfPlayer
+        ? selfPlayer.worldZ
+        : this.selfTileZ + 0.5;
 
     this.characters.update(dt, elapsedSec, focusX, focusZ);
 
-    const updatedSelf = this.characters.getSelfPlayer();
-    if (updatedSelf) {
+    if (this.loginFlyoverActive && this.selfId === 0) {
+      this.sceneManager.updateLoginFlyover(this.worldMap, elapsedSec);
+    } else if (this.spectatorEnabled) {
       this.sceneManager.setFocusTarget(
         this.worldMap,
-        updatedSelf.worldX,
-        updatedSelf.worldZ,
-        updatedSelf.plane,
-        false
+        this.spectatorX,
+        this.spectatorZ,
+        this.activePlane,
+        false,
+        this.spectatorFlyY
       );
-      this.selfTileX = Math.floor(updatedSelf.worldX);
-      this.selfTileZ = Math.floor(updatedSelf.worldZ);
-      this.syncBuildingAndPlaneVisibility(updatedSelf.plane, this.selfTileX, this.selfTileZ);
+      this.syncBuildingAndPlaneVisibility(this.activePlane, this.selfTileX, this.selfTileZ);
+    } else {
+      const updatedSelf = this.characters.getSelfPlayer();
+      if (updatedSelf) {
+        this.sceneManager.setFocusTarget(
+          this.worldMap,
+          updatedSelf.worldX,
+          updatedSelf.worldZ,
+          updatedSelf.plane,
+          false,
+          0
+        );
+        this.selfTileX = Math.floor(updatedSelf.worldX);
+        this.selfTileZ = Math.floor(updatedSelf.worldZ);
+        this.syncBuildingAndPlaneVisibility(updatedSelf.plane, this.selfTileX, this.selfTileZ);
+      }
     }
+    this.updateShortestPathProgress();
 
     this.textures.updateAnimatedTextures(elapsedSec);
     this.sceneManager.update(dt, elapsedSec);
@@ -846,6 +1274,7 @@ export class GameRenderer {
     const fx = this.sceneManager.focusTarget.x;
     const fz = this.sceneManager.focusTarget.z;
     const frustum = this.sceneManager.getFrustum2D();
+    this.distantHorizons.update(fx, fz, frustum, fog.isUnderground || this.settings.classicBlackSkybox);
     this.npcs.update(dt, fx, fz, frustum);
     this.terrain.update(elapsedSec, fx, fz, false, frustum);
     this.architecture.update(
@@ -857,6 +1286,11 @@ export class GameRenderer {
       false,
       frustum
     );
+    this.props.setHiddenRoofBuildingIds(
+      this.architecture.getHiddenRoofBuildingIds(),
+      this.architecture.getHiddenRoofRevision(),
+      this.architecture.getOccludedBuildingIds()
+    );
     this.props.update(
       elapsedSec,
       dt,
@@ -867,6 +1301,11 @@ export class GameRenderer {
       frustum
     );
     this.scatter.update(elapsedSec, fx, fz, false, frustum);
+    this.vfx.updateTileIndicators(
+      this.selfId !== 0 ? { x: this.selfTileX, z: this.selfTileZ, plane: this.activePlane } : null,
+      this.destinationTile,
+      this.hoveredTile
+    );
     this.vfx.update(
       dt,
       elapsedSec,
@@ -894,19 +1333,24 @@ export class GameRenderer {
       this.overlay.clearTouchHoldIndicator();
     }
 
-    // Render high-DPI 2D in-world overlay (HP bars, hitsplats, prayers, de-overlapped overhead chat, click X)
+    // Render high-DPI 2D in-world overlay (HP bars, hitsplats, prayers, de-overlapped overhead chat, ground items, click X)
     this.overlay.render(
       this.sceneManager,
       this.characters.getTrackedPlayers(),
       this.npcs.getTrackedNpcs(),
       (id) => this.characters.getPlayer(id),
-      (id) => this.npcs.getNpc(id)
+      (id) => this.npcs.getNpc(id),
+      this.groundItems.getTrackedItems()
     );
 
     // Throttled hover picking (~25Hz when pointer is over canvas & not dragging camera)
     if (this.pointerInside && !this.sceneManager.isDraggingCamera() && now - this.lastHoverPickMs >= 40) {
       this.lastHoverPickMs = now;
       this.hoveredHits = this.pickAtClientPos(this.pointerClientX, this.pointerClientY);
+      const terrainHit = this.hoveredHits.find((h) => h.kind === 'terrain') ?? this.hoveredHits[0];
+      this.hoveredTile = terrainHit
+        ? { x: terrainHit.tileX, z: terrainHit.tileZ, plane: terrainHit.plane }
+        : null;
       this.onHoverChange?.(this.hoveredHits);
     }
   }
@@ -977,8 +1421,10 @@ export class GameRenderer {
   private syncBuildingAndPlaneVisibility(plane: Plane, tileX: number, tileZ: number): void {
     const cx = Math.max(0, Math.min(WORLD_SIZE - 1, tileX));
     const cz = Math.max(0, Math.min(WORLD_SIZE - 1, tileZ));
-    const tileBId = this.worldMap.buildingIds[getTileIndex(plane, cx, cz)];
-    const rawBId = tileBId > 0 ? tileBId : this.resolveCourtyardBuildingId(plane, cx, cz);
+    // When soaring high above rooftops in Admin Spectator mode, keep exterior roofs intact for full aerial vistas!
+    const soaringOverRoofs = this.spectatorEnabled && this.spectatorFlyY >= SPECTATOR_ROOF_REVEAL_ALTITUDE;
+    const tileBId = soaringOverRoofs ? 0 : this.worldMap.buildingIds[getTileIndex(plane, cx, cz)];
+    const rawBId = soaringOverRoofs ? 0 : tileBId > 0 ? tileBId : this.resolveCourtyardBuildingId(plane, cx, cz);
     const now = performance.now();
 
     // Smooth doorway threshold hysteresis (#361 P2): when stepping 1 tile out of a doorway on the same plane,
@@ -1005,25 +1451,48 @@ export class GameRenderer {
       this.activeBuildingId = effectiveBId;
       this.terrain.setActivePlane(plane);
       this.architecture.updateVisibility(plane, effectiveBId, this.settings.hideRoofs);
-      this.props.updateVisibility(plane, effectiveBId);
+      this.props.updateVisibility(plane, effectiveBId, this.settings.hideRoofs);
       this.scatter.setActivePlane(plane);
       this.characters.setActivePlane(plane);
       this.groundItems.setActivePlane(plane);
       this.vfx.setActivePlane(plane);
+      this.overlay.setActivePlane(plane);
     }
   }
 
   public applyTickFrame(frame: TickFrame): void {
     this.selfId = frame.selfId;
+    if (this.loginFlyoverActive && frame.selfId !== 0) {
+      this.loginFlyoverActive = false;
+      this.sceneManager.setLoginFlyoverActive(false);
+    }
     this.overlay.setSelfId(frame.selfId);
     const src = frame.source ?? 'full';
     const plane = frame.self.plane;
     this.lastRunEnabled = frame.self.runEnabled;
     const selfState = frame.players.find((p) => p.id === frame.selfId);
-    const focusTileX = selfState ? selfState.x : this.selfTileX;
-    const focusTileZ = selfState ? selfState.z : this.selfTileZ;
+    const isSectorOnly = src === 'sector';
+    const serverSpectator = isSectorOnly ? this.spectatorEnabled : Boolean(frame.self.spectator);
+    const focusTileX = this.spectatorEnabled && serverSpectator
+      ? Math.floor(this.spectatorX)
+      : selfState
+        ? selfState.x
+        : this.selfTileX;
+    const focusTileZ = this.spectatorEnabled && serverSpectator
+      ? Math.floor(this.spectatorZ)
+      : selfState
+        ? selfState.z
+        : this.selfTileZ;
 
     this.characters.applyTickPlayers(frame.tick, frame.selfId, plane, frame.players, src);
+    // Sector ticks NEVER own personal spectator state (prevents v3 broadcasts from wiping Spectator Mode!)
+    if (!isSectorOnly && (serverSpectator !== this.spectatorEnabled || serverSpectator)) {
+      this.setSpectatorState(
+        serverSpectator,
+        frame.self.flyY ?? this.spectatorFlyY,
+        frame.self.flySpeed ?? this.spectatorFlySpeed
+      );
+    }
     if (src !== 'self') {
       this.npcs.applyTickNpcs(frame.tick, plane, frame.npcs, src);
     }
@@ -1048,13 +1517,53 @@ export class GameRenderer {
       this.overlay.pushOverheadChats(frame.overheadChats);
     }
 
-    if (selfState) {
+    if (this.spectatorEnabled) {
+      if (selfState) {
+        const distFromLocal = Math.hypot(selfState.x + 0.5 - this.spectatorX, selfState.z + 0.5 - this.spectatorZ);
+        const isTeleportJump = distFromLocal > 22 || selfState.plane !== this.activePlane;
+        if (isTeleportJump) {
+          this.spectatorX = selfState.x + 0.5;
+          this.spectatorZ = selfState.z + 0.5;
+          this.selfTileX = selfState.x;
+          this.selfTileZ = selfState.z;
+          this.syncBuildingAndPlaneVisibility(selfState.plane, selfState.x, selfState.z);
+        } else if (
+          !this.spectatorMoving &&
+          performance.now() - this.lastSpectatorInputMs > 750 &&
+          distFromLocal > 1.5
+        ) {
+          this.spectatorX = selfState.x + 0.5;
+          this.spectatorZ = selfState.z + 0.5;
+          this.selfTileX = selfState.x;
+          this.selfTileZ = selfState.z;
+        }
+      } else if (plane !== this.activePlane) {
+        this.syncBuildingAndPlaneVisibility(plane, Math.floor(this.spectatorX), Math.floor(this.spectatorZ));
+      }
+      this.destinationTile = null;
+      this.syncSelfGhostPose();
+    } else if (selfState) {
+      const jumped =
+        selfState.plane !== this.activePlane ||
+        Math.abs(selfState.x - this.selfTileX) > 4 ||
+        Math.abs(selfState.z - this.selfTileZ) > 4;
       this.selfTileX = selfState.x;
       this.selfTileZ = selfState.z;
+      if (
+        this.destinationTile &&
+        (jumped ||
+          (this.destinationTile.x === selfState.x &&
+            this.destinationTile.z === selfState.z &&
+            this.destinationTile.plane === selfState.plane))
+      ) {
+        this.destinationTile = null;
+      }
       this.syncBuildingAndPlaneVisibility(selfState.plane, selfState.x, selfState.z);
     } else if (plane !== this.activePlane) {
+      this.destinationTile = null;
       this.syncBuildingAndPlaneVisibility(plane, this.selfTileX, this.selfTileZ);
     }
+    this.updateShortestPathProgress();
   }
 
   public applyObjectDeltas(deltas: readonly ObjectDeltaEvent[]): void {
@@ -1073,7 +1582,280 @@ export class GameRenderer {
   }
 
   public notifyLocalWalkClick(tileX: number, tileZ: number, runHint?: boolean): void {
+    this.destinationTile = { x: tileX, z: tileZ, plane: this.activePlane };
     this.characters.notifyLocalWalkClick(tileX, tileZ, runHint ?? this.lastRunEnabled);
+  }
+
+  public setDestinationTile(tile: { x: number; z: number; plane: Plane } | null): void {
+    this.destinationTile = tile ? { x: tile.x, z: tile.z, plane: tile.plane } : null;
+  }
+
+  /**
+   * Wave 15 RuneLite Ground Markers: terrain-conforming colored 3D outlines (<= 1 DC) + custom labels!
+   */
+  public setGroundMarkers(markers: readonly GroundMarkerDef[]): void {
+    this.savedGroundMarkers = markers;
+    const enabled = this.runeLitePlugins.groundMarkers !== false;
+    const active = enabled ? markers : [];
+    this.vfx.setGroundMarkers(active);
+    this.overlay.setGroundMarkers(active);
+  }
+
+  /**
+   * Official `GroundMarkerPlugin.java` parity: configure border width (`1..4`) and fill opacity (`0..0.50` or `0..50%`).
+   */
+  public setGroundMarkerOptions(opts: { borderWidth?: number; fillOpacity?: number }): void {
+    if (opts.borderWidth !== undefined) this.runeLitePlugins.groundMarkerBorderWidth = opts.borderWidth;
+    if (opts.fillOpacity !== undefined) this.runeLitePlugins.groundMarkerFillOpacity = opts.fillOpacity;
+    this.vfx.setGroundMarkerOptions(opts);
+  }
+
+  /**
+   * Wave 15/15B RuneLite Shortest Path: computes fast cross-continent walkable GPS route (< 15ms!)
+   * honoring `avoidWilderness` (official `ShortestPathConfig.java` parity!).
+   */
+  public computeShortestPath(
+    from: { x: number; z: number; plane: Plane },
+    to: { x: number; z: number; plane: Plane },
+    opts?: ShortestPathOptions
+  ): { x: number; z: number; plane: Plane }[] {
+    const avoidWilderness = opts?.avoidWilderness ?? this.shortestPathAvoidWilderness;
+    return this.pathFinder.computeShortestPath(from, to, { avoidWilderness });
+  }
+
+  /**
+   * Sets or clears the live 3D Shortest Path GPS breadcrumb trail (<= 1 DC; auto-trims, auto-recalculates & clears on arrival!).
+   */
+  public setShortestPath(tiles: readonly { x: number; z: number; plane: Plane }[] | null): void {
+    this.shortestPath = tiles ? tiles.map((t) => ({ x: t.x, z: t.z, plane: t.plane })) : [];
+    this.shortestPathDestination =
+      this.shortestPath.length > 0 ? { ...this.shortestPath[this.shortestPath.length - 1] } : null;
+    this.lastPathRecalcMs = -10000;
+    const show = this.runeLitePlugins.shortestPath !== false && this.runeLitePlugins.shortestPathShow3d !== false;
+    this.vfx.setShortestPath(show ? this.shortestPath : null);
+    this.onShortestPathChange?.(this.shortestPath);
+  }
+
+  public setShortestPathOptions(opts: {
+    show3d?: boolean;
+    autoClear?: boolean;
+    color?: string;
+    avoidWilderness?: boolean;
+    recalculateDistance?: number;
+    finishDistance?: number;
+  }): void {
+    if (opts.autoClear !== undefined) {
+      this.shortestPathAutoClear = opts.autoClear;
+      this.runeLitePlugins.shortestPathAutoClear = opts.autoClear;
+    }
+    if (opts.show3d !== undefined) this.runeLitePlugins.shortestPathShow3d = opts.show3d;
+    if (opts.color !== undefined) this.runeLitePlugins.shortestPathColor = opts.color;
+    if (opts.recalculateDistance !== undefined && Number.isFinite(opts.recalculateDistance)) {
+      this.shortestPathRecalcDist = Math.max(0, Math.min(32, Math.round(opts.recalculateDistance)));
+      this.runeLitePlugins.shortestPathRecalcDist = this.shortestPathRecalcDist;
+    }
+    if (opts.finishDistance !== undefined && Number.isFinite(opts.finishDistance)) {
+      this.shortestPathFinishDist = Math.max(0, Math.min(12, Math.round(opts.finishDistance)));
+      this.runeLitePlugins.shortestPathFinishDist = this.shortestPathFinishDist;
+    }
+    let avoidChanged = false;
+    if (opts.avoidWilderness !== undefined && opts.avoidWilderness !== this.shortestPathAvoidWilderness) {
+      this.shortestPathAvoidWilderness = opts.avoidWilderness;
+      this.runeLitePlugins.shortestPathAvoidWilderness = opts.avoidWilderness;
+      avoidChanged = true;
+    }
+    const show = this.runeLitePlugins.shortestPath !== false && this.runeLitePlugins.shortestPathShow3d !== false;
+    this.vfx.setShortestPathOptions({ show3d: show, color: opts.color });
+    if (
+      avoidChanged &&
+      this.runeLitePlugins.shortestPath !== false &&
+      this.shortestPath.length > 0 &&
+      this.shortestPathDestination
+    ) {
+      const recomputed = this.computeShortestPath(
+        { x: this.selfTileX, z: this.selfTileZ, plane: this.activePlane },
+        this.shortestPathDestination
+      );
+      if (recomputed.length > 0) {
+        this.shortestPath = recomputed;
+        this.vfx.setShortestPath(show ? this.shortestPath : null);
+        this.onShortestPathChange?.(this.shortestPath);
+        return;
+      }
+    }
+    this.vfx.setShortestPath(show ? this.shortestPath : null);
+  }
+
+  public getShortestPath(): readonly { x: number; z: number; plane: Plane }[] {
+    return this.shortestPath;
+  }
+
+  /**
+   * Wave 15/15B RuneLite Quest Helper Beacon: golden 3D pulsing ring/light beam (<= 1 DC) + off-screen directional pill!
+   */
+  public setQuestHelperTarget(target: QuestBeaconTarget | null): void {
+    this.savedQuestHelperTarget = target;
+    const active =
+      this.runeLitePlugins.questHelper !== false && this.questHelperShowArrows ? target : null;
+    this.vfx.setQuestHelperTarget(active);
+    this.overlay.setQuestHelperTarget(active);
+  }
+
+  /**
+   * Official `QuestHelperConfig.java` parity: toggles the 3D overworld pulsing beacon & edge-of-screen directional arrow (`0` DC when false).
+   */
+  public setQuestHelperOptions(opts: { showOverworldArrow?: boolean }): void {
+    if (opts.showOverworldArrow !== undefined) {
+      this.questHelperShowArrows = opts.showOverworldArrow;
+      this.runeLitePlugins.questHelperShowArrows = opts.showOverworldArrow;
+    }
+    const active =
+      this.runeLitePlugins.questHelper !== false && this.questHelperShowArrows
+        ? this.savedQuestHelperTarget
+        : null;
+    this.vfx.setQuestHelperTarget(active);
+    this.overlay.setQuestHelperTarget(active);
+  }
+
+  private updateShortestPathProgress(): void {
+    if (this.runeLitePlugins.shortestPath === false) return;
+    const path = this.shortestPath;
+    if (path.length === 0) return;
+    const plane = this.activePlane;
+    const px = this.selfTileX;
+    const pz = this.selfTileZ;
+    const dest = this.shortestPathDestination ?? path[path.length - 1];
+
+    // 1. Auto-clear upon arriving within <= finishDistance tiles of final destination on target plane!
+    const finishDist = this.shortestPathFinishDist;
+    if (
+      this.shortestPathAutoClear &&
+      dest.plane === plane &&
+      Math.max(Math.abs(dest.x - px), Math.abs(dest.z - pz)) <= finishDist
+    ) {
+      this.setShortestPath(null);
+      return;
+    }
+
+    // 2. Measure closest remaining tile on active plane & find forward trim point
+    let trimIdx = -1;
+    let minDistOnPlane = Infinity;
+    let hasTileOnPlane = false;
+    const trimRadius = Math.max(2, finishDist);
+    for (let i = 0; i < path.length; i++) {
+      const t = path[i];
+      if (t.plane !== plane) continue;
+      hasTileOnPlane = true;
+      const d = Math.max(Math.abs(t.x - px), Math.abs(t.z - pz));
+      if (d < minDistOnPlane) minDistOnPlane = d;
+      if (d <= trimRadius) {
+        trimIdx = i;
+      }
+    }
+
+    // 3. Official `ShortestPathConfig.recalculateDistance` parity: auto-recompute when player wanders > recalcDist tiles off-path!
+    const recalcDist = this.shortestPathRecalcDist;
+    if (
+      recalcDist > 0 &&
+      this.shortestPathDestination &&
+      (!hasTileOnPlane || minDistOnPlane > recalcDist)
+    ) {
+      const now = performance.now();
+      if (now - this.lastPathRecalcMs >= 650) {
+        this.lastPathRecalcMs = now;
+        const recomputed = this.computeShortestPath(
+          { x: px, z: pz, plane },
+          this.shortestPathDestination
+        );
+        if (recomputed.length > 0) {
+          this.shortestPath = recomputed;
+          const show = this.runeLitePlugins.shortestPathShow3d !== false;
+          this.vfx.setShortestPath(show ? this.shortestPath : null);
+          this.onShortestPathChange?.(this.shortestPath);
+          return;
+        }
+      }
+    }
+
+    // 4. Auto-trim passed tiles along the active path cleanly as player walks forward
+    if (trimIdx > 0) {
+      this.shortestPath = path.slice(trimIdx);
+      const show = this.runeLitePlugins.shortestPathShow3d !== false;
+      this.vfx.setShortestPath(show ? this.shortestPath : null);
+      this.onShortestPathChange?.(this.shortestPath);
+    }
+  }
+
+  /**
+   * Apply Wave 14 RuneLite Plugin Hub render toggles cleanly (Distant Horizons LOD, 3D Tile Indicators,
+   * Ground Items Value Overlay, and Entity Hider).
+   */
+  public setRuneLitePlugins(partial: Partial<RuneLitePluginSettings>): void {
+    this.runeLitePlugins = { ...this.runeLitePlugins, ...partial };
+    const cfg = this.runeLitePlugins;
+
+    const dhDist = Math.max(140, Math.min(260, Math.round(cfg.distantHorizonsDistance || 240)));
+    this.distantHorizons.setConfig(Boolean(cfg.distantHorizons), dhDist);
+    this.sceneManager.setDistantHorizons(Boolean(cfg.distantHorizons), dhDist);
+
+    this.vfx.setTileIndicatorsConfig({
+      enabled: Boolean(cfg.tileIndicators),
+      trueTile: Boolean(cfg.trueTile),
+      destinationTile: Boolean(cfg.destinationTile),
+      hoverTile: Boolean(cfg.hoverTile),
+    });
+
+    this.overlay.setGroundItemsOverlayEnabled(Boolean(cfg.groundItemsOverlay));
+
+    const hideOthers = Boolean(cfg.entityHider && cfg.hideOtherPlayers);
+    const hideNpcs = Boolean(cfg.entityHider && cfg.hideNpcs);
+    this.characters.setHideOtherPlayers(hideOthers);
+    this.npcs.setHideNpcs(hideNpcs);
+
+    // Wave 15/15B clean ON/OFF toggle & config enforcement across Ground Markers, Shortest Path & Quest Helper!
+    if (
+      partial.groundMarkerBorderWidth !== undefined ||
+      partial.groundMarkerFillOpacity !== undefined
+    ) {
+      this.vfx.setGroundMarkerOptions({
+        borderWidth: cfg.groundMarkerBorderWidth,
+        fillOpacity: cfg.groundMarkerFillOpacity,
+      });
+    }
+    if (partial.groundMarkers !== undefined) {
+      const activeMarkers = cfg.groundMarkers !== false ? this.savedGroundMarkers : [];
+      this.vfx.setGroundMarkers(activeMarkers);
+      this.overlay.setGroundMarkers(activeMarkers);
+    }
+    if (
+      partial.shortestPath !== undefined ||
+      partial.shortestPathShow3d !== undefined ||
+      partial.shortestPathAutoClear !== undefined ||
+      partial.shortestPathColor !== undefined ||
+      partial.shortestPathAvoidWilderness !== undefined ||
+      partial.shortestPathRecalcDist !== undefined ||
+      partial.shortestPathFinishDist !== undefined
+    ) {
+      this.setShortestPathOptions({
+        show3d: cfg.shortestPathShow3d,
+        autoClear: cfg.shortestPathAutoClear,
+        color: cfg.shortestPathColor,
+        avoidWilderness: cfg.shortestPathAvoidWilderness,
+        recalculateDistance: cfg.shortestPathRecalcDist,
+        finishDistance: cfg.shortestPathFinishDist,
+      });
+    }
+    if (partial.questHelper !== undefined || partial.questHelperShowArrows !== undefined) {
+      if (partial.questHelperShowArrows !== undefined) {
+        this.questHelperShowArrows = partial.questHelperShowArrows;
+      }
+      const activeQuest =
+        cfg.questHelper !== false && this.questHelperShowArrows
+          ? this.savedQuestHelperTarget
+          : null;
+      this.vfx.setQuestHelperTarget(activeQuest);
+      this.overlay.setQuestHelperTarget(activeQuest);
+    }
   }
 
   public cancelLocalWalkAnticipation(): void {
@@ -1128,9 +1910,19 @@ export class GameRenderer {
       classicBlackSkybox: this.settings.classicBlackSkybox,
     });
     this.architecture.updateVisibility(this.activePlane, this.activeBuildingId, this.settings.hideRoofs);
+    this.props.updateVisibility(this.activePlane, this.activeBuildingId, this.settings.hideRoofs);
     const self = this.characters.getSelfPlayer();
-    if (self) {
-      this.sceneManager.setFocusTarget(this.worldMap, self.worldX, self.worldZ, self.plane, false);
+    if (this.spectatorEnabled) {
+      this.sceneManager.setFocusTarget(
+        this.worldMap,
+        this.spectatorX,
+        this.spectatorZ,
+        this.activePlane,
+        false,
+        this.spectatorFlyY
+      );
+    } else if (self) {
+      this.sceneManager.setFocusTarget(this.worldMap, self.worldX, self.worldZ, self.plane, false, 0);
     }
   }
 
@@ -1187,6 +1979,7 @@ export class GameRenderer {
     this.textures.flushPendingUploads();
     this.terrain.setAtmosphere(fog.skyRgb);
     this.terrain.setUnderground(fog.isUnderground);
+    this.distantHorizons.update(fx, fz, frustum, fog.isUnderground || this.settings.classicBlackSkybox);
     this.npcs.update(0.016, fx, fz, frustum);
     this.terrain.update(elapsedSec, fx, fz, true, frustum);
     this.architecture.update(
@@ -1197,6 +1990,11 @@ export class GameRenderer {
       this.sceneManager.focusTarget,
       true,
       frustum
+    );
+    this.props.setHiddenRoofBuildingIds(
+      this.architecture.getHiddenRoofBuildingIds(),
+      this.architecture.getHiddenRoofRevision(),
+      this.architecture.getOccludedBuildingIds()
     );
     this.props.forceRebuildWindow(fx, fz);
     this.props.update(
@@ -1221,6 +2019,17 @@ export class GameRenderer {
   }
 
   public getSelfWorldPosition(): { x: number; y: number; z: number; tileX: number; tileZ: number; plane: Plane } {
+    if (this.spectatorEnabled) {
+      const groundY = getTileHeight(this.worldMap, this.activePlane, this.spectatorX, this.spectatorZ);
+      return {
+        x: this.spectatorX,
+        y: groundY + this.spectatorFlyY,
+        z: this.spectatorZ,
+        tileX: Math.floor(this.spectatorX),
+        tileZ: Math.floor(this.spectatorZ),
+        plane: this.activePlane,
+      };
+    }
     const self = this.characters.getSelfPlayer();
     if (self) {
       return {
@@ -1989,6 +2798,7 @@ export class GameRenderer {
     this.disposed = true;
     this.stop();
     this.resetTouchState();
+    this.clearSpectatorKeys(false);
     if (this.orientationResizeTimer !== null) {
       window.clearTimeout(this.orientationResizeTimer);
       this.orientationResizeTimer = null;
@@ -2005,6 +2815,8 @@ export class GameRenderer {
     window.removeEventListener('pointercancel', this.boundPointerCancel);
     window.removeEventListener('resize', this.boundResize);
     window.removeEventListener('orientationchange', this.boundOrientationChange);
+    window.removeEventListener('keydown', this.boundKeyDown);
+    window.removeEventListener('keyup', this.boundKeyUp);
     window.removeEventListener('blur', this.boundBlur);
     document.removeEventListener('visibilitychange', this.boundVisibilityChange);
 
@@ -2014,6 +2826,7 @@ export class GameRenderer {
         delete win.__osrsCamera;
       }
     }
+    this.distantHorizons.dispose();
     this.terrain.dispose();
     this.architecture.dispose();
     this.props.dispose();

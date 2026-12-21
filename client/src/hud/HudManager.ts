@@ -21,21 +21,26 @@ import {
 import { getItem } from '../../../shared/items.js';
 import { totalXp } from '../../../shared/skills.js';
 import { getZoneAt, WorldMapData } from '../../../shared/worldMap.js';
+import { onLangChange, t } from '../i18n/index.js';
 import { AccountSecurityModal } from './AccountSecurityModal.js';
 import { AdminPanelModal } from './AdminPanelModal.js';
 import { ChatboxHud } from './ChatboxHud.js';
 import { ContextMenu } from './ContextMenu.js';
 import { ControlPanel } from './ControlPanel.js';
+import { RuneLitePlugins } from './RuneLitePlugins.js';
 import {
   ActiveUseTarget,
   AuthResponse,
   ContextMenuOption,
   DEFAULT_HUD_SETTINGS,
+  EYE_OFF_SPECTATOR_SVG,
   HoverTargetInfo,
   HudAudioSnapshot,
   HudCallbacks,
   HudChatEvent,
   HudSettings,
+  ShortestPathTile,
+  SpectatorHudState,
   TelemetrySnapshot,
   WelcomeAccountSummary,
 } from './hudTypes.js';
@@ -146,6 +151,7 @@ export class HudManager {
   readonly worldMap: WorldMapModal;
   readonly accountSecurity: AccountSecurityModal;
   readonly adminPanel: AdminPanelModal;
+  readonly plugins: RuneLitePlugins;
 
   private readonly modalStage: HTMLDivElement;
   private readonly minimapAnchor: HTMLDivElement;
@@ -153,12 +159,21 @@ export class HudManager {
   private readonly chatboxAnchor: HTMLDivElement;
   private readonly worldPrepPill: HTMLDivElement;
   private readonly worldPrepTextEl: HTMLSpanElement;
+  private worldPrepKey: 'worldPrep' | 'finishingWorld' | 'custom' | null = null;
+  private readonly spectatorBannerEl: HTMLDivElement;
 
   private settings: HudSettings;
   private playerState: FullPlayerSyncPayload | null = null;
   private authToken: string | null = null;
   private selfIsAdmin = false;
   private inWorld = false;
+  private debugTutorialRawModeOverride: boolean | null = null;
+  private spectatorState: SpectatorHudState = {
+    spectator: false,
+    flyY: 0,
+    flySpeed: 2,
+    plane: 0,
+  };
   private modalOpenOrigin: { x: number; z: number; plane: Plane } | null = null;
   private prevPos: { x: number; z: number; plane: Plane } | null = null;
   private wasInCombat = false;
@@ -170,6 +185,7 @@ export class HudManager {
   private poisonedUntilMs = 0;
   private resizeHandler: () => void;
   private unsubUiMode: () => void;
+  private unsubLang: () => void;
 
   constructor(rootElement: HTMLElement, private readonly cb: HudCallbacks) {
     this.root = rootElement;
@@ -210,6 +226,13 @@ export class HudManager {
     this.chatboxAnchor.className = 'osrs-chatbox-anchor';
     this.fixedFrame.appendChild(this.chatboxAnchor);
 
+    // Floating Top-Center Admin Spectator HUD Pill (strictly visible when spectator === true)
+    this.spectatorBannerEl = document.createElement('div');
+    this.spectatorBannerEl.className = 'osrs-spectator-banner hidden';
+    this.spectatorBannerEl.dataset.spectatorBanner = 'true';
+    this.spectatorBannerEl.setAttribute('role', 'status');
+    this.fixedFrame.appendChild(this.spectatorBannerEl);
+
     this.shell.appendChild(this.fixedFrame);
     this.root.appendChild(this.shell);
 
@@ -221,7 +244,7 @@ export class HudManager {
     const prepSpinner = document.createElement('span');
     prepSpinner.className = 'osrs-world-prep-gem';
     this.worldPrepTextEl = document.createElement('span');
-    this.worldPrepTextEl.textContent = 'Preparing 3D world...';
+    this.worldPrepTextEl.textContent = t('login.worldPrep');
     this.worldPrepPill.appendChild(prepSpinner);
     this.worldPrepPill.appendChild(this.worldPrepTextEl);
     this.root.appendChild(this.worldPrepPill);
@@ -249,6 +272,7 @@ export class HudManager {
         const slot = inv.findIndex((it) => it && !it.noted && it.itemId.toLowerCase().includes('antipoison'));
         if (slot >= 0) {
           this.poisonedUntilMs = 0;
+          this.plugins.setPoisonedUntil(0);
           this.cb.onSend({ t: 'inv_use', slot, action: 'Drink' });
         } else {
           this.chatbox.pushMessage({
@@ -280,7 +304,37 @@ export class HudManager {
       onRequestChatPrompt: (req) => this.chatbox.openPrompt(req),
       onLocalChat: (text) =>
         this.chatbox.pushMessage({ channel: 'game', text, ts: Date.now() }),
+      onExamineItem: (itemId, qty) => this.plugins.emitItemExamine(itemId, qty),
       onSfx: (s) => this.cb.onSfx?.(s),
+    });
+
+    // 7d. Built-In RuneLite Plugin Hub & Live In-Game Overlays (14 toggleable plugins — 1:1 Parity!)
+    this.plugins = new RuneLitePlugins(this.fixedFrame, this.modalStage, {
+      onSfx: (s) => this.cb.onSfx?.(s),
+      onLocalChat: (text) =>
+        this.chatbox.pushMessage({ channel: 'game', text, ts: Date.now() }),
+      onGroundMarkersChange: (markers, opts) => {
+        this.minimap.setGroundMarkers(opts.showMinimap ? markers : []);
+        this.cb.onGroundMarkersChange?.(markers, opts);
+      },
+      onComputeShortestPath: (from, to, opts) =>
+        this.cb.onComputeShortestPath?.(from, to, opts) ?? [],
+      onSetShortestPath: (tiles, opts) => {
+        this.minimap.setShortestPath(opts.showMinimap ? tiles : null, opts.color);
+        this.worldMap.setShortestPath(opts.showWorldMap ? tiles : null, opts.color);
+        this.cb.onSetShortestPath?.(tiles, opts);
+      },
+      onQuestHelperTargetChange: (target, opts) => {
+        this.minimap.setQuestHelperArrow(opts.showArrows ? target : null);
+        this.worldMap.setQuestHelperTarget(opts.showWorldMap ? target : null);
+        this.cb.onQuestHelperTargetChange?.(opts.showArrows ? target : null);
+      },
+      onQuestDialogueHintsChange: (hints) => {
+        this.chatbox.setQuestDialogueHints(hints);
+      },
+      onQuestHighlightItemsChange: (itemIds) => {
+        this.controlPanel.setQuestHighlightItemIds(itemIds);
+      },
     });
 
     // 5. All 14 Classic Stone Tabs Control Panel
@@ -307,6 +361,10 @@ export class HudManager {
         }),
       onOpenAccountSecurity: () => this.openAccountSecurity(),
       onOpenAdminPanel: () => this.openAdminPanel(),
+      onOpenPluginsHub: () => this.openPluginsHub(),
+      onOpenSkillCalculator: (skillId) => this.plugins.openSkillCalculator(skillId),
+      onOpenQuestHelper: (questId) => this.plugins.openQuestHelper(questId),
+      onExamineItem: (itemId, qty) => this.plugins.emitItemExamine(itemId, qty),
       onOpenContextMenu: (x, y, opts) => this.contextMenu.open(x, y, opts),
       onHoverChange: (hover) => this.setHoverTarget(hover),
       onRequestChatPrompt: (req) => this.chatbox.openPrompt(req),
@@ -315,6 +373,14 @@ export class HudManager {
       onEscapeClose: () => {
         if (this.chatbox.hasActivePrompt()) {
           this.chatbox.closePrompt(true);
+          return true;
+        }
+        if (this.plugins.isSkillCalcOpen()) {
+          this.plugins.closeSkillCalculator();
+          return true;
+        }
+        if (this.plugins.isHubOpen()) {
+          this.plugins.closeHub();
           return true;
         }
         if (this.adminPanel.isOpen()) {
@@ -377,6 +443,7 @@ export class HudManager {
         this.modals.isOpen() ||
         this.accountSecurity.isOpen() ||
         this.adminPanel.isOpen() ||
+        this.plugins.isOpen() ||
         this.chatbox.hasActiveOverlay() ||
         this.makeoverModal.isOpen() ||
         this.worldMap.isOpen(),
@@ -400,7 +467,7 @@ export class HudManager {
       onSfx: (s) => this.cb.onSfx?.(s),
     });
 
-    // 7. Interactive 256x256 World Map Modal
+    // 7. Interactive 1024x1024 World Map Modal (with Shortest Path GPS right-click!)
     this.worldMap = new WorldMapModal(this.root, {
       onWalkTile: (x, z) => {
         if (this.modals.isStationaryWorldModalOpen()) {
@@ -409,6 +476,13 @@ export class HudManager {
         }
         this.minimap.setWalkFlag(x, z, this.playerState?.plane ?? 0);
         this.cb.onSend({ t: 'walk', x, z });
+      },
+      onOpenContextMenu: (x, y, opts) => this.contextMenu.open(x, y, opts),
+      onSetShortestPath: (x, z, plane, label) => {
+        this.plugins.setShortestPathTo(x, z, plane, label);
+      },
+      onClearShortestPath: () => {
+        this.plugins.clearShortestPath();
       },
       onSfx: (s) => this.cb.onSfx?.(s),
     });
@@ -493,11 +567,56 @@ export class HudManager {
       this.applyLayoutMode();
       window.dispatchEvent(new Event('resize'));
     });
+    this.unsubLang = onLangChange(() => {
+      if (this.worldPrepKey === 'worldPrep') {
+        this.worldPrepTextEl.textContent = t('login.worldPrep');
+      } else if (this.worldPrepKey === 'finishingWorld') {
+        this.worldPrepTextEl.textContent = t('login.finishingWorld');
+      }
+      if (this.spectatorState.spectator) {
+        this.renderSpectatorBanner();
+      }
+    });
     if (isMobileMode()) {
       this.controlPanel.setCollapsed(true);
       this.chatbox.setMobileExpanded(false);
     }
     this.applySettings(this.settings, false);
+    this.syncPluginUiVisibility(this.plugins.getEffectiveSettings());
+    this.plugins.onChange((eff) => {
+      this.syncPluginUiVisibility(eff);
+    });
+  }
+
+  private syncPluginUiVisibility(eff: {
+    skillCalculator: boolean;
+    questHelper: boolean;
+    questHelperShowArrows: boolean;
+    questHelperShowWorldMap: boolean;
+    shortestPath: boolean;
+    groundMarkers: boolean;
+  }): void {
+    this.controlPanel.setPluginVisibility({
+      skillCalculator: eff.skillCalculator,
+      questHelper: eff.questHelper,
+    });
+    this.worldMap.setShortestPathEnabled(eff.shortestPath);
+    if (!eff.shortestPath) {
+      this.minimap.setShortestPath(null);
+      this.worldMap.setShortestPath(null);
+    }
+    if (!eff.groundMarkers) {
+      this.minimap.setGroundMarkers([]);
+    }
+    if (!eff.questHelper) {
+      this.minimap.setQuestHelperTarget(null);
+      this.worldMap.setQuestHelperTarget(null);
+      this.chatbox.setQuestDialogueHints(null);
+      this.controlPanel.setQuestHighlightItemIds(null);
+    } else {
+      if (!eff.questHelperShowArrows) this.minimap.setQuestHelperTarget(null);
+      if (!eff.questHelperShowWorldMap) this.worldMap.setQuestHelperTarget(null);
+    }
   }
 
   getUiMode(): UiMode {
@@ -593,10 +712,20 @@ export class HudManager {
 
   setWorldPrepStatus(message: string | null): void {
     if (!message) {
+      this.worldPrepKey = null;
       this.worldPrepPill.classList.add('hidden');
       return;
     }
-    this.worldPrepTextEl.textContent = message;
+    if (message === t('login.worldPrep') || message === t('login.preparingWorld')) {
+      this.worldPrepKey = 'worldPrep';
+      this.worldPrepTextEl.textContent = t('login.worldPrep');
+    } else if (message === t('login.finishingWorld')) {
+      this.worldPrepKey = 'finishingWorld';
+      this.worldPrepTextEl.textContent = t('login.finishingWorld');
+    } else {
+      this.worldPrepKey = 'custom';
+      this.worldPrepTextEl.textContent = message;
+    }
     this.worldPrepPill.classList.remove('hidden');
   }
 
@@ -605,12 +734,18 @@ export class HudManager {
     message = ''
   ): void {
     this.inWorld = false;
+    this.debugTutorialRawModeOverride = null;
     this.authToken = null;
     this.setIsAdmin(false);
+    this.setSpectatorState({ spectator: false, flyY: 0, flySpeed: 2, plane: 0 });
     this.shell.classList.add('hidden');
     this.makeoverModal.hide();
     this.accountSecurity.close();
     this.adminPanel.close();
+    this.plugins.setTutorialRawMode(false);
+    this.controlPanel.setTutorialRawMode(false);
+    this.worldMap.setTutorialRawMode(false);
+    this.plugins.setInWorld(false);
     this.modals.closeModal(false);
     this.worldMap.close();
     this.contextMenu.close();
@@ -632,9 +767,120 @@ export class HudManager {
     }
   }
 
+  getSpectatorState(): SpectatorHudState {
+    return { ...this.spectatorState };
+  }
+
+  setSpectatorState(patch: Partial<SpectatorHudState>): void {
+    const prev = this.spectatorState;
+    const next: SpectatorHudState = {
+      spectator: patch.spectator ?? prev.spectator,
+      flyY: patch.flyY ?? prev.flyY,
+      flySpeed: Math.max(1, Math.min(5, Math.round(patch.flySpeed ?? prev.flySpeed))),
+      plane: patch.plane ?? prev.plane,
+    };
+    const changed =
+      next.spectator !== prev.spectator ||
+      next.flySpeed !== prev.flySpeed ||
+      next.plane !== prev.plane ||
+      Math.abs(next.flyY - prev.flyY) > 0.05;
+    this.spectatorState = next;
+    this.adminPanel.setSpectatorActive(next.spectator);
+    if (next.spectator !== prev.spectator) {
+      this.syncTutorialRawMode();
+    }
+    if (!changed && next.spectator === !this.spectatorBannerEl.classList.contains('hidden')) {
+      return;
+    }
+    this.renderSpectatorBanner();
+  }
+
+  private renderSpectatorBanner(): void {
+    if (!this.spectatorState.spectator) {
+      this.spectatorBannerEl.classList.add('hidden');
+      this.spectatorBannerEl.innerHTML = '';
+      return;
+    }
+
+    this.spectatorBannerEl.classList.remove('hidden');
+    this.spectatorBannerEl.innerHTML = '';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'osrs-spectator-top';
+
+    const badge = document.createElement('div');
+    badge.className = 'osrs-spectator-badge osrs-b12 osrs-shadow';
+    badge.innerHTML = `${EYE_OFF_SPECTATOR_SVG}<span>${t('spectator.badge')}</span>`;
+
+    const exitBtn = document.createElement('button');
+    exitBtn.type = 'button';
+    exitBtn.dataset.spectatorExit = 'true';
+    exitBtn.className = 'osrs-stone-btn red osrs-spectator-exit-btn';
+    exitBtn.textContent = t('spectator.exit');
+    exitBtn.title = t('spectator.controlsHint');
+    exitBtn.addEventListener('click', () => {
+      this.cb.onSfx?.('ui_click');
+      this.cb.onSend({ t: 'toggle_spectator', enabled: false });
+    });
+
+    topRow.append(badge, exitBtn);
+
+    const ctrlRow = document.createElement('div');
+    ctrlRow.className = 'osrs-spectator-controls';
+
+    const speedGroup = document.createElement('div');
+    speedGroup.className = 'osrs-spectator-pill-group';
+    const speedLbl = document.createElement('span');
+    speedLbl.className = 'osrs-p11 osrs-shadow osrs-spectator-lbl';
+    speedLbl.textContent = t('spectator.speed', { speed: this.spectatorState.flySpeed });
+    speedGroup.appendChild(speedLbl);
+    for (const sp of [1, 2, 3, 4, 5]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.spectatorSpeed = String(sp);
+      b.className = `osrs-stone-btn osrs-spectator-mini-btn${this.spectatorState.flySpeed === sp ? ' active' : ''}`;
+      b.textContent = `${sp}x`;
+      b.addEventListener('click', () => {
+        this.cb.onSfx?.('ui_click');
+        this.setSpectatorState({ flySpeed: sp });
+        this.cb.onSend({ t: 'spectator_speed', speed: sp });
+      });
+      speedGroup.appendChild(b);
+    }
+
+    const planeGroup = document.createElement('div');
+    planeGroup.className = 'osrs-spectator-pill-group';
+    const planeLbl = document.createElement('span');
+    planeLbl.className = 'osrs-p11 osrs-shadow osrs-spectator-lbl';
+    planeLbl.textContent = t('spectator.plane', { plane: this.spectatorState.plane });
+    planeGroup.appendChild(planeLbl);
+    for (const pl of [0, 1, 2] as Plane[]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.spectatorPlane = String(pl);
+      b.className = `osrs-stone-btn osrs-spectator-mini-btn${this.spectatorState.plane === pl ? ' active' : ''}`;
+      b.textContent = `P${pl}`;
+      b.addEventListener('click', () => {
+        this.cb.onSfx?.('ui_click');
+        this.setSpectatorState({ plane: pl });
+        this.cb.onSend({ t: 'command', text: `::plane ${pl}` });
+      });
+      planeGroup.appendChild(b);
+    }
+
+    ctrlRow.append(speedGroup, planeGroup);
+
+    const hintRow = document.createElement('div');
+    hintRow.className = 'osrs-spectator-hint osrs-p11 osrs-shadow';
+    hintRow.textContent = t('spectator.controlsHint');
+
+    this.spectatorBannerEl.append(topRow, ctrlRow, hintRow);
+  }
+
   openAccountSecurity(): void {
     this.modals.closeModal(false);
     this.adminPanel.close();
+    this.plugins.closeHub();
     this.accountSecurity.open('email');
   }
 
@@ -642,7 +888,64 @@ export class HudManager {
     if (!this.selfIsAdmin) return;
     this.modals.closeModal(false);
     this.accountSecurity.close();
+    this.plugins.closeHub();
     this.adminPanel.open('players');
+  }
+
+  /**
+   * Computes & propagates Pure Raw Tutorial Island Mode (tutorialStep < 25).
+   * Admins in ::spectate or an explicit debug override can toggle raw mode cleanly.
+   */
+  private syncTutorialRawMode(): void {
+    const raw =
+      this.debugTutorialRawModeOverride !== null
+        ? this.debugTutorialRawModeOverride
+        : !this.spectatorState.spectator &&
+          this.playerState !== null &&
+          this.playerState.tutorialStep < 25;
+    this.plugins.setTutorialRawMode(raw);
+    this.controlPanel.setTutorialRawMode(raw);
+    this.worldMap.setTutorialRawMode(raw);
+    this.syncPluginUiVisibility(this.plugins.getEffectiveSettings());
+  }
+
+  setTutorialRawMode(active: boolean | null): void {
+    this.debugTutorialRawModeOverride = active;
+    this.syncTutorialRawMode();
+  }
+
+  openPluginsHub(): void {
+    if (this.plugins.isTutorialRawMode()) return;
+    this.modals.closeModal(false);
+    this.accountSecurity.close();
+    this.adminPanel.close();
+    this.plugins.openHub();
+  }
+
+  openTileLabelPrompt(x: number, z: number, plane: Plane): void {
+    if (this.plugins.isTutorialRawMode()) return;
+    const existing = this.plugins.getGroundMarker(x, z, plane);
+    this.chatbox.openPrompt({
+      title: t('plugins.groundMarkers.labelPrompt'),
+      subtitle: `(${x}, ${z}, F${plane})`,
+      defaultValue: existing?.label ?? '',
+      maxLength: 32,
+      onSubmit: (val) => {
+        this.plugins.setGroundMarkerLabel(x, z, plane, val);
+      },
+    });
+  }
+
+  setShortestPathTo(x: number, z: number, plane: Plane, label?: string): ShortestPathTile[] {
+    return this.plugins.setShortestPathTo(x, z, plane, label);
+  }
+
+  syncShortestPathFromRenderer(tiles: readonly ShortestPathTile[]): void {
+    this.plugins.syncShortestPathTiles(tiles);
+    const cfg = this.plugins.getEffectiveSettings();
+    const active = cfg.shortestPath && tiles.length > 0;
+    this.minimap.setShortestPath(active && cfg.shortestPathShowMinimap ? tiles : null, cfg.shortestPathColor);
+    this.worldMap.setShortestPath(active && cfg.shortestPathShowWorldMap ? tiles : null, cfg.shortestPathColor);
   }
 
   showWelcomeScreen(summary?: WelcomeAccountSummary): void {
@@ -668,12 +971,15 @@ export class HudManager {
           lastLoginAt: 0,
         });
     this.inWorld = false;
+    this.plugins.setInWorld(false);
     this.shell.classList.add('hidden');
     this.loginScreen.showWelcome(s);
   }
 
   enterWorld(): void {
     this.inWorld = true;
+    this.syncTutorialRawMode();
+    this.plugins.setInWorld(true);
     this.loginScreen.hide();
     this.shell.classList.remove('hidden');
     this.applyLayoutMode();
@@ -743,6 +1049,14 @@ export class HudManager {
     if (state.isAdmin !== undefined) {
       this.setIsAdmin(Boolean(state.isAdmin));
     }
+    if (state.spectator !== undefined || state.flyY !== undefined || state.flySpeed !== undefined) {
+      this.setSpectatorState({
+        spectator: Boolean(state.spectator),
+        flyY: state.flyY ?? 0,
+        flySpeed: state.flySpeed ?? 2,
+        plane: state.plane,
+      });
+    }
     this.syncSocialCaches(state.friends, state.ignores);
     this.chatbox.setPlayerName(state.displayName || state.username);
     this.chatbox.setPlayerAppearance(state.appearance);
@@ -771,6 +1085,8 @@ export class HudManager {
       ...this.getEquippedSpecMeta(),
     });
     this.worldMap.setPlayerPosition(state.x, state.z);
+    this.syncTutorialRawMode();
+    this.plugins.syncFullState(state);
     this.updateWildernessIndicator(state.x, state.z, state.plane, state.skulled);
     this.checkStationaryModalDistance(state.x, state.z, state.plane);
 
@@ -810,6 +1126,7 @@ export class HudManager {
           this.playerState = { ...this.playerState, inventory: msg.inventory, weightKg: msg.weightKg };
           this.controlPanel.setState(this.playerState);
           this.modals.setInventorySnapshot(msg.inventory, msg.weightKg);
+          this.plugins.syncInventory(msg.inventory);
         }
         break;
       case 'equipment_sync':
@@ -822,6 +1139,7 @@ export class HudManager {
           };
           this.controlPanel.setState(this.playerState);
           this.modals.setEquipment(msg.equipment, msg.weightKg);
+          this.plugins.syncInventory(this.playerState.inventory, msg.equipment);
           this.minimap.updateVitals({
             hp: this.playerState.currentHp,
             maxHp: this.playerState.skills.hitpoints.level,
@@ -848,6 +1166,7 @@ export class HudManager {
           this.contextMenu.setPlayerCombatLevel(msg.combatLevel);
           this.minimap.setTotalXp(totalXp(msg.skills));
           this.controlPanel.setState(this.playerState);
+          this.plugins.syncSkills(msg.skills, msg.combatLevel);
         }
         break;
       case 'prayers_sync':
@@ -858,6 +1177,7 @@ export class HudManager {
             currentPrayer: msg.currentPrayer,
           };
           this.controlPanel.setState(this.playerState);
+          this.plugins.syncPrayers(msg.activePrayers, msg.currentPrayer);
           this.minimap.updateVitals({
             hp: this.playerState.currentHp,
             maxHp: this.playerState.skills.hitpoints.level,
@@ -879,6 +1199,7 @@ export class HudManager {
           this.controlPanel.setState(this.playerState);
           this.modals.setQuestStages(msg.quests);
           this.worldMap.setQuestStages(msg.quests);
+          this.plugins.syncQuests(msg.quests, msg.questPoints);
         }
         break;
       case 'tutorial_sync':
@@ -891,6 +1212,7 @@ export class HudManager {
           };
           this.controlPanel.setState(this.playerState);
         }
+        this.syncTutorialRawMode();
         this.applyHintArrow(msg.hintArrow);
         if (msg.step > 0 && this.makeoverModal.isOpen()) {
           this.makeoverModal.hide();
@@ -913,6 +1235,9 @@ export class HudManager {
         break;
       case 'chat':
         this.chatbox.pushMessage(msg.msg);
+        if (msg.msg.channel === 'game') {
+          this.plugins.onServerChat(msg.msg.text);
+        }
         break;
       case 'dialogue':
         this.chatbox.setDialogue(msg.dialogue);
@@ -941,6 +1266,7 @@ export class HudManager {
       case 'bank_open':
         this.recordModalOrigin();
         this.modals.openBank(msg.bank);
+        this.plugins.syncBank(msg.bank);
         this.controlPanel.selectTab('inventory', false);
         break;
       case 'bank_close':
@@ -963,6 +1289,7 @@ export class HudManager {
       case 'ge_state':
         this.recordModalOrigin();
         this.modals.setGeState(msg.slots, msg.guidePrices);
+        this.plugins.updateGePrices(msg.guidePrices);
         this.controlPanel.selectTab('inventory', false);
         break;
       case 'ge_search_results':
@@ -1000,8 +1327,24 @@ export class HudManager {
         this.modals.closeModal(false);
         this.chatbox.clearOverlays();
         break;
+      case 'spectator_state':
+        this.setSpectatorState({
+          spectator: Boolean(msg.spectator),
+          flyY: msg.flyY,
+          flySpeed: msg.flySpeed,
+          plane: msg.plane,
+        });
+        if (this.playerState) {
+          this.playerState.spectator = Boolean(msg.spectator);
+          this.playerState.flyY = msg.flyY;
+          this.playerState.flySpeed = msg.flySpeed;
+          this.playerState.plane = msg.plane;
+          this.playerState.x = msg.x;
+          this.playerState.z = msg.z;
+        }
+        break;
       case 'logout_ok':
-        this.showLoginScreen('landing', 'You have safely logged out.');
+        this.showLoginScreen('landing', t('login.loggedOut'));
         break;
       default: {
         // Gracefully handle batched public chat frames (10k-player sector pub/sub batch!)
@@ -1072,8 +1415,24 @@ export class HudManager {
 
     const isSkulled = frame.self.skulled ?? selfPlayer?.skulled ?? this.playerState?.skulled ?? false;
     const isMulti = frame.self.multiCombat ?? !!getZoneAt(Math.round(sx), Math.round(sz)).multiCombat;
-    if (frame.self.isAdmin !== undefined && frame.self.isAdmin !== this.selfIsAdmin) {
+    if (frame.source !== 'sector' && frame.self.isAdmin !== undefined && frame.self.isAdmin !== this.selfIsAdmin) {
       this.setIsAdmin(frame.self.isAdmin);
+    }
+    if (frame.source !== 'sector') {
+      const tickSpec = Boolean(frame.self.spectator);
+      if (
+        tickSpec !== this.spectatorState.spectator ||
+        (tickSpec &&
+          (frame.self.plane !== this.spectatorState.plane ||
+            (frame.self.flySpeed !== undefined && frame.self.flySpeed !== this.spectatorState.flySpeed)))
+      ) {
+        this.setSpectatorState({
+          spectator: tickSpec,
+          flyY: frame.self.flyY ?? this.spectatorState.flyY,
+          flySpeed: frame.self.flySpeed ?? this.spectatorState.flySpeed,
+          plane: frame.self.plane,
+        });
+      }
     }
 
     if (this.playerState) {
@@ -1135,6 +1494,13 @@ export class HudManager {
     if (frame.xpDrops.length > 0) {
       this.minimap.pushXpDrops(frame.xpDrops);
     }
+
+    this.plugins.onTickFrame(
+      frame,
+      frame.source === 'self' ? this.lastSectorPlayers : frame.players,
+      frame.source === 'self' ? this.lastSectorNpcs : frame.npcs,
+      frame.source === 'self' ? this.lastSectorGround : frame.groundItems
+    );
   }
 
   /**
@@ -1308,6 +1674,7 @@ export class HudManager {
       this.makeoverModal.isOpen() ||
       this.accountSecurity.isOpen() ||
       this.adminPanel.isOpen() ||
+      this.plugins.isOpen() ||
       this.worldMap.isOpen() ||
       this.modals.isOpen()
     );
@@ -1315,11 +1682,13 @@ export class HudManager {
 
   destroy(): void {
     this.unsubUiMode();
+    this.unsubLang();
     window.removeEventListener('resize', this.resizeHandler);
     this.loginScreen.destroy();
     this.makeoverModal.destroy();
     this.accountSecurity.destroy();
     this.adminPanel.destroy();
+    this.plugins.destroy();
     this.minimap.destroy();
     this.controlPanel.destroy();
     this.chatbox.destroy();

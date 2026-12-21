@@ -83,6 +83,44 @@ export type ActionVfxKind =
   | 'heal'
   | 'craft';
 
+export interface TileCoord3D {
+  x: number;
+  z: number;
+  plane: Plane;
+}
+
+export interface GroundMarkerDef {
+  x: number;
+  z: number;
+  plane: Plane;
+  color: string;
+  label?: string;
+}
+
+export interface QuestBeaconTarget {
+  x: number;
+  z: number;
+  plane: Plane;
+  label: string;
+}
+
+export interface TileIndicatorsConfig {
+  enabled: boolean;
+  trueTile: boolean;
+  destinationTile: boolean;
+  hoverTile: boolean;
+}
+
+interface TileOutlineVisual {
+  mesh: Mesh3D | null;
+  material: FlatMaterial;
+  borderRgb: [number, number, number];
+  borderAlpha: number;
+  fillAlpha: number;
+  yLift: number;
+  lastKey: string;
+}
+
 interface ActiveActionBurst {
   group: Container3D;
   kind: ActionVfxKind;
@@ -148,6 +186,88 @@ const _lookTarget = new Vector3();
 const _partPos = new Vector3();
 const _partQuat = new Quaternion();
 const _partScale = new Vector3();
+
+function buildQuestBeaconGeometry(): Geometry3D {
+  // Single merged golden pulsing ring + subtle translucent upward-fading light column (strictly 1 draw call!)
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  let vBase = 0;
+
+  const goldRgb: [number, number, number] = [1, 0.85, 0.25];
+  hexToLinearTuple('#FFD54F', goldRgb);
+  const brightRgb: [number, number, number] = [1, 0.94, 0.55];
+  hexToLinearTuple('#FFF0A0', brightRgb);
+
+  const pushTri = (
+    a: [number, number, number, number],
+    b: [number, number, number, number],
+    c: [number, number, number, number],
+    rgb: readonly [number, number, number]
+  ) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    uv.push(0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
+    col.push(
+      rgb[0], rgb[1], rgb[2], a[3],
+      rgb[0], rgb[1], rgb[2], b[3],
+      rgb[0], rgb[1], rgb[2], c[3]
+    );
+    idx.push(vBase, vBase + 1, vBase + 2);
+    vBase += 3;
+  };
+
+  // 1. Crisp golden ground target ring (innerR=0.40, outerR=0.54, y=0.075)
+  const ringSegs = 20;
+  for (let i = 0; i < ringSegs; i++) {
+    const a0 = (i / ringSegs) * Math.PI * 2;
+    const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0);
+    const c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const p0: [number, number, number, number] = [c0 * 0.4, 0.075, s0 * 0.4, 0.92];
+    const p1: [number, number, number, number] = [c1 * 0.4, 0.075, s1 * 0.4, 0.92];
+    const p2: [number, number, number, number] = [c1 * 0.54, 0.075, s1 * 0.54, 0.92];
+    const p3: [number, number, number, number] = [c0 * 0.54, 0.075, s0 * 0.54, 0.92];
+    pushTri(p0, p2, p1, goldRgb);
+    pushTri(p0, p3, p2, goldRgb);
+  }
+
+  // 2. Subtle vertical upward-fading golden light beam (3 stacked bands -> smooth fade to 0.0!)
+  const beamSegs = 14;
+  const levels: readonly [number, number, number][] = [
+    [0.08, 0.3, 0.34],
+    [1.35, 0.22, 0.22],
+    [3.1, 0.14, 0.09],
+    [5.1, 0.08, 0.0],
+  ];
+  for (let l = 0; l < levels.length - 1; l++) {
+    const [y0, r0, al0] = levels[l];
+    const [y1, r1, al1] = levels[l + 1];
+    const rgb = l === 0 ? brightRgb : goldRgb;
+    for (let i = 0; i < beamSegs; i++) {
+      const a0 = (i / beamSegs) * Math.PI * 2;
+      const a1 = ((i + 1) / beamSegs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const b0: [number, number, number, number] = [c0 * r0, y0, s0 * r0, al0];
+      const b1: [number, number, number, number] = [c1 * r0, y0, s1 * r0, al0];
+      const t1: [number, number, number, number] = [c1 * r1, y1, s1 * r1, al1];
+      const t0: [number, number, number, number] = [c0 * r1, y1, s0 * r1, al1];
+      pushTri(b0, b1, t1, rgb);
+      pushTri(b0, t1, t0, rgb);
+    }
+  }
+
+  return new Geometry3D({
+    positions: new Float32Array(pos),
+    normals: new Float32Array(norm),
+    uvs: new Float32Array(uv),
+    colors: new Float32Array(col),
+    indices: new Uint16Array(idx),
+  });
+}
 
 function getProjectileColor(kind: ProjectileKindCode): number {
   switch (kind) {
@@ -681,6 +801,41 @@ export class VfxRenderer {
   private readonly recentTeleportCastMs = new Map<number, number>();
   private readonly recentHomeTpRiseMs = new Map<number, number>();
   private readonly seenPlayerIds = new Set<number>();
+  // RuneLite 3D Terrain-Conforming Tile Outline Indicators (True Tile cyan, Destination gold, Hover subtle white)
+  private tileIndConfig: TileIndicatorsConfig = {
+    enabled: true,
+    trueTile: true,
+    destinationTile: true,
+    hoverTile: true,
+  };
+  private readonly trueTileOutline: TileOutlineVisual;
+  private readonly destTileOutline: TileOutlineVisual;
+  private readonly hoverTileOutline: TileOutlineVisual;
+
+  // Wave 15 RuneLite 3D Plugins (0 DC when idle, strictly <= 3 DC total when ALL 3 active!)
+  private groundMarkers: readonly GroundMarkerDef[] = [];
+  private groundMarkerBorderWidthPx = 2; // 1..4 px-equivalent (default 2 -> 0.075m)
+  private groundMarkerFillOpacity = 0.16; // 0.0..0.50 (default 16%)
+  private groundMarkersDirty = false;
+  private groundMarkersLastFocusX = -9999;
+  private groundMarkersLastFocusZ = -9999;
+  private groundMarkersMesh: Mesh3D | null = null;
+  private readonly groundMarkersMat: FlatMaterial;
+
+  private shortestPathTiles: readonly TileCoord3D[] = [];
+  private shortestPathShow3d = true;
+  private shortestPathColorHex = '#00E5FF';
+  private shortestPathDirty = false;
+  private shortestPathLastFocusX = -9999;
+  private shortestPathLastFocusZ = -9999;
+  private shortestPathMesh: Mesh3D | null = null;
+  private readonly shortestPathMat: FlatMaterial;
+
+  private questBeaconTarget: QuestBeaconTarget | null = null;
+  private readonly questBeaconGeo: Geometry3D;
+  private readonly questBeaconMat: FlatMaterial;
+  private readonly questBeaconMesh: Mesh3D;
+
   private frameCounter = 0;
   private lastElapsedSec = 0;
   private activePlane: Plane = 0;
@@ -700,6 +855,83 @@ export class VfxRenderer {
     });
     this.hintNode = new Container3D({ label: 'Tutorial_HintArrow', visible: false, parent: this.group });
     this.populateHintArrow(this.assets.getWorldModelSync('hint_arrow'));
+
+    const makeTileOutline = (
+      label: string,
+      hex: string,
+      borderAlpha: number,
+      fillAlpha: number,
+      yLift: number
+    ): TileOutlineVisual => {
+      const mat = createUnlitMaterial({
+        label,
+        baseColor: 0xffffff,
+        vertexColors: true,
+        doubleSided: true,
+        alphaMode: 'blend',
+        alpha: 1.0,
+        fog: true,
+      });
+      mat.state.depthMask = false;
+      const rgb: [number, number, number] = [1, 1, 1];
+      hexToLinearTuple(hex, rgb);
+      return {
+        mesh: null,
+        material: mat,
+        borderRgb: rgb,
+        borderAlpha,
+        fillAlpha,
+        yLift,
+        lastKey: '',
+      };
+    };
+    this.trueTileOutline = makeTileOutline('RL_TrueTileMat', '#00E5FF', 0.9, 0.14, 0.048);
+    this.destTileOutline = makeTileOutline('RL_DestTileMat', '#FFD54F', 0.92, 0.17, 0.056);
+    this.hoverTileOutline = makeTileOutline('RL_HoverTileMat', '#FFFFFF', 0.56, 0.07, 0.04);
+
+    // Wave 15 RuneLite Ground Markers (1 DC), Shortest Path Trail (1 DC) & Quest Helper Beacon (1 DC)
+    this.groundMarkersMat = createUnlitMaterial({
+      label: 'RL_GroundMarkersMat',
+      baseColor: 0xffffff,
+      vertexColors: true,
+      doubleSided: true,
+      alphaMode: 'blend',
+      alpha: 1.0,
+      fog: true,
+    });
+    this.groundMarkersMat.state.depthMask = false;
+
+    this.shortestPathMat = createUnlitMaterial({
+      label: 'RL_ShortestPathMat',
+      baseColor: 0xffffff,
+      vertexColors: true,
+      doubleSided: true,
+      alphaMode: 'blend',
+      alpha: 1.0,
+      fog: true,
+    });
+    this.shortestPathMat.state.depthMask = false;
+
+    this.questBeaconMat = createUnlitMaterial({
+      label: 'RL_QuestBeaconMat',
+      baseColor: 0xffffff,
+      vertexColors: true,
+      doubleSided: true,
+      alphaMode: 'blend',
+      alpha: 1.0,
+      fog: true,
+    });
+    this.questBeaconMat.state.depthMask = false;
+    this.questBeaconGeo = buildQuestBeaconGeometry();
+    this.questBeaconMesh = new Mesh3D({
+      label: 'RL_QuestBeacon',
+      geometry: this.questBeaconGeo,
+      material: this.questBeaconMat,
+      castShadow: false,
+      receiveShadow: false,
+      visible: false,
+      parent: this.group,
+    });
 
     this.unsubAssets = this.assets.onWorldModelLoaded((modelId, asset) => {
       if (modelId === 'hint_arrow') this.populateHintArrow(asset);
@@ -1465,7 +1697,11 @@ export class VfxRenderer {
   }
 
   public setActivePlane(plane: Plane): void {
-    this.activePlane = plane;
+    if (this.activePlane !== plane) {
+      this.activePlane = plane;
+      this.groundMarkersDirty = true;
+      this.shortestPathDirty = true;
+    }
   }
 
   public setHintArrow(hint: HintArrowState | null): void {
@@ -1806,8 +2042,11 @@ export class VfxRenderer {
     this.frameCounter++;
     this.lastElapsedSec = elapsedSec;
 
-    // 1. Update Tutorial Island Bouncing Yellow 3D Hint Arrow
+    // 1. Update Tutorial Island Bouncing Yellow 3D Hint Arrow & Wave 15 RuneLite 3D Plugins
     this.updateHintArrow(elapsedSec, npcs, selfX, selfZ);
+    this.syncGroundMarkers(selfX, selfZ);
+    this.syncShortestPath(selfX, selfZ, elapsedSec);
+    this.updateQuestBeacon(selfX, selfZ, elapsedSec);
 
     // 2. Update Flying Projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
@@ -2168,6 +2407,502 @@ export class VfxRenderer {
     this.hintNode.rotation.y = elapsedSec * ((45 * Math.PI) / 180);
   }
 
+  public setTileIndicatorsConfig(cfg: Partial<TileIndicatorsConfig>): void {
+    this.tileIndConfig = { ...this.tileIndConfig, ...cfg };
+    if (!this.tileIndConfig.enabled || !this.tileIndConfig.trueTile) {
+      if (this.trueTileOutline.mesh) this.trueTileOutline.mesh.visible = false;
+    }
+    if (!this.tileIndConfig.enabled || !this.tileIndConfig.destinationTile) {
+      if (this.destTileOutline.mesh) this.destTileOutline.mesh.visible = false;
+    }
+    if (!this.tileIndConfig.enabled || !this.tileIndConfig.hoverTile) {
+      if (this.hoverTileOutline.mesh) this.hoverTileOutline.mesh.visible = false;
+    }
+  }
+
+  private buildTileOutlineGeometry(
+    tx: number,
+    tz: number,
+    plane: Plane,
+    rgb: readonly [number, number, number],
+    borderAlpha: number,
+    fillAlpha: number,
+    yLift: number
+  ): Geometry3D {
+    const pad = 0.035;
+    const bw = 0.075; // Crisp 7.5cm RuneLite border ribbon!
+    const o0 = pad;
+    const o1 = 1 - pad;
+    const i0 = pad + bw;
+    const i1 = 1 - pad - bw;
+
+    const sampleY = (u: number, v: number) => getTileHeight(this.worldMap, plane, tx + u, tz + v) + yLift;
+
+    const pos: number[] = [];
+    const norm: number[] = [];
+    const uv: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    let vBase = 0;
+
+    const pushQuad = (
+      u0: number,
+      v0: number,
+      u1: number,
+      v1: number,
+      u2: number,
+      v2: number,
+      u3: number,
+      v3: number,
+      alpha: number
+    ) => {
+      const p0x = tx + u0, p0z = tz + v0, p0y = sampleY(u0, v0);
+      const p1x = tx + u1, p1z = tz + v1, p1y = sampleY(u1, v1);
+      const p2x = tx + u2, p2z = tz + v2, p2y = sampleY(u2, v2);
+      const p3x = tx + u3, p3z = tz + v3, p3y = sampleY(u3, v3);
+      pos.push(p0x, p0y, p0z, p1x, p1y, p1z, p2x, p2y, p2z, p3x, p3y, p3z);
+      for (let k = 0; k < 4; k++) {
+        norm.push(0, 1, 0);
+        uv.push(0.5, 0.5);
+        col.push(rgb[0], rgb[1], rgb[2], alpha);
+      }
+      idx.push(vBase, vBase + 1, vBase + 2, vBase, vBase + 2, vBase + 3);
+      vBase += 4;
+    };
+
+    // 4 crisp mitered outer border ribbons (N, S, W, E) + subtle translucent inner fill
+    pushQuad(o0, o0, o0, i0, o1, i0, o1, o0, borderAlpha); // North
+    pushQuad(o0, i1, o0, o1, o1, o1, o1, i1, borderAlpha); // South
+    pushQuad(o0, i0, o0, i1, i0, i1, i0, i0, borderAlpha); // West
+    pushQuad(i1, i0, i1, i1, o1, i1, o1, i0, borderAlpha); // East
+    if (fillAlpha > 0.001) {
+      pushQuad(i0, i0, i0, i1, i1, i1, i1, i0, fillAlpha);
+    }
+
+    return new Geometry3D({
+      positions: new Float32Array(pos),
+      normals: new Float32Array(norm),
+      uvs: new Float32Array(uv),
+      colors: new Float32Array(col),
+      indices: new Uint16Array(idx),
+    });
+  }
+
+  private syncTileOutline(slot: TileOutlineVisual, label: string, tile: TileCoord3D | null, show: boolean): void {
+    if (!show || !tile || tile.plane !== this.activePlane) {
+      if (slot.mesh) slot.mesh.visible = false;
+      return;
+    }
+    const size = this.worldMap.size;
+    if (tile.x < 0 || tile.z < 0 || tile.x >= size || tile.z >= size) {
+      if (slot.mesh) slot.mesh.visible = false;
+      return;
+    }
+    const key = `${tile.plane}:${tile.x}:${tile.z}`;
+    if (!slot.mesh || slot.lastKey !== key) {
+      if (slot.mesh) {
+        this.group.removeChild(slot.mesh);
+        slot.mesh.destroy({ geometry: true });
+      }
+      const geo = this.buildTileOutlineGeometry(
+        tile.x,
+        tile.z,
+        tile.plane,
+        slot.borderRgb,
+        slot.borderAlpha,
+        slot.fillAlpha,
+        slot.yLift
+      );
+      slot.mesh = new Mesh3D({
+        label,
+        geometry: geo,
+        material: slot.material,
+        castShadow: false,
+        receiveShadow: false,
+        visible: true,
+      });
+      this.group.addChild(slot.mesh);
+      slot.lastKey = key;
+    } else {
+      slot.mesh.visible = true;
+    }
+  }
+
+  public updateTileIndicators(
+    trueTile: TileCoord3D | null,
+    destTile: TileCoord3D | null,
+    hoverTile: TileCoord3D | null
+  ): void {
+    const en = this.tileIndConfig.enabled;
+    const hideDest =
+      !destTile ||
+      (trueTile !== null &&
+        destTile.x === trueTile.x &&
+        destTile.z === trueTile.z &&
+        destTile.plane === trueTile.plane);
+    this.syncTileOutline(this.trueTileOutline, 'RL_TrueTile', trueTile, en && this.tileIndConfig.trueTile);
+    this.syncTileOutline(
+      this.destTileOutline,
+      'RL_DestTile',
+      hideDest ? null : destTile,
+      en && this.tileIndConfig.destinationTile && !hideDest
+    );
+    this.syncTileOutline(this.hoverTileOutline, 'RL_HoverTile', hoverTile, en && this.tileIndConfig.hoverTile);
+  }
+
+  // --- Wave 15 RuneLite 3D Plugins: Ground Markers (<=1 DC), Shortest Path (<=1 DC), Quest Beacon (<=1 DC) ---
+
+  public setGroundMarkers(markers: readonly GroundMarkerDef[]): void {
+    this.groundMarkers = markers;
+    this.groundMarkersDirty = true;
+    if (markers.length === 0 && this.groundMarkersMesh) {
+      this.groundMarkersMesh.visible = false;
+    }
+  }
+
+  /**
+   * Official `GroundMarkerPlugin.java` parity: configurable border width (`1..4` px-equivalent)
+   * and interior fill opacity (`0..0.50`, or `0..50` percentage). Rebuilds single merged `RL_GroundMarkers` mesh (<= 1 DC).
+   */
+  public setGroundMarkerOptions(opts: { borderWidth?: number; fillOpacity?: number }): void {
+    if (opts.borderWidth !== undefined && Number.isFinite(opts.borderWidth)) {
+      const clampedBw = Math.max(1, Math.min(4, opts.borderWidth));
+      if (Math.abs(clampedBw - this.groundMarkerBorderWidthPx) > 1e-4) {
+        this.groundMarkerBorderWidthPx = clampedBw;
+        this.groundMarkersDirty = true;
+      }
+    }
+    if (opts.fillOpacity !== undefined && Number.isFinite(opts.fillOpacity)) {
+      const normalized = opts.fillOpacity > 1 ? opts.fillOpacity / 100 : opts.fillOpacity;
+      const clampedAlpha = Math.max(0, Math.min(0.5, normalized));
+      if (Math.abs(clampedAlpha - this.groundMarkerFillOpacity) > 1e-4) {
+        this.groundMarkerFillOpacity = clampedAlpha;
+        this.groundMarkersDirty = true;
+      }
+    }
+  }
+
+  public setShortestPath(tiles: readonly TileCoord3D[] | null): void {
+    this.shortestPathTiles = tiles ?? [];
+    this.shortestPathDirty = true;
+    if (this.shortestPathTiles.length === 0 && this.shortestPathMesh) {
+      this.shortestPathMesh.visible = false;
+    }
+  }
+
+  public setShortestPathOptions(opts: { show3d?: boolean; color?: string }): void {
+    if (opts.show3d !== undefined && this.shortestPathShow3d !== opts.show3d) {
+      this.shortestPathShow3d = opts.show3d;
+      if (!opts.show3d && this.shortestPathMesh) {
+        this.shortestPathMesh.visible = false;
+      } else if (opts.show3d) {
+        this.shortestPathDirty = true;
+      }
+    }
+    if (opts.color && opts.color !== this.shortestPathColorHex) {
+      this.shortestPathColorHex = opts.color;
+      this.shortestPathDirty = true;
+    }
+  }
+
+  public setQuestHelperTarget(target: QuestBeaconTarget | null): void {
+    this.questBeaconTarget = target;
+    if (!target) {
+      this.questBeaconMesh.visible = false;
+    }
+  }
+
+  /** Returns active draw-call count across Ground Markers + Shortest Path + Quest Beacon (0 when idle, strictly <= 3). */
+  public getRuneLitePluginDrawCalls(): number {
+    return (
+      (this.groundMarkersMesh?.visible ? 1 : 0) +
+      (this.shortestPathMesh?.visible ? 1 : 0) +
+      (this.questBeaconMesh.visible ? 1 : 0)
+    );
+  }
+
+  private syncGroundMarkers(focusX: number, focusZ: number): void {
+    if (this.groundMarkers.length === 0) {
+      if (this.groundMarkersMesh) this.groundMarkersMesh.visible = false;
+      this.groundMarkersDirty = false;
+      return;
+    }
+    const moveSq = (focusX - this.groundMarkersLastFocusX) ** 2 + (focusZ - this.groundMarkersLastFocusZ) ** 2;
+    if (!this.groundMarkersDirty && moveSq < 12 * 12) return;
+
+    this.groundMarkersDirty = false;
+    this.groundMarkersLastFocusX = focusX;
+    this.groundMarkersLastFocusZ = focusZ;
+
+    const maxDistSq = 56 * 56;
+    const plane = this.activePlane;
+    const size = this.worldMap.size;
+    const pad = 0.035;
+    // Map RuneLite 1..4px border width cleanly onto tile meters: 1->0.045m, 2->0.075m (default), 3->0.105m, 4->0.135m
+    const bw = 0.015 + this.groundMarkerBorderWidthPx * 0.03;
+    const fillAlpha = this.groundMarkerFillOpacity;
+    const o0 = pad;
+    const o1 = 1 - pad;
+    const i0 = pad + bw;
+    const i1 = 1 - pad - bw;
+    const yLift = 0.052;
+
+    const pos: number[] = [];
+    const norm: number[] = [];
+    const uv: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const rgb: [number, number, number] = [1, 1, 1];
+    let vBase = 0;
+    let builtCount = 0;
+
+    const pushTileQuad = (
+      tx: number,
+      tz: number,
+      u0: number,
+      v0: number,
+      u1: number,
+      v1: number,
+      u2: number,
+      v2: number,
+      u3: number,
+      v3: number,
+      alpha: number
+    ) => {
+      const p0x = tx + u0, p0z = tz + v0, p0y = getTileHeight(this.worldMap, plane, p0x, p0z) + yLift;
+      const p1x = tx + u1, p1z = tz + v1, p1y = getTileHeight(this.worldMap, plane, p1x, p1z) + yLift;
+      const p2x = tx + u2, p2z = tz + v2, p2y = getTileHeight(this.worldMap, plane, p2x, p2z) + yLift;
+      const p3x = tx + u3, p3z = tz + v3, p3y = getTileHeight(this.worldMap, plane, p3x, p3z) + yLift;
+      pos.push(p0x, p0y, p0z, p1x, p1y, p1z, p2x, p2y, p2z, p3x, p3y, p3z);
+      for (let k = 0; k < 4; k++) {
+        norm.push(0, 1, 0);
+        uv.push(0.5, 0.5);
+        col.push(rgb[0], rgb[1], rgb[2], alpha);
+      }
+      idx.push(vBase, vBase + 1, vBase + 2, vBase, vBase + 2, vBase + 3);
+      vBase += 4;
+    };
+
+    for (let i = 0; i < this.groundMarkers.length && builtCount < 512; i++) {
+      const m = this.groundMarkers[i];
+      if (m.plane !== plane) continue;
+      if (m.x < 0 || m.z < 0 || m.x >= size || m.z >= size) continue;
+      const dx = m.x + 0.5 - focusX;
+      const dz = m.z + 0.5 - focusZ;
+      if (dx * dx + dz * dz > maxDistSq) continue;
+
+      hexToLinearTuple(m.color || '#FFD54F', rgb);
+      pushTileQuad(m.x, m.z, o0, o0, o0, i0, o1, i0, o1, o0, 0.92);
+      pushTileQuad(m.x, m.z, o0, i1, o0, o1, o1, o1, o1, i1, 0.92);
+      pushTileQuad(m.x, m.z, o0, i0, o0, i1, i0, i1, i0, i0, 0.92);
+      pushTileQuad(m.x, m.z, i1, i0, i1, i1, o1, i1, o1, i0, 0.92);
+      if (fillAlpha > 0.001) {
+        pushTileQuad(m.x, m.z, i0, i0, i0, i1, i1, i1, i1, i0, fillAlpha);
+      }
+      builtCount++;
+    }
+
+    if (builtCount === 0) {
+      if (this.groundMarkersMesh) this.groundMarkersMesh.visible = false;
+      return;
+    }
+
+    if (this.groundMarkersMesh) {
+      this.group.removeChild(this.groundMarkersMesh);
+      this.groundMarkersMesh.destroy({ geometry: true });
+      this.groundMarkersMesh = null;
+    }
+    const geo = new Geometry3D({
+      positions: new Float32Array(pos),
+      normals: new Float32Array(norm),
+      uvs: new Float32Array(uv),
+      colors: new Float32Array(col),
+      indices: vBase > 65535 ? new Uint32Array(idx) : new Uint16Array(idx),
+    });
+    this.groundMarkersMesh = new Mesh3D({
+      label: 'RL_GroundMarkers',
+      geometry: geo,
+      material: this.groundMarkersMat,
+      castShadow: false,
+      receiveShadow: false,
+      visible: true,
+      parent: this.group,
+    });
+  }
+
+  private syncShortestPath(focusX: number, focusZ: number, elapsedSec: number): void {
+    const tiles = this.shortestPathTiles;
+    if (!this.shortestPathShow3d || tiles.length === 0) {
+      if (this.shortestPathMesh) this.shortestPathMesh.visible = false;
+      this.shortestPathDirty = false;
+      return;
+    }
+
+    if (this.shortestPathMesh && this.shortestPathMesh.visible) {
+      this.shortestPathMat.alpha = 0.86 + Math.sin(elapsedSec * 3.8) * 0.12;
+    }
+
+    const moveSq = (focusX - this.shortestPathLastFocusX) ** 2 + (focusZ - this.shortestPathLastFocusZ) ** 2;
+    if (!this.shortestPathDirty && moveSq < 6 * 6) return;
+
+    this.shortestPathDirty = false;
+    this.shortestPathLastFocusX = focusX;
+    this.shortestPathLastFocusZ = focusZ;
+
+    const plane = this.activePlane;
+    const size = this.worldMap.size;
+    const maxDistSq = 48 * 48;
+    const destDistSq = 54 * 54;
+    const yLift = 0.062;
+
+    const cyanRgb: [number, number, number] = [0, 0.9, 1];
+    const goldRgb: [number, number, number] = [1, 0.84, 0.31];
+    hexToLinearTuple(this.shortestPathColorHex || '#00E5FF', cyanRgb);
+    hexToLinearTuple('#FFD54F', goldRgb);
+
+    const pos: number[] = [];
+    const norm: number[] = [];
+    const uv: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    let vBase = 0;
+
+    const pushWorldQuad = (
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      x2: number,
+      z2: number,
+      x3: number,
+      z3: number,
+      r: number,
+      g: number,
+      b: number,
+      alpha: number
+    ) => {
+      const y0 = getTileHeight(this.worldMap, plane, x0, z0) + yLift;
+      const y1 = getTileHeight(this.worldMap, plane, x1, z1) + yLift;
+      const y2 = getTileHeight(this.worldMap, plane, x2, z2) + yLift;
+      const y3 = getTileHeight(this.worldMap, plane, x3, z3) + yLift;
+      pos.push(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3);
+      for (let k = 0; k < 4; k++) {
+        norm.push(0, 1, 0);
+        uv.push(0.5, 0.5);
+        col.push(r, g, b, alpha);
+      }
+      idx.push(vBase, vBase + 1, vBase + 2, vBase, vBase + 2, vBase + 3);
+      vBase += 4;
+    };
+
+    const lastIdx = tiles.length - 1;
+    let builtTiles = 0;
+
+    for (let i = 0; i < tiles.length && builtTiles < 360; i++) {
+      const t = tiles[i];
+      if (t.plane !== plane) continue;
+      if (t.x < 0 || t.z < 0 || t.x >= size || t.z >= size) continue;
+      const cx = t.x + 0.5;
+      const cz = t.z + 0.5;
+      const dx = cx - focusX;
+      const dz = cz - focusZ;
+      const dSq = dx * dx + dz * dz;
+      const isDest = i === lastIdx;
+      if (dSq > (isDest ? destDistSq : maxDistSq)) continue;
+
+      const frac = lastIdx > 0 ? i / lastIdx : 1;
+      const blendGold = Math.pow(frac, 1.8);
+      const r = cyanRgb[0] + (goldRgb[0] - cyanRgb[0]) * blendGold;
+      const g = cyanRgb[1] + (goldRgb[1] - cyanRgb[1]) * blendGold;
+      const b = cyanRgb[2] + (goldRgb[2] - cyanRgb[2]) * blendGold;
+
+      if (isDest) {
+        // Bold golden-cyan destination target frame + inner core diamond inside the SAME single mesh!
+        const o0 = t.x + 0.04, o1 = t.x + 0.96, i0 = t.x + 0.14, i1 = t.x + 0.86;
+        const zo0 = t.z + 0.04, zo1 = t.z + 0.96, zi0 = t.z + 0.14, zi1 = t.z + 0.86;
+        pushWorldQuad(o0, zo0, o0, zi0, o1, zi0, o1, zo0, goldRgb[0], goldRgb[1], goldRgb[2], 0.95);
+        pushWorldQuad(o0, zi1, o0, zo1, o1, zo1, o1, zi1, goldRgb[0], goldRgb[1], goldRgb[2], 0.95);
+        pushWorldQuad(o0, zi0, o0, zi1, i0, zi1, i0, zi0, goldRgb[0], goldRgb[1], goldRgb[2], 0.95);
+        pushWorldQuad(i1, zi0, i1, zi1, o1, zi1, o1, zi0, goldRgb[0], goldRgb[1], goldRgb[2], 0.95);
+        pushWorldQuad(cx, cz - 0.24, cx - 0.24, cz, cx, cz + 0.24, cx + 0.24, cz, cyanRgb[0], cyanRgb[1], cyanRgb[2], 0.65);
+      } else {
+        // Sleek glowing diamond breadcrumb stepping pad
+        const rad = 0.21;
+        pushWorldQuad(cx, cz - rad, cx - rad, cz, cx, cz + rad, cx + rad, cz, r, g, b, 0.84);
+
+        // Subtle connecting ribbon segment to next tile on same plane
+        if (i + 1 < tiles.length && tiles[i + 1].plane === plane) {
+          const nx = tiles[i + 1].x + 0.5;
+          const nz = tiles[i + 1].z + 0.5;
+          const segDx = nx - cx;
+          const segDz = nz - cz;
+          const segLen = Math.hypot(segDx, segDz);
+          if (segLen > 0.1 && segLen < 2.2) {
+            const px = (-segDz / segLen) * 0.065;
+            const pz = (segDx / segLen) * 0.065;
+            pushWorldQuad(
+              cx - px, cz - pz,
+              cx + px, cz + pz,
+              nx + px, nz + pz,
+              nx - px, nz - pz,
+              r, g, b, 0.36
+            );
+          }
+        }
+      }
+      builtTiles++;
+    }
+
+    if (builtTiles === 0) {
+      if (this.shortestPathMesh) this.shortestPathMesh.visible = false;
+      return;
+    }
+
+    if (this.shortestPathMesh) {
+      this.group.removeChild(this.shortestPathMesh);
+      this.shortestPathMesh.destroy({ geometry: true });
+      this.shortestPathMesh = null;
+    }
+    const geo = new Geometry3D({
+      positions: new Float32Array(pos),
+      normals: new Float32Array(norm),
+      uvs: new Float32Array(uv),
+      colors: new Float32Array(col),
+      indices: vBase > 65535 ? new Uint32Array(idx) : new Uint16Array(idx),
+    });
+    this.shortestPathMesh = new Mesh3D({
+      label: 'RL_ShortestPath',
+      geometry: geo,
+      material: this.shortestPathMat,
+      castShadow: false,
+      receiveShadow: false,
+      visible: true,
+      parent: this.group,
+    });
+  }
+
+  private updateQuestBeacon(focusX: number, focusZ: number, elapsedSec: number): void {
+    const t = this.questBeaconTarget;
+    if (!t || t.plane !== this.activePlane) {
+      this.questBeaconMesh.visible = false;
+      return;
+    }
+    const wx = t.x + 0.5;
+    const wz = t.z + 0.5;
+    const dx = wx - focusX;
+    const dz = wz - focusZ;
+    if (dx * dx + dz * dz > 56 * 56) {
+      this.questBeaconMesh.visible = false;
+      return;
+    }
+    const wy = getTileHeight(this.worldMap, t.plane, wx, wz);
+    const pulse = 0.94 + Math.sin(elapsedSec * 3.4) * 0.1;
+    this.questBeaconMesh.visible = true;
+    this.questBeaconMesh.position.set(wx, wy, wz);
+    this.questBeaconMesh.scale.set(pulse, 1, pulse);
+    this.questBeaconMesh.rotation.y = elapsedSec * 0.55;
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.unsubAssets?.();
@@ -2208,6 +2943,33 @@ export class VfxRenderer {
       mat.destroy();
     }
     this.projMatCache.clear();
+    const destroyOutline = (slot: TileOutlineVisual) => {
+      if (slot.mesh) {
+        this.group.removeChild(slot.mesh);
+        slot.mesh.destroy({ geometry: true });
+        slot.mesh = null;
+      }
+      slot.material.destroy();
+    };
+    destroyOutline(this.trueTileOutline);
+    destroyOutline(this.destTileOutline);
+    destroyOutline(this.hoverTileOutline);
+    if (this.groundMarkersMesh) {
+      this.group.removeChild(this.groundMarkersMesh);
+      this.groundMarkersMesh.destroy({ geometry: true });
+      this.groundMarkersMesh = null;
+    }
+    this.groundMarkersMat.destroy();
+    if (this.shortestPathMesh) {
+      this.group.removeChild(this.shortestPathMesh);
+      this.shortestPathMesh.destroy({ geometry: true });
+      this.shortestPathMesh = null;
+    }
+    this.shortestPathMat.destroy();
+    this.group.removeChild(this.questBeaconMesh);
+    this.questBeaconMesh.destroy();
+    this.questBeaconGeo.destroy(true);
+    this.questBeaconMat.destroy();
     this.stunStarMat.destroy();
     this.hintMat.destroy();
     this.arrowGeo.destroy(true);

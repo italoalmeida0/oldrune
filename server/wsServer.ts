@@ -85,6 +85,7 @@ function buildHighscoreEntries(world: GameWorld): ComputedHighscoreEntry[] {
   >();
   for (const p of world.players.values()) {
     if (p.isBot || p.ephemeral || p.accountId <= 0) continue;
+    if (p.spectator) continue; // Vanished spectating admins appear 100% offline publicly!
     onlineByAccountId.set(p.accountId, {
       isAdmin: Boolean(p.isAdmin || p.rights >= 2),
       skills: p.skills,
@@ -368,10 +369,47 @@ function buildCorsHeaders(req: Request): Record<string, string> {
   if (!allowed) return {};
   return {
     'Access-Control-Allow-Origin': allowed,
+    'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     Vary: 'Origin',
   };
+}
+
+const REFRESH_COOKIE_NAME = 'oldrune_rt';
+const REFRESH_COOKIE_MAX_AGE_SEC = 2_592_000; // 30 days
+
+function parseCookieValue(req: Request, name: string): string | null {
+  const raw = req.headers.get('cookie');
+  if (!raw) return null;
+  const parts = raw.split(';');
+  const prefix = `${name}=`;
+  for (let i = 0; i < parts.length; i++) {
+    const item = parts[i].trim();
+    if (item.startsWith(prefix)) {
+      const val = item.slice(prefix.length).trim();
+      return val.length > 0 ? val : null;
+    }
+  }
+  return null;
+}
+
+function isSecureRequest(req: Request): boolean {
+  const xfp = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  if (xfp === 'https') return true;
+  try {
+    return new URL(req.url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function buildRefreshCookieHeader(rawToken: string, secure: boolean): string {
+  return `${REFRESH_COOKIE_NAME}=${rawToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${REFRESH_COOKIE_MAX_AGE_SEC}${secure ? '; Secure' : ''}`;
+}
+
+function buildClearRefreshCookieHeader(secure: boolean): string {
+  return `${REFRESH_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure ? '; Secure' : ''}`;
 }
 
 function getClientIp(req: Request, srv: Server<WsClientData>): string {
@@ -704,13 +742,54 @@ export function startOsrsServer(
         });
       }
 
-      // === Public Health, Metrics & Landing Page Stats ===
+      // === Public Health, Metrics, Status, Players & Landing Page Stats ===
       if (pathname === '/api/health' && req.method === 'GET') {
         return jsonResponse(req, world.getMetrics(), 200);
       }
 
       if (pathname === '/api/metrics' && req.method === 'GET') {
         return jsonResponse(req, world.getMetrics(), 200);
+      }
+
+      if ((pathname === '/api/status' || pathname === '/api/world') && req.method === 'GET') {
+        const m = world.getMetrics();
+        return jsonResponse(
+          req,
+          {
+            ok: true,
+            status: 'ok',
+            onlineCount: m.onlineCount,
+            onlinePlayers: m.humanCount,
+            npcs: m.npcCount,
+            tick: m.tick,
+            avgTickMs: m.avgTickMs,
+            uptimeSec: m.uptimeSec,
+          },
+          200
+        );
+      }
+
+      if (pathname === '/api/players' && req.method === 'GET') {
+        const visiblePlayers: Array<{ username: string; combatLevel: number; isAdmin: boolean }> = [];
+        for (const p of world.players.values()) {
+          if (p.isBot || p.spectator) continue;
+          visiblePlayers.push({
+            username: p.displayName,
+            combatLevel: p.combatLevel,
+            isAdmin: Boolean(p.isAdmin),
+          });
+        }
+        visiblePlayers.sort((a, b) => a.username.localeCompare(b.username));
+        return jsonResponse(
+          req,
+          {
+            ok: true,
+            onlineCount: world.getVisibleOnlineCount(),
+            onlinePlayers: visiblePlayers.length,
+            players: visiblePlayers,
+          },
+          200
+        );
       }
 
       if (pathname === '/api/stats' && req.method === 'GET') {
@@ -792,10 +871,16 @@ export function startOsrsServer(
         );
       }
 
-      if (pathname.startsWith('/api/highscores/player/') && req.method === 'GET') {
+      if (
+        (pathname.startsWith('/api/highscores/player/') || pathname.startsWith('/api/player/')) &&
+        req.method === 'GET'
+      ) {
+        const prefix = pathname.startsWith('/api/highscores/player/')
+          ? '/api/highscores/player/'
+          : '/api/player/';
         let targetUser = '';
         try {
-          targetUser = decodeURIComponent(pathname.slice('/api/highscores/player/'.length)).trim();
+          targetUser = decodeURIComponent(pathname.slice(prefix.length)).trim();
         } catch {
           return jsonResponse(req, { ok: false, error: 'Invalid player username.' }, 400);
         }
@@ -970,6 +1055,15 @@ export function startOsrsServer(
             res.status
           );
         }
+        const rememberMe = parsed.data.rememberMe !== false;
+        const secure = isSecureRequest(req);
+        const cookieHeaders: Record<string, string> = {};
+        if (rememberMe && res.accountId > 0) {
+          const rt = auth.issueRefreshToken(res.accountId, req.headers.get('user-agent'));
+          cookieHeaders['Set-Cookie'] = buildRefreshCookieHeader(rt, secure);
+        } else {
+          cookieHeaders['Set-Cookie'] = buildClearRefreshCookieHeader(secure);
+        }
         return jsonResponse(
           req,
           {
@@ -981,8 +1075,10 @@ export function startOsrsServer(
             email: res.email,
             totpEnabled: res.totpEnabled,
             isAdmin: res.isAdmin,
+            role: res.isAdmin ? 'admin' : 'player',
           },
-          res.status
+          res.status,
+          cookieHeaders
         );
       }
 
@@ -1001,11 +1097,14 @@ export function startOsrsServer(
         const parsed = await readBoundedJsonBody(req, MAX_AUTH_BODY_BYTES);
         if (!parsed.ok) return jsonResponse(req, { ok: false, error: parsed.error }, parsed.status);
 
+        const requestedRemember =
+          typeof parsed.data.rememberMe === 'boolean' ? parsed.data.rememberMe : undefined;
         const res = await auth.login(
           parsed.data.username,
           parsed.data.password,
           parsed.data.totpCode ?? parsed.data.code,
-          parsed.data.challengeToken
+          parsed.data.challengeToken,
+          requestedRemember ?? true
         );
         if (!res.ok) {
           if ('requires2FA' in res && res.requires2FA) {
@@ -1027,6 +1126,16 @@ export function startOsrsServer(
             res.status
           );
         }
+        const shouldRemember =
+          requestedRemember !== undefined ? requestedRemember : res.rememberMe !== false;
+        const secure = isSecureRequest(req);
+        const cookieHeaders: Record<string, string> = {};
+        if (shouldRemember && res.accountId > 0) {
+          const rt = auth.issueRefreshToken(res.accountId, req.headers.get('user-agent'));
+          cookieHeaders['Set-Cookie'] = buildRefreshCookieHeader(rt, secure);
+        } else {
+          cookieHeaders['Set-Cookie'] = buildClearRefreshCookieHeader(secure);
+        }
         return jsonResponse(
           req,
           {
@@ -1038,10 +1147,92 @@ export function startOsrsServer(
             email: res.email,
             totpEnabled: res.totpEnabled,
             isAdmin: res.isAdmin,
+            role: res.isAdmin ? 'admin' : 'player',
             usedBackupCode: res.usedBackupCode,
             backupCodesRemaining: res.backupCodesRemaining,
           },
-          res.status
+          res.status,
+          cookieHeaders
+        );
+      }
+
+      if (pathname === '/api/auth/refresh' && req.method === 'POST') {
+        const secure = isSecureRequest(req);
+        const rawCookie = parseCookieValue(req, REFRESH_COOKIE_NAME);
+        if (!rawCookie) {
+          // Cold first-visit boot with no refresh cookie: return quiet 200 so DevTools stays 100% clean (0 red 401 noise).
+          return jsonResponse(req, { ok: false, unauthenticated: true }, 200);
+        }
+        const res = auth.rotateRefreshToken(rawCookie, req.headers.get('user-agent'));
+        if (!res.ok) {
+          return jsonResponse(
+            req,
+            {
+              ok: false,
+              error: res.error,
+              ...(res.reuseDetected ? { reuseDetected: true } : {}),
+            },
+            res.status,
+            { 'Set-Cookie': buildClearRefreshCookieHeader(secure) }
+          );
+        }
+        return jsonResponse(
+          req,
+          {
+            ok: true,
+            token: res.token,
+            apiToken: res.apiToken,
+            accountId: res.accountId,
+            username: res.username,
+            role: res.role,
+            isAdmin: res.isAdmin,
+            email: res.email,
+            totpEnabled: res.totpEnabled,
+          },
+          200,
+          { 'Set-Cookie': buildRefreshCookieHeader(res.newRefreshToken, secure) }
+        );
+      }
+
+      if (pathname === '/api/auth/logout' && req.method === 'POST') {
+        const secure = isSecureRequest(req);
+        const rawCookie = parseCookieValue(req, REFRESH_COOKIE_NAME);
+        const cookieAccId = auth.revokeRefreshToken(rawCookie);
+        const bearerAccId = auth.revokeBearerToken(req.headers.get('authorization'));
+        const accId = bearerAccId ?? cookieAccId;
+        if (accId !== null) {
+          world.handlePlayerTabClose(accId);
+        }
+        return jsonResponse(
+          req,
+          { ok: true },
+          200,
+          { 'Set-Cookie': buildClearRefreshCookieHeader(secure) }
+        );
+      }
+
+      if (pathname === '/api/auth/logout-all' && req.method === 'POST') {
+        const secure = isSecureRequest(req);
+        const bearerAcc = auth.authenticateBearer(req.headers.get('authorization'));
+        const rawCookie = parseCookieValue(req, REFRESH_COOKIE_NAME);
+        const cookieAccId = !bearerAcc ? auth.getAccountIdForActiveRefreshToken(rawCookie) : null;
+        const accountId = bearerAcc?.id ?? cookieAccId;
+        if (accountId === null) {
+          return jsonResponse(
+            req,
+            { ok: false, error: 'Authentication required.' },
+            401,
+            { 'Set-Cookie': buildClearRefreshCookieHeader(secure) }
+          );
+        }
+        auth.revokeAllRefreshTokens(accountId);
+        auth.revokeAccountSessions(accountId);
+        world.handlePlayerTabClose(accountId);
+        return jsonResponse(
+          req,
+          { ok: true, message: 'Signed out of all devices.' },
+          200,
+          { 'Set-Cookie': buildClearRefreshCookieHeader(secure) }
         );
       }
 
@@ -1382,6 +1573,9 @@ export function startOsrsServer(
           parsed = decoded as Record<string, unknown>;
         } catch {
           return;
+        }
+        if (typeof parsed.t !== 'string' && typeof parsed.type === 'string') {
+          parsed.t = parsed.type;
         }
         if (typeof parsed.t !== 'string' || parsed.t.length > 32) return;
 

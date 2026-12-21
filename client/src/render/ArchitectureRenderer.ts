@@ -402,6 +402,9 @@ export class ArchitectureRenderer {
   private activePlane: Plane = 0;
   private activeBuildingId = 0;
   private hideAllRoofs = false;
+  private readonly hiddenRoofBuildingIds = new Set<number>();
+  private readonly occludedBuildingIds = new Set<number>();
+  private hiddenRoofRevision = 0;
   private graphicsQuality: GraphicsQuality = 'hdos_ultra';
   private unsubAssets: (() => void) | null = null;
 
@@ -2877,6 +2880,18 @@ export class ArchitectureRenderer {
     this.doorBatchDirty = false;
   }
 
+  public getHiddenRoofBuildingIds(): ReadonlySet<number> {
+    return this.hiddenRoofBuildingIds;
+  }
+
+  public getOccludedBuildingIds(): ReadonlySet<number> {
+    return this.occludedBuildingIds;
+  }
+
+  public getHiddenRoofRevision(): number {
+    return this.hiddenRoofRevision;
+  }
+
   public updateVisibility(activePlane: Plane, activeBuildingId: number, hideAllRoofs: boolean): void {
     this.activePlane = activePlane;
     this.activeBuildingId = activeBuildingId;
@@ -2889,6 +2904,15 @@ export class ArchitectureRenderer {
     for (const [bId, layer] of this.buildings) {
       const isInside = activeBuildingId !== 0 && bId === activeBuildingId;
       layer.roofGroup.visible = !hideAllRoofs && !isInside;
+      const roofHidden = hideAllRoofs || isInside || !layer.roofBounds;
+      if (roofHidden) {
+        if (!this.hiddenRoofBuildingIds.has(bId)) {
+          this.hiddenRoofBuildingIds.add(bId);
+          this.hiddenRoofRevision++;
+        }
+      } else if (!layer.lastOccludesCamera && this.hiddenRoofBuildingIds.delete(bId)) {
+        this.hiddenRoofRevision++;
+      }
       for (let p = 0; p < 3; p++) {
         layer.planeGroups[p].visible = isInside ? p <= activePlane : true;
       }
@@ -3020,9 +3044,21 @@ export class ArchitectureRenderer {
         if (occludesCamera !== layer.lastOccludesCamera) {
           layer.lastOccludesCamera = occludesCamera;
           this.doorBatchDirty = true;
+          if (occludesCamera) this.occludedBuildingIds.add(bId);
+          else this.occludedBuildingIds.delete(bId);
+          this.hiddenRoofRevision++;
         }
 
         layer.roofGroup.visible = inView && !this.hideAllRoofs && !isInside && !occludesCamera;
+        const roofHidden = inView && (this.hideAllRoofs || isInside || occludesCamera || !layer.roofBounds);
+        if (roofHidden) {
+          if (!this.hiddenRoofBuildingIds.has(bId)) {
+            this.hiddenRoofBuildingIds.add(bId);
+            this.hiddenRoofRevision++;
+          }
+        } else if (this.hiddenRoofBuildingIds.delete(bId)) {
+          this.hiddenRoofRevision++;
+        }
         for (let p = 0; p < 3; p++) {
           layer.planeGroups[p].visible = inView && (isInside || occludesCamera ? p <= this.activePlane : true);
         }
@@ -3152,6 +3188,8 @@ export class ArchitectureRenderer {
     this.wallById.clear();
     this.pendingDoorDeltas.clear();
     this.placedTollCenters.clear();
+    this.hiddenRoofBuildingIds.clear();
+    this.occludedBuildingIds.clear();
     for (let i = 0; i < this.allPbrMeshes.length; i++) {
       this.allPbrMeshes[i].mesh.destroy({ geometry: true });
     }

@@ -33,10 +33,12 @@ import {
 export const OSRS_CAMERA_FOV = 37;
 export const OSRS_MIN_PITCH_RAD = (18.0 * Math.PI) / 180;
 export const OSRS_MAX_PITCH_RAD = (78.0 * Math.PI) / 180;
+export const SPECTATOR_MIN_PITCH_RAD = (8.0 * Math.PI) / 180;
+export const SPECTATOR_MAX_PITCH_RAD = (84.0 * Math.PI) / 180;
 export const OSRS_DEFAULT_PITCH_RAD = (35.0 * Math.PI) / 180;
 export const OSRS_MIN_ZOOM = 5.5;
-export const OSRS_MAX_ZOOM = 58.0;
-export const OSRS_DEFAULT_ZOOM = 19.5;
+export const OSRS_MAX_ZOOM = 38.0; // Authentic OSRS/RuneLite max zoom out (-34.5% vs 58m)
+export const OSRS_DEFAULT_ZOOM = 18.5;
 
 export interface OsrsCameraOverride {
   pitchDeg?: number;
@@ -290,6 +292,11 @@ export class SceneManager {
   private tgtCloudOpacity = 0.52;
   private isUnderground = false;
   private currentEnvPreset: EnvCubePreset = 'day';
+  private distantHorizonsEnabled = true;
+  private distantHorizonsDistance = 240;
+  private spectatorMode = false;
+  private spectatorElevation = 0;
+  private loginFlyoverActive = false;
 
   // Controls state
   private isOrbitDragging = false;
@@ -356,7 +363,7 @@ export class SceneManager {
     this.camera = this.view.camera;
     this.camera.fov = OSRS_CAMERA_FOV;
     this.camera.near = 0.5;
-    this.camera.far = 420;
+    this.camera.far = 520;
 
     // CRITICAL: NEVER clear or hide view.root (it owns view.camera). Put all level content under worldRoot!
     this.worldRoot = new Container3D({ label: 'OSRS_WorldRoot', parent: this.view.root });
@@ -448,16 +455,15 @@ export class SceneManager {
 
     this.boundKeyDown = (e: KeyboardEvent) => {
       if (this.isTypingInInput(e.target)) return;
-      if (
+      const isArrow =
         e.code === 'ArrowLeft' ||
         e.code === 'ArrowRight' ||
         e.code === 'ArrowUp' ||
-        e.code === 'ArrowDown' ||
-        e.code === 'KeyW' ||
-        e.code === 'KeyA' ||
-        e.code === 'KeyS' ||
-        e.code === 'KeyD'
-      ) {
+        e.code === 'ArrowDown';
+      const isWasd =
+        !this.spectatorMode &&
+        (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD');
+      if (isArrow || isWasd) {
         this.keysDown.add(e.code);
         this.snappingNorth = false;
       }
@@ -501,7 +507,8 @@ export class SceneManager {
       typeof window !== 'undefined' &&
       (window.innerWidth <= 900 ||
         (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
-    return Math.min(rawDpr, isMobile ? 1.15 : 1.35);
+    // Cap HDOS Ultra at 1.20x desktop / 1.10x mobile (-21% fragment load on DPR=2 Retina with crisp visuals!)
+    return Math.min(rawDpr, isMobile ? 1.1 : 1.2);
   }
 
   private async initRenderer(canvas: HTMLCanvasElement): Promise<void> {
@@ -626,12 +633,95 @@ export class SceneManager {
     this.isTouchOrbiting = active;
   }
 
+  public setSpectatorMode(enabled: boolean): void {
+    if (this.spectatorMode === enabled) return;
+    this.spectatorMode = enabled;
+    if (enabled) {
+      // Release WASD from camera rotation immediately so GameRenderer owns WASD horizontal flight!
+      this.keysDown.delete('KeyW');
+      this.keysDown.delete('KeyA');
+      this.keysDown.delete('KeyS');
+      this.keysDown.delete('KeyD');
+    } else {
+      this.spectatorElevation = 0;
+      this.pitch = Math.max(OSRS_MIN_PITCH_RAD, Math.min(OSRS_MAX_PITCH_RAD, this.pitch));
+      this.applyAdaptiveFog();
+    }
+  }
+
+  public isSpectatorMode(): boolean {
+    return this.spectatorMode;
+  }
+
+  public hasCameraOverride(): boolean {
+    return this.overrideTarget !== null;
+  }
+
+  public setLoginFlyoverActive(active: boolean): void {
+    if (this.loginFlyoverActive === active) return;
+    this.loginFlyoverActive = active;
+    if (!active && !this.overrideTarget) {
+      // Immediately restore authentic OSRS gameplay camera defaults upon entering the world!
+      this.yaw = 0;
+      this.targetYaw = 0;
+      this.snappingNorth = false;
+      this.pitch = OSRS_DEFAULT_PITCH_RAD;
+      this.zoom = OSRS_DEFAULT_ZOOM;
+      this.targetZoom = OSRS_DEFAULT_ZOOM;
+      this.updateCameraTransform();
+    }
+  }
+
+  /**
+   * Scenic Live-3D Login Screen Flyover showcasing Lumbridge Castle, sunlit sky/clouds,
+   * River Lum & HDOS trees across BOTH Desktop and Portrait Mobile upper-45% viewport!
+   */
+  public updateLoginFlyover(worldMap: WorldMapData, elapsedSec: number): void {
+    if (!this.loginFlyoverActive || this.overrideTarget) return;
+    const aspect = this.view.width / Math.max(1, this.view.height);
+    const isPortrait = aspect < 0.9;
+    // Sweeping low-horizon postcard looking NW/W across River Lum, HDOS Willows & Lumbridge Castle spires against bright sunlit sky & clouds!
+    const centerX = isPortrait ? 462.0 : 456.0;
+    const centerZ = isPortrait ? 816.0 : 824.0;
+    const groundY = getTileHeight(worldMap, 0, centerX, centerZ);
+    this.yaw = isPortrait
+      ? 1.38 + Math.sin(elapsedSec * 0.05) * 0.14
+      : 1.45 + Math.sin(elapsedSec * 0.06) * 0.3;
+    this.targetYaw = this.yaw;
+    this.snappingNorth = false;
+    this.pitch = isPortrait ? (10.0 * Math.PI) / 180 : (14.0 * Math.PI) / 180;
+    this.targetZoom = isPortrait ? 35.0 : 36.0;
+    this.zoom = this.targetZoom;
+    // Portrait Mobile (#979): pitch 10.0°, dist 35.0m (camY ≈ 9.5m above every roadside canopy!), focusTarget (462, +3.4, 816),
+    // yaw 1.38 ± 0.14 rad -> open-air corridor across River Lum, HDOS Willows, Lumbridge Castle & blue sky with ZERO tree clipping!
+    const focusY = isPortrait ? 3.4 : Math.max(2.6, groundY + 1.0);
+    this.baseFocusX = centerX;
+    this.baseFocusY = focusY;
+    this.baseFocusZ = centerZ;
+    this.desiredFocus.set(centerX, focusY, centerZ);
+    if (!this.focusInitialized) {
+      this.focusTarget.copyFrom(this.desiredFocus);
+      this.focusInitialized = true;
+      this.applyAtmosphereForTile(centerX, centerZ, true);
+    } else {
+      this.applyAtmosphereForTile(centerX, centerZ, false);
+    }
+  }
+
+  private getMinPitchRad(): number {
+    return this.spectatorMode ? SPECTATOR_MIN_PITCH_RAD : OSRS_MIN_PITCH_RAD;
+  }
+
+  private getMaxPitchRad(): number {
+    return this.spectatorMode ? SPECTATOR_MAX_PITCH_RAD : OSRS_MAX_PITCH_RAD;
+  }
+
   public orbitByPixels(dx: number, dy: number): void {
     if (dx === 0 && dy === 0) return;
     this.snappingNorth = false;
     const sens = ((0.35 * Math.PI) / 180) * this.config.cameraSpeed;
     this.yaw -= dx * sens;
-    this.pitch = Math.max(OSRS_MIN_PITCH_RAD, Math.min(OSRS_MAX_PITCH_RAD, this.pitch + dy * sens));
+    this.pitch = Math.max(this.getMinPitchRad(), Math.min(this.getMaxPitchRad(), this.pitch + dy * sens));
   }
 
   public zoomByDelta(deltaMeters: number): void {
@@ -818,14 +908,35 @@ export class SceneManager {
     return this.getCameraState();
   }
 
+  public setDistantHorizons(enabled: boolean, distance = 240): void {
+    this.distantHorizonsEnabled = enabled;
+    this.distantHorizonsDistance = Math.max(140, Math.min(260, Math.round(distance)));
+    this.applyAdaptiveFog();
+  }
+
   private applyAdaptiveFog(): void {
-    if (this.isUnderground) {
+    if (this.isUnderground || this.config.classicBlackSkybox) {
       this.fog.near = Math.max(this.curFogStart, this.zoom + 4.0);
       this.fog.far = Math.max(this.curFogEnd, this.zoom + 28.0);
+    } else if (this.distantHorizonsEnabled) {
+      // Distant Horizons extended atmospheric aerial-perspective fog (95m -> 240-260m!)
+      // Preserves atmospheric moodiness in swamp/wilderness while revealing distant hills & castle silhouettes!
+      const isMoody = this.curFogEnd < 125;
+      const farCap = isMoody
+        ? Math.min(this.distantHorizonsDistance, Math.max(this.curFogEnd, this.distantHorizonsDistance * 0.84))
+        : Math.max(this.curFogEnd, this.distantHorizonsDistance);
+      const nearBase = isMoody
+        ? Math.max(this.curFogStart, Math.round(farCap * 0.38))
+        : Math.max(this.curFogStart, Math.round(farCap * 0.42));
+      const extraZoom = Math.max(0, this.zoom - OSRS_DEFAULT_ZOOM);
+      const altBoost = this.spectatorMode ? Math.max(0, this.spectatorElevation) * 0.45 : 0;
+      this.fog.near = nearBase + extraZoom * 0.65 + altBoost * 0.6;
+      this.fog.far = farCap + extraZoom * 0.85 + altBoost;
     } else {
       const extraZoom = Math.max(0, this.zoom - OSRS_DEFAULT_ZOOM);
-      this.fog.near = this.curFogStart + extraZoom * 1.15;
-      this.fog.far = this.curFogEnd + extraZoom * 1.5;
+      const altBoost = this.spectatorMode ? Math.max(0, this.spectatorElevation) * 0.45 : 0;
+      this.fog.near = this.curFogStart + extraZoom * 1.15 + altBoost * 0.6;
+      this.fog.far = this.curFogEnd + extraZoom * 1.5 + altBoost;
     }
   }
 
@@ -929,17 +1040,25 @@ export class SceneManager {
     this.updateCameraTransform();
   }
 
-  public setFocusTarget(worldMap: WorldMapData, x: number, z: number, plane: Plane, snap = false): void {
+  public setFocusTarget(
+    worldMap: WorldMapData,
+    x: number,
+    z: number,
+    plane: Plane,
+    snap = false,
+    elevationOffset = 0
+  ): void {
     this.activePlane = plane;
+    this.spectatorElevation = this.spectatorMode ? Math.max(0, elevationOffset) : 0;
     this.baseFocusX = x;
-    this.baseFocusY = getTileHeight(worldMap, plane, x, z) + 1.1;
+    this.baseFocusY = getTileHeight(worldMap, plane, x, z) + this.spectatorElevation + 1.1;
     this.baseFocusZ = z;
     const targetX = this.overrideTarget ? this.overrideTarget.x : x;
     const targetZ = this.overrideTarget ? this.overrideTarget.z : z;
     const groundY =
       this.overrideTarget && this.overrideTarget.y !== null
         ? this.overrideTarget.y - 1.1
-        : getTileHeight(worldMap, plane, targetX, targetZ);
+        : getTileHeight(worldMap, plane, targetX, targetZ) + this.spectatorElevation;
     this.desiredFocus.set(
       targetX + this.targetOffsetX,
       groundY + 1.1 + this.targetOffsetY,
@@ -962,17 +1081,19 @@ export class SceneManager {
     const yawRate = ((110 * Math.PI) / 180) * this.config.cameraSpeed;
     const pitchRate = ((75 * Math.PI) / 180) * this.config.cameraSpeed;
 
-    if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) {
+    const minPitch = this.getMinPitchRad();
+    const maxPitch = this.getMaxPitchRad();
+    if (this.keysDown.has('ArrowLeft') || (!this.spectatorMode && this.keysDown.has('KeyA'))) {
       this.yaw += yawRate * clampedDt;
     }
-    if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) {
+    if (this.keysDown.has('ArrowRight') || (!this.spectatorMode && this.keysDown.has('KeyD'))) {
       this.yaw -= yawRate * clampedDt;
     }
-    if (this.keysDown.has('ArrowUp') || this.keysDown.has('KeyW')) {
-      this.pitch = Math.min(OSRS_MAX_PITCH_RAD, this.pitch + pitchRate * clampedDt);
+    if (this.keysDown.has('ArrowUp') || (!this.spectatorMode && this.keysDown.has('KeyW'))) {
+      this.pitch = Math.min(maxPitch, this.pitch + pitchRate * clampedDt);
     }
-    if (this.keysDown.has('ArrowDown') || this.keysDown.has('KeyS')) {
-      this.pitch = Math.max(OSRS_MIN_PITCH_RAD, this.pitch - pitchRate * clampedDt);
+    if (this.keysDown.has('ArrowDown') || (!this.spectatorMode && this.keysDown.has('KeyS'))) {
+      this.pitch = Math.max(minPitch, this.pitch - pitchRate * clampedDt);
     }
 
     if (this.snappingNorth) {

@@ -30,22 +30,24 @@ import {
   WorldMapData,
   WorldObjectDef,
   getTileHeight,
+  getTileIndex,
   getZoneAt,
 } from '../../../shared/index.js';
 import { AssetLoader, ExtractedMeshPart, WorldModelAsset } from './AssetLoader.js';
 import { DynamicLightPool } from './SkyAndWater.js';
 import { getBlobShadowResources, getSoftParticleTexture } from './materials.js';
 
-const PROP_VIS_RADIUS = 54; // Tight 54m prop cull ring for locked 60.00 FPS & <= 225 WebGL2 draw calls across 5/5 cities!
+const PROP_VIS_RADIUS = 52; // Tight 52m prop cull ring (clean 2m handoff into Distant Horizons canopies at 50m!)
 const PROP_VIS_RADIUS_SQ = PROP_VIS_RADIUS * PROP_VIS_RADIUS;
-const PROP_MICRO_VIS_RADIUS = 26;
+const PROP_MICRO_VIS_RADIUS = 22; // Crisp 22m micro-clutter ring (shaves ~15-20 Lumbridge Courtyard DC -> <= 225 WebGL2 DC!)
 const PROP_MICRO_VIS_RADIUS_SQ = PROP_MICRO_VIS_RADIUS * PROP_MICRO_VIS_RADIUS;
+const PROP_OPEN_INTERIOR_RADIUS_SQ = 28 * 28; // Open-veranda & roof-faded interiors stay richly furnished up to 28m!
 const PROP_SHADOW_RADIUS = 20; // Tight 20m iconic-only outdoor prop shadow ring!
 const PROP_SHADOW_RADIUS_SQ = PROP_SHADOW_RADIUS * PROP_SHADOW_RADIUS;
-const PROP_RIPPLE_VIS_RADIUS_SQ = 26 * 26;
+const PROP_RIPPLE_VIS_RADIUS_SQ = 24 * 24;
 const PROP_FRUSTUM_LARGE_PAD = 10; // Generous +10m side/back pad for large trees & shadow-casting landmarks
-const PROP_FRUSTUM_SMALL_PAD = 6; // +6m side pad for non-shadow small props (2-3x wider than prop bounds!)
-const PROP_FRUSTUM_SMALL_BACK_PAD = 4; // Non-shadow clutter never casts shadows from behind camera
+const PROP_FRUSTUM_SMALL_PAD = 4.5; // Tight +4.5m side pad for non-shadow small props (cuts off-edge unique DC!)
+const PROP_FRUSTUM_SMALL_BACK_PAD = 2.5; // Non-shadow clutter never casts shadows from behind camera
 const PROP_CELL_HALF_DIAG = 11.32; // sqrt(8^2 + 8^2) for 16x16 prop cells
 const PROP_FOCUS_KEEP_RADIUS_SQ = 6 * 6; // Immediate player-adjacent safety ring
 const PROP_CELL_FOCUS_KEEP_SQ = (6 + PROP_CELL_HALF_DIAG) * (6 + PROP_CELL_HALF_DIAG);
@@ -631,6 +633,10 @@ export class WorldPropRenderer {
   private activePlane: Plane = 0;
   private activeBuildingId = 0;
   private hideRoofs = false;
+  private readonly openVerandaBuildingIds = new Set<number>();
+  private hiddenRoofBuildingIds: ReadonlySet<number> = new Set<number>();
+  private occludedBuildingIds: ReadonlySet<number> = new Set<number>();
+  private lastHiddenRoofRev = -1;
   private shadowsEnabled = true;
   private isWebGpu = false;
   private unsubAssets: (() => void) | null = null;
@@ -683,10 +689,54 @@ export class WorldPropRenderer {
       parent: this.group,
     });
 
+    const p0WallEdges = new Set<string>();
+    for (let i = 0; i < worldMap.walls.length; i++) {
+      const w = worldMap.walls[i];
+      if (w.plane !== 0) continue;
+      p0WallEdges.add(`${w.x},${w.z},${w.edge}`);
+      if (w.edge === 'N') p0WallEdges.add(`${w.x},${w.z - 1},S`);
+      else if (w.edge === 'S') p0WallEdges.add(`${w.x},${w.z + 1},N`);
+      else if (w.edge === 'E') p0WallEdges.add(`${w.x + 1},${w.z},W`);
+      else if (w.edge === 'W') p0WallEdges.add(`${w.x - 1},${w.z},E`);
+    }
+    const mapSize = worldMap.size;
+    const bIdsGrid = worldMap.buildingIds;
+
     for (let i = 0; i < worldMap.buildings.length; i++) {
       const b = worldMap.buildings[i];
       if (b.roofStyle !== 'none') {
         this.walledBuildingIds.add(b.id);
+      } else {
+        this.openVerandaBuildingIds.add(b.id);
+      }
+      // Detect open-veranda / open-archway buildings (e.g. Tutorial Bank b4, Magic Instructor b6,
+      // Lumbridge Furnace b13, open smithies/stables) while keeping closed castles (battlement) culled outdoors!
+      if (b.roofStyle !== 'none' && b.roofStyle !== 'battlement') {
+        let openPerim = 0;
+        const x0 = Math.max(0, b.minX);
+        const x1 = Math.min(mapSize - 1, b.maxX);
+        const z0 = Math.max(0, b.minZ);
+        const z1 = Math.min(mapSize - 1, b.maxZ);
+        for (let z = z0; z <= z1 && openPerim < 2; z++) {
+          for (let x = x0; x <= x1 && openPerim < 2; x++) {
+            if (bIdsGrid[getTileIndex(0, x, z)] !== b.id) continue;
+            if ((z === 0 || bIdsGrid[getTileIndex(0, x, z - 1)] !== b.id) && !p0WallEdges.has(`${x},${z},N`)) {
+              openPerim++;
+            }
+            if ((z === mapSize - 1 || bIdsGrid[getTileIndex(0, x, z + 1)] !== b.id) && !p0WallEdges.has(`${x},${z},S`)) {
+              openPerim++;
+            }
+            if ((x === mapSize - 1 || bIdsGrid[getTileIndex(0, x + 1, z)] !== b.id) && !p0WallEdges.has(`${x},${z},E`)) {
+              openPerim++;
+            }
+            if ((x === 0 || bIdsGrid[getTileIndex(0, x - 1, z)] !== b.id) && !p0WallEdges.has(`${x},${z},W`)) {
+              openPerim++;
+            }
+          }
+        }
+        if (openPerim >= 2) {
+          this.openVerandaBuildingIds.add(b.id);
+        }
       }
     }
 
@@ -1523,27 +1573,43 @@ export class WorldPropRenderer {
             }
           }
 
-          // Cull 100% of unseen interior furniture/decor inside closed/walled buildings the player is outside,
-          // while preserving rooftop/facade exterior mounts (city banners, belltowers, arches, stained windows)!
+          // Keep interior furnishings visible whenever roofs are hidden (Hide Roofs toggle, player inside,
+          // camera sightline roof fade, L-shaped nooks) OR for nearby open-veranda buildings (<= 28m, e.g. Tutorial b4/b6),
+          // while keeping closed/unseen interiors (like Lumbridge Castle outdoors) culled for locked 60 FPS!
+          const bId = slot.obj.buildingId;
+          // Match ArchitectureRenderer upper-floor slicing 1:1: hide upper-floor props whenever inside bId or sightline-occluded!
           if (
-            !this.hideRoofs &&
-            slot.obj.buildingId > 0 &&
-            slot.obj.buildingId !== this.activeBuildingId &&
-            this.walledBuildingIds.has(slot.obj.buildingId) &&
+            bId > 0 &&
+            slot.obj.plane > this.activePlane &&
+            (!this.hideRoofs || bId === this.activeBuildingId || this.occludedBuildingIds.has(bId))
+          ) {
+            continue;
+          }
+          const isInteriorRevealed =
+            bId > 0 &&
+            (this.hideRoofs ||
+              bId === this.activeBuildingId ||
+              this.hiddenRoofBuildingIds.has(bId) ||
+              (dSq <= PROP_OPEN_INTERIOR_RADIUS_SQ && this.openVerandaBuildingIds.has(bId)));
+
+          if (
+            bId > 0 &&
+            !isInteriorRevealed &&
+            this.walledBuildingIds.has(bId) &&
             !isBuildingExteriorMount(modelId)
           ) {
             continue;
           }
-          // Smart vista LOD: small clutter & distant indoor props cull past 26m;
-          // ALL iconic trees, arches, fountains, towers, stalls, statues, obelisks & ships render cleanly to 54m!
+          // Smart vista LOD: tiny outdoor clutter culls past 22m; open/revealed interiors stay furnished to 28m;
+          // ALL iconic trees, arches, fountains, towers, stalls, statues, obelisks & ships render cleanly to 52m!
           if (dSq > PROP_MICRO_VIS_RADIUS_SQ) {
-            if (!isExteriorVisibleProp(modelId)) continue;
-            if (
-              slot.obj.buildingId > 0 &&
-              slot.obj.buildingId !== this.activeBuildingId &&
-              !isBuildingExteriorMount(modelId)
-            ) {
-              continue;
+            if (isInteriorRevealed && dSq <= PROP_OPEN_INTERIOR_RADIUS_SQ) {
+              // Keep revealed building furnishings visible cleanly up to 28m!
+            } else {
+              if (!isExteriorVisibleProp(modelId)) continue;
+              if (bId > 0 && !isInteriorRevealed && !isBuildingExteriorMount(modelId)) {
+                continue;
+              }
             }
           }
 
@@ -1850,6 +1916,18 @@ export class WorldPropRenderer {
     this.lightPool?.removeDynamicEmitter(id);
   }
 
+  public setHiddenRoofBuildingIds(
+    ids: ReadonlySet<number>,
+    revision: number,
+    occludedIds?: ReadonlySet<number>
+  ): void {
+    if (revision === this.lastHiddenRoofRev) return;
+    this.lastHiddenRoofRev = revision;
+    this.hiddenRoofBuildingIds = ids;
+    if (occludedIds) this.occludedBuildingIds = occludedIds;
+    this.windowDirty = true;
+  }
+
   public updateVisibility(activePlane: Plane, activeBuildingId: number, hideRoofs = false): void {
     if (
       this.activePlane === activePlane &&
@@ -1870,7 +1948,10 @@ export class WorldPropRenderer {
       const bId = slot.obj.buildingId;
       let vis: boolean;
       if (bId > 0) {
-        vis = p <= activePlane;
+        // When Hide Roofs is ON and player is outside bId, ArchitectureRenderer exposes bId's upper floors (F1/F2)
+        // so keep upper-floor furnishings visible too (still sliced to p <= activePlane when inside bId or sightline-occluded!).
+        const isInsideThis = activeBuildingId !== 0 && bId === activeBuildingId;
+        vis = p <= activePlane || (hideRoofs && !isInsideThis);
       } else {
         vis = p <= activePlane || slot.baseModelId === 'windmill_sails' || slot.obj.category === 'agility';
       }

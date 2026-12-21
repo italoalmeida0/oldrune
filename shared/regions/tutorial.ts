@@ -21,7 +21,7 @@ export const TUTORIAL_ANCHORS = {
   guide: { x: 717, z: 966, plane: 0 as Plane },
   guideDoor: { x: 720, z: 968, plane: 0 as Plane },
   survivalExpert: { x: 729, z: 980, plane: 0 as Plane },
-  tree: { x: 725, z: 974, plane: 0 as Plane },
+  tree: { x: 724, z: 974, plane: 0 as Plane },
   fishingSpot: { x: 733, z: 984, plane: 0 as Plane },
   survivalGate: { x: 720, z: 984, plane: 0 as Plane },
   chef: { x: 712, z: 982, plane: 0 as Plane },
@@ -251,50 +251,65 @@ export const tutorialRegion: RegionModule = {
     // ------------------------------------------------------------------------
     // 2. SURVIVAL EXPERT'S NATURAL FISHING POND + SLEEK WOODEN FOOTBRIDGE
     // ------------------------------------------------------------------------
-    wb.setWaterEllipse(735, 989, 4.2, 3.2, TileOverlay.WATER_RIVER, TileUnderlay.GRASS_LUMBRIDGE);
+    wb.setWaterEllipse(735, 988, 4.6, 4.4, TileOverlay.WATER_RIVER, TileUnderlay.GRASS_LUMBRIDGE);
+    // Ensure north fishing spot cove `(733, 984)` & `(737, 985)` are smooth pond water directly reachable from dry shore!
+    wb.fillRect(0, 733, 984, 734, 985, TileUnderlay.WATER_BED, TileOverlay.WATER_RIVER, true);
+    for (let pz = 984; pz <= 985; pz++) {
+      for (let px = 733; px <= 734; px++) {
+        wb.collision[pz * WORLD_SIZE + px] |= CollisionFlag.WATER;
+      }
+    }
+    // Keep `(737, 984)` & `(732, 984)` convex dry fishing bank tiles well above waterY so boots never dip!
+    wb.fillRect(0, 736, 984, 737, 984, TileUnderlay.GRASS_LUMBRIDGE, TileOverlay.NONE, true);
+    wb.collision[984 * WORLD_SIZE + 736] &= ~CollisionFlag.WATER;
+    wb.collision[984 * WORLD_SIZE + 737] &= ~CollisionFlag.WATER;
     // Sleek 1-tile wooden plank footbridge across the southern cove of Survival Pond
-    wb.paintBridge(732, 991, 738, 991, TileOverlay.TIMBER_PLANK, 1);
+    wb.paintBridge(731, 991, 739, 991, TileOverlay.TIMBER_PLANK, 1);
 
     // ------------------------------------------------------------------------
-    // 2b. WAVE 10 3D COASTAL CLIFFS, MULTI-TIERED HILLTOPS & ELEVATED POND
-    //     Matched 1:1 to `osrs.world` `w10_07` / `w10_08` oblique vistas!
+    // 2b. WAVE 14 11/10 SMOOTH ROLLING TUTORIAL ISLAND TOPOGRAPHY
+    //     Gentle sunlit coastal slopes & scenic hilltop terraces (`maxStep <= 0.45m` everywhere!)
     // ------------------------------------------------------------------------
-    // 1) Entire Tutorial Island rises steeply out of the ocean on +2.6m golden-brown earthen coastal cliffs
-    wb.sculptPlateau(700, 958, 779, 1008, 2.6, { apron: 2, mode: 'set', falloff: 'steep' });
+    // 1) Gentle sunlit coastal island plateau (+0.44m inset from shore w/ 5-tile beach taper -> <=0.34m/tile!)
+    wb.sculptPlateau(705, 963, 773, 1003, 0.44, { apron: 5, mode: 'set', falloff: 'smooth' });
     // Gentle sloped southern cove descent toward the moored lagoon skiff (738, 1006)
-    wb.sculptValley(738, 1005, 8, 5, 1.4, { flatFloorRatio: 0.2, minFloorY: 0.9, falloff: 'smooth' });
-    // Low wave-washed rocky offshore islets (+0.95m sea-stacks matching w10_07 / w10_08)
+    wb.sculptValley(738, 1005, 8, 5, 0.18, { flatFloorRatio: 0.25, minFloorY: 0.18, falloff: 'smooth' });
+    // Low wave-washed rocky offshore islets (+0.22m sea-stacks — flat tops for coastal boulders!)
     for (const [ix, iz, rx, rz] of [
-      [699, 960, 2.5, 2.0],
-      [720, 956, 3.0, 2.0],
-      [773, 968, 3.0, 2.5],
-      [777, 981, 2.8, 2.2],
-      [703, 998, 3.0, 2.4],
-      [744, 1009, 3.0, 2.0],
+      [699, 960, 2.8, 2.4],
+      [720, 956, 3.2, 2.4],
+      [773, 968, 3.2, 2.8],
+      [777, 981, 3.0, 2.5],
+      [703, 998, 3.2, 2.6],
+      [744, 1009, 3.2, 2.4],
     ] as const) {
-      wb.sculptHill(ix, iz, rx, rz, 0.95, { mode: 'set', flatTopRatio: 0.4, falloff: 'steep' });
+      wb.sculptHill(ix, iz, rx, rz, 0.22, { mode: 'set', flatTopRatio: 0.55, falloff: 'smooth' });
     }
-    // 2) Stage 2 — Survival Expert mid-terrace (+3.6m) & elevated Survival Pond (waterY = +3.25m)
-    wb.sculptPlateau(723, 976, 742, 994, 3.6, { apron: 5, mode: 'max', falloff: 'smooth' });
-    wb.setWaterBasinHeight(729, 984, 741, 994, 3.25);
-    // 3) Stage 3 — Master Chef west coastal cliff terrace (+3.4m)
-    wb.sculptPlateau(705, 977, 718, 991, 3.4, { apron: 5, mode: 'max', falloff: 'smooth' });
-    wb.setBuildingTerrace(707, 978, 717, 990, 3.4, 4);
-    // 4) Stages 4, 7 & 8 — Quest Guide, Clock-Tower Bank & Brother Brace Chapel northern/eastern ridge (+4.4m)
-    wb.sculptPlateau(726, 963, 761, 975, 4.4, { apron: 6, mode: 'max', falloff: 'smooth' });
-    wb.sculptPlateau(745, 975, 761, 989, 4.4, { apron: 5, mode: 'max', falloff: 'smooth' });
-    wb.setBuildingTerrace(726, 963, 735, 972, 4.4, 4);
-    wb.setBuildingTerrace(744, 964, 759, 976, 4.4, 4);
-    wb.setBuildingTerrace(746, 980, 757, 988, 4.4, 4);
-    // 5) Stage 9 — Magic Instructor SE headland promontory & Chicken Pen (+3.2m)
-    wb.sculptPlateau(752, 991, 775, 1003, 3.2, { apron: 5, mode: 'max', falloff: 'smooth' });
-    wb.setBuildingTerrace(760, 993, 774, 1001, 3.2, 4);
-    wb.setBuildingTerrace(753, 995, 758, 1001, 3.2, 3);
-    // 6) Stage 1 — Iconic Gielinor Guide NW hilltop crown (+5.8m) overlooking the entire island!
-    wb.sculptHill(717, 968, 15, 13, 5.8, { mode: 'max', flatTopRatio: 0.42, falloff: 'smooth' });
-    wb.setBuildingTerrace(714, 964, 720, 971, 5.8, 4);
-    // 7) Gentle scenic SW grassy knoll matching w10_07 foreground
-    wb.sculptHill(718, 999, 10, 7, 3.4, { mode: 'max', flatTopRatio: 0.25, falloff: 'smooth' });
+    // 2) Stage 2 — Survival Expert clearing (+0.67m), recessed Survival Pond (waterY = +0.16m),
+    //    island-wide dry coastal rim (>= +0.04m, +0.22m dry above ocean -0.18m so ZERO dry walkable
+    //    coastal tiles ever dip below +0.02m!), and extra-raised Survival Pond north fishing bank rim (>= +0.34m)!
+    wb.sculptPlateau(723, 976, 742, 994, 0.67, { apron: 5, mode: 'max', falloff: 'smooth' });
+    wb.setWaterBasinHeight(729, 983, 741, 994, 0.16);
+    wb.setDryBankRim(695, 952, 785, 1012, 0.04);
+    wb.setDryBankRim(732, 983, 739, 985, 0.34);
+    // 3) Stage 3 — Master Chef west coastal terrace (+0.52m)
+    wb.sculptPlateau(707, 978, 718, 990, 0.52, { apron: 4, mode: 'max', falloff: 'smooth' });
+    wb.setBuildingTerrace(707, 978, 717, 990, 0.52, 2);
+    // 4) Stages 4, 7 & 8 — Quest Guide, Clock-Tower Bank & Brother Brace Chapel gentle eastern ridge (+0.60m)
+    wb.sculptPlateau(726, 964, 759, 975, 0.60, { apron: 4, mode: 'max', falloff: 'smooth' });
+    wb.sculptPlateau(746, 975, 759, 988, 0.60, { apron: 4, mode: 'max', falloff: 'smooth' });
+    wb.setBuildingTerrace(726, 963, 735, 972, 0.60, 2);
+    wb.setBuildingTerrace(744, 964, 759, 976, 0.60, 2);
+    wb.setBuildingTerrace(746, 980, 757, 988, 0.60, 2);
+    // 5) Stage 9 — Magic Instructor SE headland promontory & Chicken Pen (+0.50m)
+    wb.sculptPlateau(753, 993, 773, 1001, 0.50, { apron: 4, mode: 'max', falloff: 'smooth' });
+    wb.setBuildingTerrace(760, 993, 774, 1001, 0.50, 2);
+    wb.setBuildingTerrace(753, 995, 758, 1001, 0.50, 2);
+    // 6) Stage 1 — Scenic Gielinor Guide NW hilltop crown (+0.76m) overlooking the whole island smoothly!
+    wb.sculptHill(717, 968, 10, 8, 0.76, { mode: 'max', flatTopRatio: 0.48, falloff: 'smooth' });
+    wb.setBuildingTerrace(714, 964, 720, 971, 0.76, 2);
+    // 7) Gentle scenic SW grassy knoll (+0.56m)
+    wb.sculptHill(718, 999, 8, 5, 0.56, { mode: 'max', flatTopRatio: 0.30, falloff: 'smooth' });
 
     // ------------------------------------------------------------------------
     // 3. CRISP 2-TILE WINDING DIRT TRAILS CONNECTING ALL 9 TUTORIAL STAGES
@@ -436,9 +451,9 @@ export const tutorialRegion: RegionModule = {
     wb.addProp({ modelId: 'tree_stump', name: 'Tree stump', examine: 'Freshly chopped timber.', x: 733, z: 977 });
     wb.addProp({ modelId: 'signpost', name: 'Tutorial signpost', examine: 'West: Master Chef | South: Fishing Pond.', x: 724, z: 978 });
 
-    // Tutorial choppable trees (`tutorialTag: 'tutorial_tree'`, 2x2 solid — cleanly spaced!)
+    // Tutorial choppable trees (`tutorialTag: 'tutorial_tree'`, 2x2 solid — cleanly off-road!)
     for (const [tx, tz] of [
-      [725, 974],
+      [724, 974],
       [732, 973],
       [737, 976],
       [724, 987],
@@ -458,9 +473,9 @@ export const tutorialRegion: RegionModule = {
       });
     }
 
-    // Net Fishing Spots on Survival Pond shore (`tutorialTag: 'tutorial_fishing'`)
+    // Shimmering Net Fishing Spots in Survival Pond water (`tutorialTag: 'tutorial_fishing'`, ZERO tall reeds clipping net!)
     wb.addProp({
-      modelId: 'reeds',
+      modelId: 'fishing_spot',
       category: 'fishing_spot',
       name: 'Fishing spot',
       examine: 'Catch Raw Shrimps with a Small Fishing Net.',
@@ -472,7 +487,7 @@ export const tutorialRegion: RegionModule = {
       tutorialTag: 'tutorial_fishing',
     });
     wb.addProp({
-      modelId: 'reeds',
+      modelId: 'fishing_spot',
       category: 'fishing_spot',
       name: 'Fishing spot',
       examine: 'Shimmering pond shrimps.',
@@ -483,14 +498,17 @@ export const tutorialRegion: RegionModule = {
       resourceType: 'net',
       tutorialTag: 'tutorial_fishing',
     });
-    // Pond lily pads & cattail reeds
+    // Pond lily pads & cattail reeds (strictly on southern/eastern non-fishing rim z=988..990!)
     wb.addProp({ modelId: 'lily_pad', name: 'Lily pad', examine: 'Floating green lotus pad.', x: 734, z: 988, solid: false });
-    wb.addProp({ modelId: 'lily_pad', name: 'Lily pad', examine: 'Floating lotus pad.', x: 736, z: 990, solid: false });
-    wb.addProp({ modelId: 'reeds', name: 'Cattail reeds', examine: 'Swaying lakeside reeds.', x: 730, z: 988, solid: false });
-    wb.addProp({ modelId: 'reeds', name: 'Cattail reeds', examine: 'Swaying lakeside reeds.', x: 740, z: 989, solid: false });
+    wb.addProp({ modelId: 'lily_pad', name: 'Lily pad', examine: 'Floating lotus pad.', x: 736, z: 988, solid: false });
+    wb.addProp({ modelId: 'reeds', name: 'Cattail reeds', examine: 'Swaying lakeside reeds.', x: 731, z: 989, solid: false });
+    wb.addProp({ modelId: 'reeds', name: 'Cattail reeds', examine: 'Swaying lakeside reeds.', x: 739, z: 989, solid: false });
 
-    // Wooden Split-Rail Fence + West Gate separating Survival Glade from Master Chef's Kitchen!
-    for (let fz = 975; fz <= 994; fz++) {
+    // Wooden Split-Rail Fence + West Gate separating Survival Glade from Master Chef's Kitchen
+    // Connects cleanly from Gielinor Guide House south wall (`z=972`) all the way to the south ocean shore (`z=1009`)!
+    for (let fz = 972; fz <= 1009; fz++) {
+      if ((wb.collision[fz * WORLD_SIZE + 720] & CollisionFlag.WATER) !== 0) continue;
+      if (wb.buildingIds[fz * WORLD_SIZE + 720] !== 0 || wb.buildingIds[fz * WORLD_SIZE + 719] !== 0) continue;
       const isGate = fz === 984;
       wb.addWall(0, 720, fz, 'W', isGate ? 'gate_wood' : 'wall_fence', 0, {
         interactive: isGate,
@@ -583,7 +601,7 @@ export const tutorialRegion: RegionModule = {
         { modelId: 'flour_sacks', name: 'Flour sacks', examine: 'Fine milled wheat flour.', x: 708, z: 985 },
         { modelId: 'barrel', name: 'Water barrel', examine: 'Fresh baking water.', x: 712, z: 979 },
         { modelId: 'crate', name: 'Pantry crate', examine: 'Chef supplies.', x: 713, z: 979 },
-        { modelId: 'shop_shelves_stocked', name: 'Kitchen shelves', examine: 'Pots, bowls, and spices.', x: 713, z: 984, rotation: 3 },
+        { modelId: 'shop_shelves_stocked', name: 'Kitchen shelves', examine: 'Pots, bowls, and spices.', x: 713, z: 982, rotation: 3 },
         { modelId: 'cupboard_wood', name: 'Larder cupboard', examine: 'Dry baking ingredients.', x: 716, z: 989, rotation: 2 },
         { modelId: 'table', name: 'Baking table', examine: 'Dusted with flour.', x: 714, z: 987 },
         { modelId: 'chair', name: 'Kitchen stool', examine: 'Wooden stool.', x: 713, z: 989 },
@@ -708,15 +726,26 @@ export const tutorialRegion: RegionModule = {
           actions: ['Climb-down', 'Examine'],
           transition: { kind: 'stairs_down', fromPlane: 1, fromX: 734, fromZ: 964, downDest: { plane: 0, x: 733, z: 964 } },
         },
-        // P1 Cozy Bedroom / Study
-        { modelId: 'bed_medieval', name: "Quest Guide's bed", examine: 'Neatly made oak bed.', plane: 1, x: 727, z: 964 },
-        { modelId: 'wardrobe', name: 'Oak wardrobe', examine: 'Travelling cloaks.', plane: 1, x: 727, z: 967 },
-        { modelId: 'bookcase', name: 'Lore shelves', examine: 'Ancient Misthalin lore.', plane: 1, x: 731, z: 963 },
-        { modelId: 'table', name: 'Reading table', examine: 'Covered in maps.', plane: 1, x: 730, z: 966 },
-        { modelId: 'chair', name: 'Wooden chair', examine: 'Sturdy reading chair.', plane: 1, x: 731, z: 966 },
-        { modelId: 'rug_woven_oval', name: 'Loft rug', examine: 'Warm knitted wool rug.', plane: 1, x: 730, z: 965, solid: false },
-        { modelId: 'potted_plant', name: 'Loft fern', examine: 'Sunlit potted fern.', plane: 1, x: 734, z: 967 },
-        { modelId: 'torch_sconce', name: 'Loft sconce', examine: 'Warm wall lamp.', plane: 1, x: 726, z: 965, solid: false },
+        // P1 Handcrafted Quest Historian's Loft (rich bedroom & scholar's study; spiral stair landing (733,964) strictly clear!)
+        { modelId: 'rug_woven_oval', name: 'Bedroom wool rug', examine: 'Warm hand-knitted wool rug.', plane: 1, x: 728, z: 966, solid: false },
+        { modelId: 'rug_woven_oval', name: "Historian's carpet", examine: 'Crimson and gold study carpet.', plane: 1, x: 731, z: 965, solid: false },
+        { modelId: 'bed_medieval', name: "Quest Guide's bed", examine: 'Neatly made oak four-poster bed.', plane: 1, x: 727, z: 964, rotation: 0 },
+        { modelId: 'candelabra_stand', name: 'Bedside candelabrum', examine: 'Tall brass candelabrum casting warm golden light.', plane: 1, x: 726, z: 963 },
+        { modelId: 'wardrobe', name: 'Oak wardrobe', examine: 'Neatly hung travelling cloaks and satchels.', plane: 1, x: 726, z: 967, rotation: 1 },
+        { modelId: 'crate', name: 'Relic chest', examine: 'Scrolls, compasses, and quest keepsakes.', plane: 1, x: 727, z: 968 },
+        { modelId: 'bookcase', name: 'Ancient quest chronicles', examine: 'Bound records of heroes across Misthalin.', plane: 1, x: 729, z: 963, rotation: 0 },
+        { modelId: 'royal_tapestry_banner', name: 'Quest Point tapestry', examine: 'Embroidered sapphire emblem of Gielinor adventurers.', plane: 1, x: 730, z: 963, solid: false },
+        { modelId: 'bookcase', name: 'Lore shelves', examine: 'Ancient Misthalin and Asgarnia lore.', plane: 1, x: 731, z: 963, rotation: 0 },
+        { modelId: 'study_desk_scrolls', name: "Historian's study desk", examine: 'Quills, inkwells, and parchment quest logs.', plane: 1, x: 730, z: 967, rotation: 0 },
+        { modelId: 'chair', name: "Scholar's reading chair", examine: 'Sturdy carved oak reading chair.', plane: 1, x: 730, z: 966, rotation: 2 },
+        { modelId: 'table', name: 'Cartography table', examine: 'Unrolled maps of Lumbridge, Varrock, and Falador.', plane: 1, x: 732, z: 968 },
+        { modelId: 'chair', name: "Cartographer's stool", examine: 'Turned wooden study chair.', plane: 1, x: 733, z: 968, rotation: 3 },
+        { modelId: 'cupboard_wood', name: 'Scroll cabinet', examine: 'Rolled quest charts and wax seals.', plane: 1, x: 735, z: 968, rotation: 3 },
+        { modelId: 'candelabra_stand', name: 'Study candelabrum', examine: 'Warm flickering brass candles.', plane: 1, x: 735, z: 967 },
+        { modelId: 'potted_plant', name: 'Loft fern', examine: 'Sunlit potted fern.', plane: 1, x: 735, z: 963 },
+        { modelId: 'banner_wall', name: "Adventurer's pennant", examine: 'Azure questing banner.', plane: 1, x: 729, z: 968, solid: false },
+        { modelId: 'torch_sconce', name: 'Loft sconce', examine: 'Warm flickering wall lamp.', plane: 1, x: 726, z: 965, solid: false },
+        { modelId: 'torch_sconce', name: 'Loft sconce', examine: 'Warm flickering wall lamp.', plane: 1, x: 735, z: 965, solid: false },
       ],
     });
     wb.reserveTile(0, TUTORIAL_ANCHORS.questGuide.x, TUTORIAL_ANCHORS.questGuide.z, 0);
@@ -957,8 +986,8 @@ export const tutorialRegion: RegionModule = {
           rotation: 3,
           actions: ['Pray-at', 'Examine'],
         },
-        { modelId: 'pew', name: 'Chapel pew', examine: 'Polished wooden pew.', x: 747, z: 982, rotation: 1 },
-        { modelId: 'pew', name: 'Chapel pew', examine: 'Polished wooden pew.', x: 749, z: 982, rotation: 1 },
+        { modelId: 'pew', name: 'Chapel pew', examine: 'Polished wooden pew.', x: 748, z: 982, rotation: 1 },
+        { modelId: 'pew', name: 'Chapel pew', examine: 'Polished wooden pew.', x: 750, z: 982, rotation: 1 },
         { modelId: 'pew', name: 'Chapel pew', examine: 'Polished wooden pew.', x: 752, z: 982, rotation: 1 },
         { modelId: 'pew', name: 'Chapel pew', examine: 'Polished wooden pew.', x: 747, z: 986, rotation: 1 },
         { modelId: 'pew', name: 'Chapel pew', examine: 'Polished wooden pew.', x: 749, z: 986, rotation: 1 },
@@ -1030,8 +1059,19 @@ export const tutorialRegion: RegionModule = {
           capColor: '#6E492A',
         },
       ],
+      doors: [
+        {
+          plane: 0,
+          x: 764,
+          z: 993,
+          edge: 'N',
+          kind: 'door_wood',
+          openByDefault: true,
+          name: 'Door',
+          examine: "Enter the Magic Instructor's House.",
+        },
+      ],
       openings: [
-        { plane: 0, x: 764, z: 993, edge: 'N' },
         // Open West casting veranda facing the Chicken Pen (clear Wind Strike LOS!)
         { plane: 0, x: 760, z: 996, edge: 'W' },
         { plane: 0, x: 760, z: 997, edge: 'W' },
@@ -1047,7 +1087,7 @@ export const tutorialRegion: RegionModule = {
       props: [
         { modelId: 'study_desk_scrolls', name: 'Rune lectern', examine: 'Charts of Air and Mind runes.', x: 768, z: 997, rotation: 2 },
         { modelId: 'bookcase', name: 'Spellbook shelves', examine: 'Basic elemental magic tomes.', x: 771, z: 997 },
-        { modelId: 'bookcase', name: 'Runecraft notes', examine: 'Introduction to Air and Mind runes.', x: 764, z: 993 },
+        { modelId: 'bookcase', name: 'Runecraft notes', examine: 'Introduction to Air and Mind runes.', x: 766, z: 994 },
         { modelId: 'study_desk_scrolls', name: 'Spell desk', examine: 'Wind Strike incantation charts.', x: 762, z: 995 },
         { modelId: 'witch_shelf_ingredients', name: 'Rune shelf', examine: 'Piles of Air and Mind runes.', x: 769, z: 996 },
         { modelId: 'cauldron_witch', name: 'Arcane basin', examine: 'Shimmers with blue runic light.', x: 772, z: 1000 },
@@ -1088,9 +1128,9 @@ export const tutorialRegion: RegionModule = {
     // ------------------------------------------------------------------------
     // 11. HAND-PLACED COASTAL WOODLANDS, FENCES, FLOWERS & SCENIC CLUTTER
     // ------------------------------------------------------------------------
-    // Guiding roadside fences around Bank yard & Magic wildflower approach
-    wb.buildCityWallPolyline(0, [[742, 976], [750, 976]], 'wall_fence');
-    wb.buildCityWallPolyline(0, [[759, 976], [763, 976], [763, 983]], 'wall_fence');
+    // Guiding roadside fences around Bank yard & Magic wildflower approach (cleanly outside b4 Bank!)
+    wb.buildCityWallPolyline(0, [[741, 977], [749, 977]], 'wall_fence');
+    wb.buildCityWallPolyline(0, [[760, 976], [763, 976], [763, 983]], 'wall_fence');
 
     const islandTrees: readonly TreeSpec[] = [
       // NW headland around Gielinor Guide (clustered cozy woodland clear of west/north trail!)
@@ -1180,8 +1220,8 @@ export const tutorialRegion: RegionModule = {
       { x: 753, z: 977, modelId: 'lamp_post', name: 'Bank lantern', examine: 'Lights the lane to Brother Brace Chapel.' },
       { x: 745, z: 991, modelId: 'lamp_post', name: 'Chapel lantern', examine: 'Lights the coastal lane toward Magic House.' },
       { x: 760, z: 990, modelId: 'lamp_post', name: 'Arcane lantern', examine: 'Marks the Magic Instructor veranda.' },
-      { x: 731, z: 985, modelId: 'fishing_crates', name: 'Shrimp crates', examine: 'Stacked willow fishing baskets.' },
-      { x: 739, z: 984, modelId: 'bench', name: 'Lakeside bench', examine: 'Overlooks Survival Pond.' },
+      { x: 730, z: 983, modelId: 'fishing_crates', name: 'Shrimp crates', examine: 'Stacked willow fishing baskets.' },
+      { x: 741, z: 984, modelId: 'bench', name: 'Lakeside bench', examine: 'Overlooks Survival Pond.' },
       { x: 734, z: 978, modelId: 'axe_in_stump', name: 'Woodcutter stump', examine: 'A bronze hatchet buried in a log.' },
       { x: 718, z: 982, modelId: 'wooden_cart', name: 'Flour cart', examine: 'Fresh grain bags for the Master Chef.' },
       { x: 716, z: 992, modelId: 'hay_bale', name: 'Golden hay bale', examine: 'Warm sun-dried straw.' },
@@ -1192,7 +1232,7 @@ export const tutorialRegion: RegionModule = {
       { x: 706, z: 976, modelId: 'signpost', name: 'North trail post', examine: 'Follow north to the Quest Guide House!' },
       { x: 707, z: 993, modelId: 'mossy_boulder_fern', name: 'Mossy coastal boulder', examine: 'Weathered grey sea rock draped in moss and ferns.' },
       { x: 729, z: 1003, modelId: 'cliff_rock_outcrop', name: 'Shore outcrop', examine: 'Salt-sprayed coastal granite.' },
-      { x: 756, z: 1004, modelId: 'mossy_boulder_fern', name: 'Headland boulder', examine: 'Mossy granite rock overlooking the south strait.' },
+      { x: 756, z: 1002, modelId: 'mossy_boulder_fern', name: 'Headland boulder', examine: 'Mossy granite rock overlooking the south strait.' },
       { x: 774, z: 991, modelId: 'cliff_rock_outcrop', name: 'Cliff boulder', examine: 'Weathered sandstone outcrop.' },
       { x: 712, z: 998, modelId: 'fallen_log', name: 'Mossy fallen log', examine: 'Gnarled coastal oak trunk with shelf fungi.' },
       { x: 746, z: 998, modelId: 'fallen_log', name: 'Timber log', examine: 'Weathered island oak trunk.' },
@@ -1202,10 +1242,10 @@ export const tutorialRegion: RegionModule = {
       { x: 739, z: 995, modelId: 'fern_clump', name: 'Lakeside ferns', examine: 'Grows near Survival Pond.', solid: false },
       { x: 764, z: 990, modelId: 'bush_berry', name: 'Wild berry bush', examine: 'Studded with bright island berries and blossoms.', solid: false },
       { x: 717, z: 988, modelId: 'bush_berry', name: 'Coastal berry shrub', examine: 'Lush dark-emerald shrub with crimson berries.', solid: false },
-      { x: 734, z: 995, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Mossy cobbles and swaying mahogany cattails.', solid: false },
-      { x: 736, z: 995, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Mossy cobbles and swaying mahogany cattails.', solid: false },
-      { x: 730, z: 986, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Swaying pond bank sedge.', solid: false },
-      { x: 740, z: 987, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Swaying pond bank sedge.', solid: false },
+      { x: 733, z: 990, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Mossy cobbles and swaying mahogany cattails.', solid: false },
+      { x: 737, z: 990, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Mossy cobbles and swaying mahogany cattails.', solid: false },
+      { x: 732, z: 990, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Swaying pond bank sedge.', solid: false },
+      { x: 738, z: 990, modelId: 'river_cattails', name: 'Pond cattails', examine: 'Swaying pond bank sedge.', solid: false },
       { x: 722, z: 969, modelId: 'standing_brazier', name: 'Welcome brazier', examine: 'Warm iron brazier greeting new adventurers.' },
     ];
     for (const d of tutDetails) {

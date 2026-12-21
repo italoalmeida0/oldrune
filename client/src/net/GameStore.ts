@@ -37,6 +37,7 @@ import {
   SelfTickFrame,
   ShopViewState,
   SkillId,
+  SPECTATOR_DEFAULT_SPEED,
   SpellId,
   TickFrame,
   TradeScreenState,
@@ -154,6 +155,9 @@ export class GameStore {
   email: string | null = null;
   totpEnabled = false;
   isAdmin = false;
+  spectator = false;
+  flyY = 0;
+  flySpeed: number = SPECTATOR_DEFAULT_SPEED;
   apiToken: string | null = null;
   rights = 0;
   x: number = LUMBRIDGE_SPAWN.x;
@@ -372,6 +376,9 @@ export class GameStore {
     this.email = null;
     this.totpEnabled = false;
     this.isAdmin = false;
+    this.spectator = false;
+    this.flyY = 0;
+    this.flySpeed = SPECTATOR_DEFAULT_SPEED;
     this.apiToken = null;
     this.wildernessLevel = 0;
     this.players.clear();
@@ -509,6 +516,11 @@ export class GameStore {
     this.displayName = state.displayName;
     this.rights = state.rights;
     this.isAdmin = Boolean(state.isAdmin ?? state.rights >= 2);
+    if (state.spectator !== undefined) {
+      this.spectator = Boolean(state.spectator);
+      this.flyY = this.spectator ? (state.flyY ?? 0) : 0;
+      if (state.flySpeed !== undefined) this.flySpeed = state.flySpeed;
+    }
     this.x = state.x;
     this.z = state.z;
     this.plane = state.plane;
@@ -632,6 +644,11 @@ export class GameStore {
     this.inCombat = frame.self.inCombat;
     this.stunned = frame.self.stunned;
     if (frame.self.isAdmin !== undefined) this.isAdmin = Boolean(frame.self.isAdmin);
+    if (frame.source !== 'sector') {
+      this.spectator = Boolean(frame.self.spectator);
+      this.flyY = this.spectator ? (frame.self.flyY ?? this.flyY) : 0;
+      if (frame.self.flySpeed !== undefined) this.flySpeed = frame.self.flySpeed;
+    }
 
     // Merge delta-meta players cleanly (double-buffered Map reuse + 512 LRU cache)
     const nextPlayers = this.playersScratch;
@@ -726,6 +743,9 @@ export class GameStore {
     this.skulled = Boolean(frame.self.skulled);
     this.multiCombat = Boolean(frame.self.multiCombat);
     if (frame.self.isAdmin !== undefined) this.isAdmin = Boolean(frame.self.isAdmin);
+    this.spectator = Boolean(frame.self.spectator);
+    this.flyY = this.spectator ? (frame.self.flyY ?? this.flyY) : 0;
+    if (frame.self.flySpeed !== undefined) this.flySpeed = frame.self.flySpeed;
     this.combatLevel = frame.combatLevel;
     this.lastSelfTick = frame.tick;
     this.wildernessLevel =
@@ -986,7 +1006,11 @@ export class GameStore {
         stunned: this.stunned,
         skulled: this.skulled,
         multiCombat: this.multiCombat,
+        isAdmin: this.isAdmin,
         wildernessLevel: this.wildernessLevel,
+        ...(this.spectator
+          ? { spectator: true, flyY: this.flyY, flySpeed: this.flySpeed }
+          : {}),
       },
       players: playersArr,
       npcs: sector.npcs,
@@ -1187,6 +1211,15 @@ export class GameStore {
         break;
       case 'modal_close':
         this.clearModals();
+        break;
+      case 'spectator_state':
+        this.spectator = Boolean(msg.spectator);
+        this.flyY = this.spectator ? msg.flyY : 0;
+        this.flySpeed = msg.flySpeed;
+        this.plane = msg.plane;
+        this.x = msg.x;
+        this.z = msg.z;
+        this.emit('vitals');
         break;
       case 'logout_ok':
         this.resetSession();

@@ -101,6 +101,8 @@ const EXTRA_RIGGED_NPC_MODEL_IDS: readonly string[] = [
   'general_graardor',
   'abyssal_demon',
   'gargoyle',
+  // Wave 14 armored Level-5 Goblin variant
+  'goblin_lvl5',
 ];
 
 function isSpectralGhostNpc(typeId: string, modelId: string): boolean {
@@ -342,6 +344,7 @@ export class NpcRenderer {
   private activePlane: Plane = 0;
   private visibleCount = 0;
   private shadowsEnabled = true;
+  private hideNpcs = false;
   private animElapsedSec = 0;
   private disposed = false;
   private unsubAssets: (() => void) | null = null;
@@ -396,6 +399,27 @@ export class NpcRenderer {
       }
       this.applyNpcShadowFlags(tracked, enabled && !noShadow, enabled);
     }
+  }
+
+  /**
+   * RuneLite Entity Hider: hide all NPC visuals & overlays cleanly with zero draw calls or bone updates!
+   */
+  public setHideNpcs(hide: boolean): void {
+    const next = Boolean(hide);
+    if (this.hideNpcs === next) return;
+    this.hideNpcs = next;
+    this.group.visible = !next;
+    if (next) {
+      this.visibleCount = 0;
+      for (const tracked of this.npcs.values()) {
+        tracked.visible = false;
+        if (tracked.container) tracked.container.visible = false;
+      }
+    }
+  }
+
+  public isHideNpcs(): boolean {
+    return this.hideNpcs;
   }
 
   public getRequiredModelIds(): string[] {
@@ -701,7 +725,7 @@ export class NpcRenderer {
     for (let i = 0; i < toRemount.length; i++) {
       const { tracked, wantRigged, wasVisible } = toRemount[i];
       this.mountNpcVisual(tracked, wantRigged);
-      if (!wasVisible) {
+      if (!wasVisible || this.hideNpcs) {
         tracked.visible = false;
         if (tracked.container) tracked.container.visible = false;
       }
@@ -1064,6 +1088,17 @@ export class NpcRenderer {
     const now = performance.now();
     const clampedDt = Math.min(dt, 0.1);
     this.animElapsedSec += clampedDt;
+
+    if (this.hideNpcs) {
+      this.group.visible = false;
+      this.visibleCount = 0;
+      for (const tracked of this.npcs.values()) {
+        tracked.visible = false;
+        if (tracked.container) tracked.container.visible = false;
+      }
+      return;
+    }
+    this.group.visible = true;
 
     let visCount = 0;
 

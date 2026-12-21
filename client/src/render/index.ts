@@ -3,12 +3,17 @@
 export { GameRenderer } from './GameRenderer.js';
 export type {
   GameRendererOptions,
+  GroundMarkerDef,
   OsrsCameraDebugHandle,
   PickHit,
   PointerWorldEvent,
+  QuestBeaconTarget,
   RenderStats,
   RendererSettings,
+  RuneLitePluginSettings,
+  ShortestPathOptions,
 } from './GameRenderer.js';
+export { ShortestPathFinder } from './ShortestPathFinder.js';
 
 export { SceneManager } from './SceneManager.js';
 export type { CameraConfig, OsrsCameraOverride, OsrsCameraState, ScreenProjectionOut } from './SceneManager.js';

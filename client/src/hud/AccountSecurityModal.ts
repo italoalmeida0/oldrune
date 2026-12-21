@@ -1,6 +1,7 @@
 // Open OldRune — Classic Stone Account Security Modal
 // Supports Email Binding, Password Change, and RFC 6238 TOTP 2FA (Pure-TS SVG QR + 8 Backup Codes)
 
+import { onLangChange, t } from '../i18n/index.js';
 import { escapeHtml } from './hudTypes.js';
 import { renderQrSvg } from './qrCode.js';
 
@@ -39,11 +40,13 @@ export class AccountSecurityModal {
   private totpEnabled = false;
   private backupCodesRemaining = 0;
 
-  // Ephemeral 2FA enrollment state
+  // Ephemeral 2FA enrollment & session revocation state
   private pendingSetup: { secret: string; otpauthUri: string } | null = null;
   private revealedBackupCodes: string[] | null = null;
+  private confirmLogoutAll = false;
 
   private keyHandler: (e: KeyboardEvent) => void;
+  private unsubLang: () => void;
 
   constructor(private readonly hostStage: HTMLElement, private readonly cb: AccountSecurityCallbacks) {
     this.root = document.createElement('div');
@@ -58,6 +61,9 @@ export class AccountSecurityModal {
       }
     };
     window.addEventListener('keydown', this.keyHandler);
+    this.unsubLang = onLangChange(() => {
+      if (this.visible) this.render();
+    });
   }
 
   isOpen(): boolean {
@@ -71,6 +77,7 @@ export class AccountSecurityModal {
     this.statusKind = 'info';
     this.pendingSetup = null;
     this.revealedBackupCodes = null;
+    this.confirmLogoutAll = false;
     if (!this.root.isConnected) {
       this.hostStage.appendChild(this.root);
     }
@@ -107,6 +114,7 @@ export class AccountSecurityModal {
     try {
       const res = await fetch(path, {
         method,
+        credentials: 'include',
         headers: {
           Authorization: `Bearer ${token}`,
           ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -171,7 +179,7 @@ export class AccountSecurityModal {
     const bar = document.createElement('div');
     bar.className = 'osrs-modal-titlebar';
     const title = document.createElement('span');
-    title.textContent = 'Account Security — Open OldRune';
+    title.textContent = `${t('settings.account')} — Open OldRune`;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'osrs-close-x';
@@ -189,8 +197,8 @@ export class AccountSecurityModal {
     tabBar.className = 'osrs-security-tabs';
     const tabs: { id: SecuritySubTab; label: string }[] = [
       { id: 'email', label: this.email ? 'Email ✓' : 'Email' },
-      { id: 'password', label: 'Password' },
-      { id: '2fa', label: this.totpEnabled ? '2FA (ON)' : '2FA (OFF)' },
+      { id: 'password', label: t('login.password') },
+      { id: '2fa', label: this.totpEnabled ? `2FA (${t('plugins.on')})` : `2FA (${t('plugins.off')})` },
     ];
     for (const t of tabs) {
       const b = document.createElement('button');
@@ -297,7 +305,7 @@ export class AccountSecurityModal {
     saveBtn.className = 'osrs-stone-btn green';
     saveBtn.style.height = '30px';
     saveBtn.disabled = this.busy;
-    saveBtn.textContent = this.busy ? 'Saving...' : this.email ? 'Update Email' : 'Bind Email';
+    saveBtn.textContent = this.busy ? '...' : t('settings.bindEmail');
     form.appendChild(saveBtn);
 
     form.addEventListener('submit', async (e) => {
@@ -390,7 +398,7 @@ export class AccountSecurityModal {
     submitBtn.className = 'osrs-stone-btn green';
     submitBtn.style.height = '30px';
     submitBtn.disabled = this.busy;
-    submitBtn.textContent = this.busy ? 'Updating...' : 'Change Password';
+    submitBtn.textContent = this.busy ? '...' : t('settings.changePassword');
     form.appendChild(submitBtn);
 
     form.addEventListener('submit', async (e) => {
@@ -434,6 +442,65 @@ export class AccountSecurityModal {
     });
 
     body.appendChild(form);
+
+    // Active Sessions / Sign Out All Devices (revokes all rotating refresh tokens + Bearer sessions)
+    const sessWrap = document.createElement('div');
+    sessWrap.style.marginTop = '10px';
+    sessWrap.style.paddingTop = '8px';
+    sessWrap.style.borderTop = '1px solid #262019';
+    sessWrap.style.display = 'flex';
+    sessWrap.style.flexDirection = 'column';
+    sessWrap.style.gap = '6px';
+
+    const sessInfo = document.createElement('div');
+    sessInfo.className = 'osrs-p11 osrs-shadow';
+    sessInfo.style.color = '#C9B992';
+    sessInfo.style.lineHeight = '14px';
+    sessInfo.textContent =
+      'Sign out of every browser and device immediately by revoking all active remembered sessions.';
+
+    const logoutAllBtn = document.createElement('button');
+    logoutAllBtn.type = 'button';
+    logoutAllBtn.dataset.logoutAllDevices = 'true';
+    logoutAllBtn.className = 'osrs-stone-btn red';
+    logoutAllBtn.style.height = '28px';
+    logoutAllBtn.disabled = this.busy;
+    logoutAllBtn.textContent = this.confirmLogoutAll
+      ? `${t('settings.logoutAllDevices')}?`
+      : t('settings.logoutAllDevices');
+    logoutAllBtn.addEventListener('click', async () => {
+      if (this.busy) return;
+      this.cb.onSfx?.('ui_click');
+      if (!this.confirmLogoutAll) {
+        this.confirmLogoutAll = true;
+        this.setStatus(
+          'Click "Sign out all devices" once more to revoke all remembered browser sessions.',
+          'info'
+        );
+        this.render();
+        return;
+      }
+      this.confirmLogoutAll = false;
+      this.busy = true;
+      this.setStatus('Revoking sessions across all devices...', 'info');
+      this.render();
+
+      const res = await this.apiRequest<{ message?: string }>('POST', '/api/auth/logout-all', {});
+      this.busy = false;
+      if (res.ok) {
+        this.setStatus(
+          res.data.message || 'Signed out of all devices. Remembered sessions have been revoked.',
+          'ok'
+        );
+        this.cb.onLocalChat?.('All remembered device sessions have been signed out.');
+      } else {
+        this.setStatus(res.data.error || 'Could not sign out all devices.', 'err');
+      }
+      if (this.visible) this.render();
+    });
+
+    sessWrap.append(sessInfo, logoutAllBtn);
+    body.appendChild(sessWrap);
   }
 
   private renderTwoFactorTab(body: HTMLDivElement): void {
@@ -626,7 +693,7 @@ export class AccountSecurityModal {
       enableBtn.style.height = '34px';
       enableBtn.style.marginTop = '8px';
       enableBtn.disabled = this.busy;
-      enableBtn.textContent = this.busy ? 'Generating QR Code...' : 'Enable Two-Factor Authentication';
+      enableBtn.textContent = this.busy ? '...' : t('settings.enable2fa');
       enableBtn.addEventListener('click', async () => {
         if (this.busy) return;
         this.cb.onSfx?.('ui_click');
@@ -692,7 +759,7 @@ export class AccountSecurityModal {
     disableBtn.className = 'osrs-stone-btn red';
     disableBtn.style.height = '30px';
     disableBtn.disabled = this.busy;
-    disableBtn.textContent = this.busy ? 'Disabling...' : 'Disable Two-Factor Authentication';
+    disableBtn.textContent = this.busy ? '...' : t('settings.disable2fa');
     form.appendChild(disableBtn);
 
     form.addEventListener('submit', async (e) => {
@@ -730,6 +797,7 @@ export class AccountSecurityModal {
   }
 
   destroy(): void {
+    this.unsubLang();
     window.removeEventListener('keydown', this.keyHandler);
     this.root.remove();
   }

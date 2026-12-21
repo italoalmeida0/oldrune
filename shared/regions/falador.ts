@@ -288,9 +288,9 @@ export const faladorRegion: RegionModule = {
     // 2) Falador Park Gentle Bowl (+3.3m) + Elevated Park Duck Pond (+2.95m)!
     wb.sculptPlateau(203, 642, 246, 665, 3.3, { apron: 4, mode: 'set', falloff: 'smooth' });
     wb.setWaterBasinHeight(227, 644, 243, 658, 2.95);
-    // 3) Deep Carved Castle Moat Basin (+1.95m water) + Dramatic White Knights' Castle Mound (+4.4m — 2.45m cliff drop!)
-    wb.sculptPlateau(162, 674, 221, 712, 2.15, { apron: 4, mode: 'set', falloff: 'steep' });
-    wb.setWaterBasinHeight(160, 672, 223, 714, 1.95);
+    // 3) Elevated Sunlit Castle Moat Basin (+3.20m water, smooth 0.33m doorstep pads!) + Dramatic White Knights' Castle Mound (+4.4m!)
+    wb.sculptPlateau(162, 674, 221, 712, 3.30, { apron: 4, mode: 'set', falloff: 'steep' });
+    wb.setWaterBasinHeight(160, 672, 223, 714, 3.20);
     wb.sculptPlateau(169, 682, 215, 705, 4.4, { apron: 3, mode: 'set', falloff: 'steep' });
     wb.setBuildingTerrace(169, 682, 214, 705, 4.4, 3);
     // 4) Falador North Sandstone Escarpment (+6.2m cliff ridge behind North Wall -> Dwarven Mine & Ice Mountain!)

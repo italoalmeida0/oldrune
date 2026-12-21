@@ -104,6 +104,9 @@ export interface SelfVitalsDelta {
   skulled?: boolean;
   multiCombat?: boolean;
   isAdmin?: boolean;
+  spectator?: boolean;
+  flyY?: number;
+  flySpeed?: number;
 }
 
 export type TickFrameSource = 'full' | 'self' | 'sector';
@@ -204,9 +207,16 @@ export function encodeTickBinary(frame: TickFrame): Uint8Array {
     (frame.self.stunned ? 8 : 0) |
     (frame.self.skulled ? 16 : 0) |
     (frame.self.multiCombat ? 32 : 0) |
-    (frame.self.isAdmin ? 64 : 0);
+    (frame.self.isAdmin ? 64 : 0) |
+    (frame.self.spectator ? 128 : 0);
   view.setUint8(off, selfFlags); off += 1;
   view.setUint8(off, Math.max(0, Math.min(255, frame.self.wildernessLevel ?? 0))); off += 1;
+  if (frame.self.spectator) {
+    const flyYCentis = Math.max(0, Math.min(4500, Math.round((frame.self.flyY ?? 0) * 100)));
+    const flySpeedClamped = Math.max(1, Math.min(5, Math.round(frame.self.flySpeed ?? 2)));
+    view.setUint16(off, flyYCentis, true); off += 2;
+    view.setUint8(off, flySpeedClamped); off += 1;
+  }
 
   // Players (Uint16 x, z + compact signed Int8 prev/mid deltas!)
   view.setUint16(off, frame.players.length, true); off += 2;
@@ -408,6 +418,13 @@ export function decodeTickBinary(input: ArrayBuffer | Uint8Array): TickFrame {
   const selfSpecEnergy = view.getUint8(off); off += 1;
   const selfFlags = view.getUint8(off); off += 1;
   const wildernessLevel = view.getUint8(off); off += 1;
+  const isSpectator = (selfFlags & 128) !== 0;
+  let flyY: number | undefined;
+  let flySpeed: number | undefined;
+  if (isSpectator) {
+    flyY = view.getUint16(off, true) / 100; off += 2;
+    flySpeed = view.getUint8(off); off += 1;
+  }
 
   const self: SelfVitalsDelta = {
     plane: selfPlane,
@@ -425,6 +442,7 @@ export function decodeTickBinary(input: ArrayBuffer | Uint8Array): TickFrame {
     multiCombat: (selfFlags & 32) !== 0,
     isAdmin: (selfFlags & 64) !== 0,
     wildernessLevel,
+    ...(isSpectator ? { spectator: true, flyY, flySpeed } : {}),
   };
 
   // Players
@@ -1138,9 +1156,16 @@ export function encodeSelfTickBinary(frame: SelfTickFrame, copy = true): Uint8Ar
     (frame.self.stunned ? 8 : 0) |
     (frame.self.skulled ? 16 : 0) |
     (frame.self.multiCombat ? 32 : 0) |
-    (frame.self.isAdmin ? 64 : 0);
+    (frame.self.isAdmin ? 64 : 0) |
+    (frame.self.spectator ? 128 : 0);
   view.setUint8(off, selfFlags); off += 1;
   view.setUint8(off, Math.max(0, Math.min(255, frame.self.wildernessLevel ?? 0))); off += 1;
+  if (frame.self.spectator) {
+    const flyYCentis = Math.max(0, Math.min(4500, Math.round((frame.self.flyY ?? 0) * 100)));
+    const flySpeedClamped = Math.max(1, Math.min(5, Math.round(frame.self.flySpeed ?? 2)));
+    view.setUint16(off, flyYCentis, true); off += 2;
+    view.setUint8(off, flySpeedClamped); off += 1;
+  }
 
   // Self Motion & Meta (10-16B)
   const dPrevX = frame.prevX - frame.x;
@@ -1246,6 +1271,13 @@ export function decodeSelfTickBinary(input: ArrayBuffer | Uint8Array): SelfTickF
   const specEnergy = view.getUint8(off); off += 1;
   const selfFlags = view.getUint8(off); off += 1;
   const wildernessLevel = view.getUint8(off); off += 1;
+  const isSpectator = (selfFlags & 128) !== 0;
+  let flyY: number | undefined;
+  let flySpeed: number | undefined;
+  if (isSpectator) {
+    flyY = view.getUint16(off, true) / 100; off += 2;
+    flySpeed = view.getUint8(off); off += 1;
+  }
 
   const self: SelfVitalsDelta = {
     plane: selfPlane,
@@ -1263,6 +1295,7 @@ export function decodeSelfTickBinary(input: ArrayBuffer | Uint8Array): SelfTickF
     multiCombat: (selfFlags & 32) !== 0,
     isAdmin: (selfFlags & 64) !== 0,
     wildernessLevel,
+    ...(isSpectator ? { spectator: true, flyY, flySpeed } : {}),
   };
 
   const moveFlags = view.getUint8(off); off += 1;
@@ -1574,7 +1607,10 @@ export type C2SMessage =
   | { t: 'emote'; animId: AnimId; emoteId?: string }
   | { t: 'music_unlock'; trackId: string }
   | { t: 'meta_req'; ids: number[] }
-  | { t: 'command'; text: string };
+  | { t: 'command'; text: string }
+  | { t: 'toggle_spectator'; enabled?: boolean }
+  | { t: 'spectator_move'; x: number; z: number; plane?: Plane; flyY?: number; facing?: number }
+  | { t: 'spectator_speed'; speed: number };
 
 export interface ChatMessageEvent {
   channel: 'game' | 'public' | 'private_in' | 'private_out' | 'trade' | 'alert' | 'milestone';
@@ -1631,6 +1667,9 @@ export interface FullPlayerSyncPayload {
   onlineCount: number;
   skulled?: boolean;
   multiCombat?: boolean;
+  spectator?: boolean;
+  flyY?: number;
+  flySpeed?: number;
 }
 
 export type S2CMessage =
@@ -1669,4 +1708,5 @@ export type S2CMessage =
   | { t: 'stronghold_quiz_open'; doorId: number; floor: 1 | 2 | 3 | 4; question: string; options: string[] }
   | { t: 'makeover_salon_open'; mode: 'hair' | 'clothes' | 'makeover'; costGp: number; appearance: PlayerAppearance }
   | { t: 'modal_close' }
+  | { t: 'spectator_state'; spectator: boolean; flyY: number; flySpeed: number; plane: Plane; x: number; z: number }
   | { t: 'logout_ok' };

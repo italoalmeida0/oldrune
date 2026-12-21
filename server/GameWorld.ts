@@ -12,6 +12,7 @@ import {
   CORSAIR_DOCK,
   CRANDOR_DOCK,
   ClimbChoicePrompt,
+  CollisionFlag,
   CombatStyle,
   DEFAULT_APPEARANCE,
   DRAYNOR_SPAWN,
@@ -55,6 +56,10 @@ import {
   ProjectileEvent,
   RIMMINGTON_SPAWN,
   SKIN_COLORS,
+  SPECTATOR_DEFAULT_SPEED,
+  SPECTATOR_MAX_FLY_Y,
+  SPECTATOR_MAX_SPEED,
+  SPECTATOR_MIN_SPEED,
   TAVERLEY_SPAWN,
   TICK_MS,
   TORSO_COLORS,
@@ -364,10 +369,58 @@ function sanitizeAppearancePayload(raw: unknown): PlayerAppearance | null {
 export function sanitizeC2SMessage(raw: unknown): C2SMessage | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const m = raw as Record<string, unknown>;
-  const t = m.t;
+  const t = typeof m.t === 'string' ? m.t : typeof m.type === 'string' ? m.type : null;
   if (typeof t !== 'string') return null;
 
   switch (t) {
+    case 'toggle_spectator':
+      if (m.enabled !== undefined && typeof m.enabled !== 'boolean') return null;
+      return { t: 'toggle_spectator', enabled: m.enabled };
+
+    case 'spectator_move': {
+      if (
+        typeof m.x !== 'number' ||
+        !Number.isFinite(m.x) ||
+        typeof m.z !== 'number' ||
+        !Number.isFinite(m.z)
+      ) {
+        return null;
+      }
+      const plane =
+        m.plane !== undefined
+          ? isIntInRange(m.plane, 0, 2)
+            ? (m.plane as Plane)
+            : null
+          : undefined;
+      if (plane === null) return null;
+      const flyY =
+        m.flyY !== undefined
+          ? typeof m.flyY === 'number' && Number.isFinite(m.flyY)
+            ? m.flyY
+            : null
+          : undefined;
+      if (flyY === null) return null;
+      const facing =
+        m.facing !== undefined
+          ? typeof m.facing === 'number' && Number.isFinite(m.facing)
+            ? m.facing
+            : null
+          : undefined;
+      if (facing === null) return null;
+      return {
+        t: 'spectator_move',
+        x: m.x,
+        z: m.z,
+        ...(plane !== undefined ? { plane } : {}),
+        ...(flyY !== undefined ? { flyY } : {}),
+        ...(facing !== undefined ? { facing } : {}),
+      };
+    }
+
+    case 'spectator_speed':
+      if (typeof m.speed !== 'number' || !Number.isFinite(m.speed)) return null;
+      return { t: 'spectator_speed', speed: m.speed };
+
     case 'walk':
       if (!isIntInRange(m.x, 0, WORLD_SIZE - 1) || !isIntInRange(m.z, 0, WORLD_SIZE - 1)) {
         return null;
@@ -1202,6 +1255,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
   private nextNpcId = 1;
   private nextGroundId = 1;
   private nextFireId = 50001; // >= 50000 fire namespace for ObjectDeltaEvent
+  private spectatorCount = 0;
 
   private readonly botManager = new BotManager();
   private readonly profileTicks = process.env.OSRS_PROFILE_TICK === '1';
@@ -1471,6 +1525,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     const hasAnyModalAnchors = this.modalAnchorByPlayer.size > 0;
     for (let pi = 0; pi < pList.length; pi++) {
       const player = pList[pi];
+      if (player.spectator) continue;
       // Pending magic / ladder / quest teleports
       if (player.pendingTeleport && this.tick >= player.pendingTeleport.arriveTick) {
         const tp = player.pendingTeleport;
@@ -1487,7 +1542,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       // Follow another player smoothly
       if (player.followPlayerId !== null && !player.dead) {
         const target = this.players.get(player.followPlayerId);
-        if (!target || target.plane !== player.plane || target.dead) {
+        if (!target || target.spectator || target.plane !== player.plane || target.dead) {
           player.followPlayerId = null;
         } else {
           const dist = Math.max(Math.abs(target.x - player.x), Math.abs(target.z - player.z));
@@ -1541,7 +1596,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
           }
         }
         // Unlock zone music automatically in O(1) via 64 KB 4x4-tile LUT + per-player last-track fast path
-        if (!player.isBot) {
+        if (!player.isBot && !player.spectator) {
           const trackIdx = this.zoneTrackLut[((player.z >> 2) << 8) | (player.x >> 2)];
           if (trackIdx > 0 && this.lastTrackIdxById[player.id] !== trackIdx) {
             this.lastTrackIdxById[player.id] = trackIdx;
@@ -2218,6 +2273,19 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     // If disconnecting while mid-death animation (e.g. dual-login kick or server shutdown),
     // finalize Lumbridge/Tutorial respawn state BEFORE saving to SQLite so player never relogs dead in Wilderness!
     const wasDeadOnDisconnect = player.dead;
+    const wasSpectatorOnDisconnect = Boolean(player.spectator);
+    if (wasSpectatorOnDisconnect) {
+      const safe = this.findNearestDryWalkable(player.plane, player.x, player.z, 32);
+      player.spectator = false;
+      player.flyY = 0;
+      player.x = safe.x;
+      player.z = safe.z;
+      player.prevX = safe.x;
+      player.prevZ = safe.z;
+      player.midX = safe.x;
+      player.midZ = safe.z;
+      this.spectatorCount = Math.max(0, this.spectatorCount - 1);
+    }
     if (wasDeadOnDisconnect) {
       const dest = player.tutorialStep < 25 ? TUTORIAL_SPAWN : LUMBRIDGE_SPAWN;
       player.dead = false;
@@ -2270,7 +2338,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       this.playersByUsernameLower.delete(player.username.toLowerCase());
     }
     this.playerSpatial.remove(player.id);
-    if (!wasDeadOnDisconnect) {
+    if (!wasDeadOnDisconnect && !wasSpectatorOnDisconnect) {
       this.playerOccupancy.decrement(player.plane, player.x, player.z);
     }
     this.playersNeedingWorldDeltas.delete(player.id);
@@ -2286,7 +2354,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     this.dirtySaveQueue.delete(player);
     this.unlockedTracksSetByPlayer.delete(player.id);
 
-    if (!player.ephemeral && !player.isBot) {
+    if (!player.ephemeral && !player.isBot && !wasSpectatorOnDisconnect) {
       this.notifyFriendsOfPresence(player, false);
     }
   }
@@ -2294,10 +2362,31 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
   enqueuePlayerMessage(playerId: number, rawMsg: C2SMessage): void {
     const player = this.players.get(playerId);
     if (!player) return;
-    if (player.commandQueue.length - player.commandHead >= MAX_COMMAND_QUEUE_DEPTH) return;
     const clean = sanitizeC2SMessage(rawMsg);
     if (!clean) return;
-    player.commandQueue.push(clean);
+    const q = player.commandQueue;
+    const head = player.commandHead;
+
+    // Coalesce queued spectator_move packets per tick so 60 FPS flight NEVER drops the latest
+    // position during the synchronous 600ms drain (ingress DoS limiting runs in wsServer.ts!).
+    if (clean.t === 'spectator_move') {
+      player.lastSpectatorMoveMs = Date.now();
+      for (let i = q.length - 1; i >= head; i--) {
+        const prev = q[i];
+        if (prev.t === 'spectator_move') {
+          q[i] = clean;
+          this.playersWithCommands.add(player);
+          return;
+        }
+        // Preserve relative ordering across toggle_spectator and slash commands (::tp / ::plane / ::spectate)
+        if (prev.t === 'toggle_spectator' || prev.t === 'command') {
+          break;
+        }
+      }
+    }
+
+    if (q.length - head >= MAX_COMMAND_QUEUE_DEPTH) return;
+    q.push(clean);
     this.playersWithCommands.add(player);
   }
 
@@ -2491,6 +2580,92 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       return;
     }
 
+    if (msg.t === 'toggle_spectator') {
+      if (!this.isAdminPlayer(player)) {
+        this.addChat(player, 'Unknown command.', 'game');
+        return;
+      }
+      const next = msg.enabled !== undefined ? msg.enabled : !player.spectator;
+      this.setPlayerSpectator(player, next);
+      return;
+    }
+
+    if (msg.t === 'spectator_move') {
+      this.handleSpectatorMove(player, msg);
+      return;
+    }
+
+    if (msg.t === 'spectator_speed') {
+      if (!this.isAdminPlayer(player)) return;
+      this.handleSpectatorSpeed(player, msg.speed);
+      return;
+    }
+
+    // Strict Read-Only Spectator Lockout: spectating admins CANNOT mutate world, entities, or chat!
+    if (player.spectator) {
+      if (msg.t === 'close_modal') {
+        this.closeModals(player);
+        return;
+      }
+      if (msg.t === 'music_unlock') {
+        // Pure read-only: suppress music unlock persistence & notifications while spectating!
+        return;
+      }
+      if (msg.t === 'meta_req') {
+        const ws = player.ws;
+        if (!ws || ws.readyState !== 1 || !Array.isArray(msg.ids) || msg.ids.length === 0) return;
+        const limit = Math.min(64, msg.ids.length);
+        this.metaSlabScratch.length = 0;
+        for (let i = 0; i < limit; i++) {
+          const target = this.players.get(msg.ids[i]);
+          if (target && (!target.spectator || target.id === player.id)) {
+            this.metaSlabScratch.push(this.getOrBuildMetaSlab(target));
+          }
+        }
+        if (this.metaSlabScratch.length > 0) {
+          if (this.publishTopicFn && player.personalTopic) {
+            this.publishTopicFn(
+              player.personalTopic,
+              encodePlayerMetaBatchFromSlabs(this.metaSlabScratch, true)
+            );
+          } else {
+            try {
+              ws.send(encodePlayerMetaBatchFromSlabs(this.metaSlabScratch, false), false);
+            } catch {
+              // ignore closed socket
+            }
+          }
+        }
+        return;
+      }
+      if (msg.t === 'command') {
+        this.handleSlashCommand(player, msg.text);
+        return;
+      }
+      if (msg.t === 'chat_public' && msg.text.trim().startsWith('::')) {
+        this.handleSlashCommand(player, msg.text.trim());
+        return;
+      }
+      this.addChat(
+        player,
+        'Spectator mode is read-only. Type ::spectate or click Exit Spectator to interact.',
+        'game'
+      );
+      return;
+    }
+
+    // Block targeting a vanished spectating admin by any other player (treat as offline!)
+    if (msg.t === 'cast_spell_player') {
+      const target = this.players.get(msg.targetPlayerId);
+      if (!target || target.spectator) return;
+    } else if (msg.t === 'trade_request') {
+      const target = this.players.get(msg.targetPlayerId);
+      if (!target || target.spectator) return;
+    } else if (msg.t === 'trade_accept_request') {
+      const target = this.players.get(msg.fromPlayerId);
+      if (!target || target.spectator) return;
+    }
+
     // Strictly idempotent server-authoritative Tutorial Island Skip:
     // No-ops if dead or already graduated (step >= 25), blocks mid-trade, dismisses modals/teleports cleanly.
     if (msg.t === 'skip_tutorial' || msg.t === 'tutorial_veteran_skip') {
@@ -2535,7 +2710,12 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     }
 
     // Let server/systems/* handle gameplay messages first
+    const prevMetaVer = player.metaVersion;
     if (this.systems.handleMessage(this, player, msg)) {
+      if (player.metaVersion !== prevMetaVer && !player.spectator) {
+        player.metaSlab = null;
+        this.tickMetaDirtyPlayers.push(player);
+      }
       return;
     }
 
@@ -2706,7 +2886,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
 
       case 'interact_player': {
         const target = this.players.get(msg.playerId);
-        if (!target || target.id === player.id || target.plane !== player.plane) return;
+        if (!target || target.spectator || target.id === player.id || target.plane !== player.plane) return;
         if (msg.action === 'Examine') {
           this.addChat(
             player,
@@ -3001,7 +3181,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         this.metaSlabScratch.length = 0;
         for (let i = 0; i < limit; i++) {
           const target = this.players.get(msg.ids[i]);
-          if (target) {
+          if (target && (!target.spectator || target.id === player.id)) {
             this.metaSlabScratch.push(this.getOrBuildMetaSlab(target));
           }
         }
@@ -3437,7 +3617,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         const safe = resolveSafeDest(rawDest);
         this.playPlayerAnim(player, 'climb_ladder', 2);
         this.sendSfx(player, 'ladder_climb');
-        this.teleportPlayer(player, safe.plane, safe.x, safe.z);
+        this.teleportPlayer(player, safe.plane, safe.x, safe.z, true);
         this.addChat(player, 'You climb down through the trapdoor.', 'game');
         return true;
       }
@@ -3492,7 +3672,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       }
       this.playPlayerAnim(player, 'open_interact', 2);
       this.sendSfx(player, 'door_open');
-      this.teleportPlayer(player, safe.plane, safe.x, safe.z);
+      this.teleportPlayer(player, safe.plane, safe.x, safe.z, true);
       this.addChat(
         player,
         cost > 0
@@ -3509,7 +3689,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       const isLever = lowerAction === 'pull';
       this.playPlayerAnim(player, isLever ? 'open_interact' : 'teleport_cast', isLever ? 2 : 3);
       this.broadcastSfx(player.plane, player.x, player.z, isLever ? 'door_open' : 'teleport', 14);
-      this.teleportPlayer(player, safe.plane, safe.x, safe.z);
+      this.teleportPlayer(player, safe.plane, safe.x, safe.z, true);
       if (!isLever) {
         this.broadcastSfx(player.plane, player.x, player.z, 'teleport', 14);
       }
@@ -3595,7 +3775,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       : { plane: dest.plane, ...this.findNearestWalkable(dest.plane, dest.x, dest.z, 6) };
     this.playPlayerAnim(player, 'climb_ladder', 2);
     this.sendSfx(player, 'ladder_climb');
-    this.teleportPlayer(player, safe.plane, safe.x, safe.z);
+    this.teleportPlayer(player, safe.plane, safe.x, safe.z, true);
     if (player.tutorialStep < 25) {
       this.notifyTutorialEvent(player, { kind: 'ladder_used', objectId: obj.id });
     }
@@ -3752,6 +3932,14 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       this.handleSlashCommand(player, trimmed);
       return;
     }
+    if (player.spectator) {
+      this.addChat(
+        player,
+        'Spectator mode is read-only. Type ::spectate or click Exit Spectator to interact.',
+        'game'
+      );
+      return;
+    }
 
     if (player.mutedUntil && Date.now() < player.mutedUntil) {
       const minsLeft = Math.max(1, Math.ceil((player.mutedUntil - Date.now()) / 60_000));
@@ -3820,7 +4008,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     const text = (rawText ?? '').trim().slice(0, 120);
     if (!text) return;
     const target = this.getPlayerByUsername(toUsername);
-    if (!target || target.isBot) {
+    if (!target || target.isBot || (target.spectator && !this.isAdminPlayer(player))) {
       this.addChat(player, 'That player is currently offline.', 'game');
       return;
     }
@@ -3882,6 +4070,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     const subjectLower = subject.username.toLowerCase();
     for (const p of this.players.values()) {
       if (p.isBot || p.id === subject.id) continue;
+      if (subject.spectator && this.isAdminPlayer(p)) continue;
       if (p.friends.some((f) => f.toLowerCase() === subjectLower)) {
         this.sendFriends(p);
         this.addChat(
@@ -3891,6 +4080,242 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         );
       }
     }
+  }
+
+  private isDryWalkableTile(plane: Plane, x: number, z: number): boolean {
+    if (x < 2 || x >= WORLD_SIZE - 2 || z < 2 || z >= WORLD_SIZE - 2) return false;
+    if (!isWalkableTile(this.map, plane, x, z)) return false;
+    const idx = plane * PLANE_TILE_COUNT + z * WORLD_SIZE + x;
+    const flags = this.map.collision[idx];
+    if (flags & (CollisionFlag.WATER | CollisionFlag.OBJECT_SOLID | CollisionFlag.UNWALKABLE)) {
+      return false;
+    }
+    if (plane === 0) {
+      const idx2d = z * WORLD_SIZE + x;
+      const wh = this.map.waterHeights[idx2d];
+      const gh = this.map.heights[idx2d];
+      if (wh > -90 && wh >= gh - 0.05) return false;
+    }
+    return true;
+  }
+
+  private findNearestDryWalkable(
+    plane: Plane,
+    cx: number,
+    cz: number,
+    maxRadius = 32
+  ): { plane: Plane; x: number; z: number } {
+    const startX = Math.max(2, Math.min(WORLD_SIZE - 3, Math.round(cx)));
+    const startZ = Math.max(2, Math.min(WORLD_SIZE - 3, Math.round(cz)));
+    if (this.isDryWalkableTile(plane, startX, startZ)) {
+      return { plane, x: startX, z: startZ };
+    }
+    // Expanding BFS (square rings ordered by Manhattan/Euclidean proximity) up to maxRadius
+    const span = maxRadius * 2 + 1;
+    const visited = new Uint8Array(span * span);
+    const qx = new Int16Array(span * span);
+    const qz = new Int16Array(span * span);
+    let head = 0;
+    let tail = 0;
+    visited[maxRadius * span + maxRadius] = 1;
+    qx[tail] = startX;
+    qz[tail] = startZ;
+    tail++;
+    const dirsX = [-1, 1, 0, 0, -1, 1, -1, 1];
+    const dirsZ = [0, 0, -1, 1, -1, -1, 1, 1];
+    while (head < tail) {
+      const ux = qx[head];
+      const uz = qz[head];
+      head++;
+      for (let d = 0; d < 8; d++) {
+        const nx = ux + dirsX[d];
+        const nz = uz + dirsZ[d];
+        const dx = nx - startX;
+        const dz = nz - startZ;
+        if (Math.abs(dx) > maxRadius || Math.abs(dz) > maxRadius) continue;
+        const vi = (dz + maxRadius) * span + (dx + maxRadius);
+        if (visited[vi]) continue;
+        visited[vi] = 1;
+        if (this.isDryWalkableTile(plane, nx, nz)) {
+          return { plane, x: nx, z: nz };
+        }
+        qx[tail] = nx;
+        qz[tail] = nz;
+        tail++;
+      }
+    }
+    return { plane: LUMBRIDGE_SPAWN.plane, x: LUMBRIDGE_SPAWN.x, z: LUMBRIDGE_SPAWN.z };
+  }
+
+  private sendSpectatorState(player: ServerPlayer): void {
+    this.sendJson(player, {
+      t: 'spectator_state',
+      spectator: Boolean(player.spectator),
+      flyY: player.flyY ?? 0,
+      flySpeed: player.flySpeed ?? SPECTATOR_DEFAULT_SPEED,
+      plane: player.plane,
+      x: player.x,
+      z: player.z,
+    });
+  }
+
+  setPlayerSpectator(player: ServerPlayer, enabled: boolean): boolean {
+    if (!this.isAdminPlayer(player)) return false;
+    const currently = Boolean(player.spectator);
+    if (currently === enabled) {
+      this.sendSpectatorState(player);
+      return true;
+    }
+
+    if (enabled) {
+      if (player.activeTradeId) {
+        this.systems.handleMessage(this, player, { t: 'trade_decline' });
+      }
+      this.clearPlayerActions(player, false);
+      clearPlayerPath(player);
+      this.clearLastPathKey(player.id);
+      player.pendingTeleport = null;
+      player.inCombatUntilTick = 0;
+      player.activePrayers = [];
+      player.specArmed = false;
+
+      // Immediately drop ALL NPC aggro & player targeting pointing at this admin
+      for (const npc of this.npcs.values()) {
+        if (npc.combatTargetPlayerId === player.id) {
+          npc.combatTargetPlayerId = null;
+          npc.inCombatUntilTick = 0;
+        }
+      }
+      for (const other of this.players.values()) {
+        if (other.id === player.id) continue;
+        if (other.followPlayerId === player.id) other.followPlayerId = null;
+        if (other.combatTargetKind === 'player' && other.combatTargetId === player.id) {
+          other.combatTargetKind = null;
+          other.combatTargetId = null;
+        }
+        if (
+          other.pendingInteraction?.kind === 'player' &&
+          other.pendingInteraction.playerId === player.id
+        ) {
+          other.pendingInteraction = null;
+        }
+      }
+
+      // Remove from spatial hash & tile occupancy -> 100% invisible & non-colliding!
+      this.playerSpatial.remove(player.id);
+      if (!player.dead) {
+        this.playerOccupancy.decrement(player.plane, player.x, player.z);
+      }
+
+      player.spectator = true;
+      player.flyY = 0;
+      player.flySpeed = player.flySpeed ?? SPECTATOR_DEFAULT_SPEED;
+      player.animId = 'idle';
+      player.animUntilTick = 0;
+      this.spectatorCount++;
+
+      // Appear offline to non-admin friends immediately
+      if (!player.ephemeral && !player.isBot) {
+        this.notifyFriendsOfPresence(player, false);
+      }
+
+      this.sendPrayers(player);
+      this.sendSpectatorState(player);
+      this.sendFullSync(player);
+      this.addChat(
+        player,
+        `Spectator mode ENABLED (Invisible · Noclip Fly · Fake Offline · Read-Only · Speed ${player.flySpeed}x). Type ::spectate to exit.`,
+        'milestone'
+      );
+      return true;
+    }
+
+    // Exiting spectator: BFS-snap safely onto nearest dry walkable tile (radius up to 32)
+    const safe = this.findNearestDryWalkable(player.plane, player.x, player.z, 32);
+    const planeChanged = safe.plane !== player.plane;
+    player.spectator = false;
+    player.flyY = 0;
+    this.spectatorCount = Math.max(0, this.spectatorCount - 1);
+    player.plane = safe.plane;
+    player.x = safe.x;
+    player.z = safe.z;
+    player.prevX = safe.x;
+    player.prevZ = safe.z;
+    player.midX = safe.x;
+    player.midZ = safe.z;
+    player.ran = false;
+    clearPlayerPath(player);
+    this.clearLastPathKey(player.id);
+
+    this.playerSpatial.insert(player);
+    if (!player.dead) {
+      this.playerOccupancy.increment(player.plane, player.x, player.z);
+    }
+    this.updatePlayerSector(player);
+    if (planeChanged) {
+      this.playersNeedingWorldDeltas.add(player.id);
+    }
+    this.markDirty(player, DirtyFlag.STATE);
+
+    if (!player.ephemeral && !player.isBot) {
+      this.notifyFriendsOfPresence(player, true);
+    }
+
+    this.sendSpectatorState(player);
+    this.sendFullSync(player);
+    this.addChat(
+      player,
+      `Spectator mode DISABLED. Safely landed at (${safe.x}, ${safe.z}, plane ${safe.plane}).`,
+      'milestone'
+    );
+    return true;
+  }
+
+  private handleSpectatorMove(
+    player: ServerPlayer,
+    msg: { x: number; z: number; plane?: Plane; flyY?: number; facing?: number }
+  ): void {
+    if (!this.isAdminPlayer(player) || !player.spectator) return;
+
+    const clampedX = Math.max(1, Math.min(WORLD_SIZE - 2, Math.round(msg.x)));
+    const clampedZ = Math.max(1, Math.min(WORLD_SIZE - 2, Math.round(msg.z)));
+    const nextPlane: Plane =
+      msg.plane !== undefined ? (Math.max(0, Math.min(2, Math.floor(msg.plane))) as Plane) : player.plane;
+    const nextFlyY =
+      msg.flyY !== undefined
+        ? Math.max(0, Math.min(SPECTATOR_MAX_FLY_Y, Math.round(msg.flyY * 100) / 100))
+        : (player.flyY ?? 0);
+    const planeChanged = nextPlane !== player.plane;
+
+    player.prevX = player.x;
+    player.prevZ = player.z;
+    player.x = clampedX;
+    player.z = clampedZ;
+    player.midX = clampedX;
+    player.midZ = clampedZ;
+    player.plane = nextPlane;
+    player.flyY = nextFlyY;
+    player.ran = false;
+    if (msg.facing !== undefined) {
+      player.facing = ((Math.round(msg.facing) % 8) + 8) % 8;
+    }
+
+    // Keep spectating admin OUT of playerSpatial & playerOccupancy; only update their subscribed sector!
+    this.updatePlayerSector(player);
+    if (planeChanged) {
+      this.playersNeedingWorldDeltas.add(player.id);
+    }
+  }
+
+  private handleSpectatorSpeed(player: ServerPlayer, rawSpeed: number): void {
+    if (!this.isAdminPlayer(player)) return;
+    const clamped = Math.max(
+      SPECTATOR_MIN_SPEED,
+      Math.min(SPECTATOR_MAX_SPEED, Math.round(rawSpeed))
+    );
+    player.flySpeed = clamped;
+    this.sendSpectatorState(player);
+    this.addChat(player, `Spectator fly speed set to ${clamped}x.`, 'game');
   }
 
   private findNearestWalkable(plane: Plane, cx: number, cz: number, maxRadius = 12): { x: number; z: number } {
@@ -4111,6 +4536,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       isAdmin: boolean;
       mutedUntil: number;
       godMode: boolean;
+      spectator: boolean;
     }> = [];
     for (const p of this.players.values()) {
       if (p.isBot) continue;
@@ -4127,6 +4553,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         isAdmin: Boolean(p.isAdmin),
         mutedUntil: p.mutedUntil ?? 0,
         godMode: Boolean(p.godMode),
+        spectator: Boolean(p.spectator),
       });
     }
     onlinePlayers.sort((a, b) => a.username.localeCompare(b.username));
@@ -4134,7 +4561,9 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       ok: true,
       onlinePlayers,
       stats: {
-        online: m.humanCount,
+        online: this.getHumanCount(),
+        visibleOnline: m.humanCount,
+        spectators: this.spectatorCount,
         totalAccounts: this.db.getTotalAccountCount(),
         avgTickMs: m.avgTickMs,
         p99TickMs: m.p99TickMs,
@@ -4253,12 +4682,18 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         if (!actorOnline) return { ok: false, message: 'You must be logged into the game world to teleport.', error: 'Actor not in-game.' };
         const target = this.resolveAdminTargetOnline(targetName);
         if (!target) return { ok: false, message: `Player "${targetName}" is not online.`, error: 'Player not online.' };
-        const safe = this.findNearestWalkable(target.plane, target.x, target.z, 8);
-        this.playPlayerAnim(actorOnline, 'teleport_cast', 3);
-        this.broadcastSfx(actorOnline.plane, actorOnline.x, actorOnline.z, 'teleport', 14);
-        this.teleportPlayer(actorOnline, target.plane, safe.x, safe.z);
-        this.broadcastSfx(actorOnline.plane, actorOnline.x, actorOnline.z, 'teleport', 14);
-        return { ok: true, message: `Teleported to ${target.displayName} (${safe.x}, ${safe.z}, plane ${target.plane}).` };
+        const dest = actorOnline.spectator
+          ? { x: target.x, z: target.z }
+          : this.findNearestWalkable(target.plane, target.x, target.z, 8);
+        if (!actorOnline.spectator) {
+          this.playPlayerAnim(actorOnline, 'teleport_cast', 3);
+          this.broadcastSfx(actorOnline.plane, actorOnline.x, actorOnline.z, 'teleport', 14);
+        }
+        this.teleportPlayer(actorOnline, target.plane, dest.x, dest.z);
+        if (!actorOnline.spectator) {
+          this.broadcastSfx(actorOnline.plane, actorOnline.x, actorOnline.z, 'teleport', 14);
+        }
+        return { ok: true, message: `Teleported to ${target.displayName} (${dest.x}, ${dest.z}, plane ${target.plane}).` };
       }
 
       case 'teletome': {
@@ -4281,22 +4716,34 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         const spots = this.getAdminTeleportSpots();
         const named = spots[key];
         if (named) {
-          const safe = this.findNearestWalkable(named.plane, named.x, named.z, 16);
-          this.playPlayerAnim(subject, 'teleport_cast', 3);
-          this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          const safe = subject.spectator
+            ? { x: named.x, z: named.z }
+            : this.findNearestWalkable(named.plane, named.x, named.z, 16);
+          if (!subject.spectator) {
+            this.playPlayerAnim(subject, 'teleport_cast', 3);
+            this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          }
           this.teleportPlayer(subject, named.plane, safe.x, safe.z);
-          this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          if (!subject.spectator) {
+            this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          }
           return { ok: true, message: `Teleported ${subject.displayName} to ${named.label} (${safe.x}, ${safe.z}, plane ${named.plane}).` };
         }
         const tx = Number(tokens[0]);
         const tz = Number(tokens[1]);
         const tpPlane = Math.max(0, Math.min(2, Number(tokens[2] ?? subject.plane) || 0)) as Plane;
         if (!Number.isNaN(tx) && !Number.isNaN(tz) && tx >= 0 && tx < WORLD_SIZE && tz >= 0 && tz < WORLD_SIZE) {
-          const safe = this.findNearestWalkable(tpPlane, tx, tz, 12);
-          this.playPlayerAnim(subject, 'teleport_cast', 3);
-          this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          const safe = subject.spectator
+            ? { x: Math.max(1, Math.min(WORLD_SIZE - 2, Math.round(tx))), z: Math.max(1, Math.min(WORLD_SIZE - 2, Math.round(tz))) }
+            : this.findNearestWalkable(tpPlane, tx, tz, 12);
+          if (!subject.spectator) {
+            this.playPlayerAnim(subject, 'teleport_cast', 3);
+            this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          }
           this.teleportPlayer(subject, tpPlane, safe.x, safe.z);
-          this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          if (!subject.spectator) {
+            this.broadcastSfx(subject.plane, subject.x, subject.z, 'teleport', 14);
+          }
           return { ok: true, message: `Teleported ${subject.displayName} to (${safe.x}, ${safe.z}, plane ${tpPlane}).` };
         }
         return { ok: false, message: `Unknown destination "${valueStr}".`, error: 'Unknown destination.' };
@@ -4388,6 +4835,9 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         this.db.setAccountAdmin(acc.id, false);
         const online = this.playersByAccountId.get(acc.id);
         if (online) {
+          if (online.spectator) {
+            this.setPlayerSpectator(online, false);
+          }
           online.isAdmin = false;
           online.godMode = false;
           online.metaVersion++;
@@ -4409,18 +4859,20 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     const cmd = (parts[0] ?? '').toLowerCase();
 
     if (cmd === 'players') {
-      const humans = this.getHumanCount();
+      const isAdmin = this.isAdminPlayer(player);
+      const humans = isAdmin ? this.getHumanCount() : this.getVisibleHumanCount();
       const bots = this.botManager.count;
+      const specSuffix = isAdmin && this.spectatorCount > 0 ? `, ${this.spectatorCount} spectating` : '';
       this.addChat(
         player,
-        `Online: ${humans + bots} players (${humans} human, ${bots} bots) | Avg tick: ${this.avgTickMs.toFixed(2)}ms.`,
+        `Online: ${humans + bots} players (${humans} human${specSuffix}, ${bots} bots) | Avg tick: ${this.avgTickMs.toFixed(2)}ms.`,
         'game'
       );
-      if (this.isAdminPlayer(player)) {
+      if (isAdmin) {
         const list: string[] = [];
         for (const p of this.players.values()) {
           if (p.isBot) continue;
-          list.push(`${p.displayName} (${p.x},${p.z},p${p.plane})`);
+          list.push(`${p.displayName}${p.spectator ? '[SPEC]' : ''} (${p.x},${p.z},p${p.plane})`);
           if (list.length >= 25) break;
         }
         if (list.length > 0) {
@@ -4463,12 +4915,63 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     if (cmd === 'adminhelp') {
       this.addChat(
         player,
-        'Admin: ::announce <msg> | ::players | ::kick <user> [reason] | ::mute <user> <mins> | ::unmute <user> | ::ban <user> [reason] | ::unban <user>',
+        'Admin: ::spectate (::vanish/::ghost/::spec) | ::flyspeed <1..5> | ::plane <0..2> | ::announce <msg> | ::players | ::kick | ::mute | ::unmute | ::ban | ::unban',
         'game'
       );
       this.addChat(
         player,
         'Admin: ::tp <place|x z [p]> | ::teleto <user> | ::teletome <user> | ::give <itemId> [qty] | ::setlevel <skill> <1..99> | ::max | ::heal | ::god | ::spawn <npcId> | ::promote <user> | ::demote <user> | ::quest [id|all] [stage] | ::bots <n>',
+        'game'
+      );
+      return;
+    }
+
+    if (cmd === 'spectate' || cmd === 'vanish' || cmd === 'ghost' || cmd === 'spec') {
+      const arg = (parts[1] ?? '').toLowerCase();
+      const next =
+        arg === 'on' || arg === '1' || arg === 'true'
+          ? true
+          : arg === 'off' || arg === '0' || arg === 'false'
+            ? false
+            : !player.spectator;
+      this.setPlayerSpectator(player, next);
+      return;
+    }
+
+    if (cmd === 'flyspeed') {
+      const spd = Number(parts[1]);
+      if (!Number.isFinite(spd)) {
+        this.addChat(
+          player,
+          `Current fly speed: ${player.flySpeed ?? SPECTATOR_DEFAULT_SPEED}x. Usage: ::flyspeed <1..5>`,
+          'game'
+        );
+        return;
+      }
+      this.handleSpectatorSpeed(player, spd);
+      return;
+    }
+
+    if (cmd === 'plane') {
+      const targetPlane = Number(parts[1]);
+      if (!Number.isInteger(targetPlane) || targetPlane < 0 || targetPlane > 2) {
+        this.addChat(player, `Current plane: ${player.plane}. Usage: ::plane <0|1|2>`, 'game');
+        return;
+      }
+      const pPlane = targetPlane as Plane;
+      const dest = player.spectator
+        ? { x: player.x, z: player.z }
+        : this.findNearestWalkable(pPlane, player.x, player.z, 12);
+      this.teleportPlayer(player, pPlane, dest.x, dest.z);
+      this.addChat(player, `Switched to plane ${pPlane} (${dest.x}, ${dest.z}).`, 'game');
+      return;
+    }
+
+    // While spectating, strictly block ALL mutating admin commands (allow only observation & movement)!
+    if (player.spectator && cmd !== 'tp' && cmd !== 'teleto') {
+      this.addChat(
+        player,
+        'Spectator mode is read-only. Type ::spectate or click Exit Spectator to interact.',
         'game'
       );
       return;
@@ -4821,9 +5324,21 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       } else {
         // Target is a Player
         const target = this.players.get(imp.targetId);
-        if (!target || target.dead) {
+        if (!target || target.dead || target.spectator) {
           imp.onLand?.();
           continue;
+        }
+        // Drop stale in-flight NPC projectiles if the player already climbed/teleported out of that zone!
+        if (imp.attackerKind === 'npc') {
+          const srcNpc = this.npcs.get(imp.attackerId);
+          if (
+            srcNpc &&
+            (srcNpc.plane !== target.plane ||
+              Math.max(Math.abs(srcNpc.x - target.x), Math.abs(srcNpc.z - target.z)) > 32)
+          ) {
+            imp.onLand?.();
+            continue;
+          }
         }
         target.inCombatUntilTick = this.tick + 16;
         target.lastAttackedAtTick = this.tick;
@@ -5212,12 +5727,13 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
   }
 
   private broadcastTickFrames(tickDurationMs: number): void {
-    const onlineCount = this.players.size;
+    const totalOnlineCount = this.players.size;
+    const visibleOnlineCount = this.getVisibleOnlineCount();
     const tick = this.tick;
     const prof = this.profileTicks;
     const t8a0 = prof ? performance.now() : 0;
 
-    this.broadcastStepA(tick, tickDurationMs, onlineCount);
+    this.broadcastStepA(tick, tickDurationMs, visibleOnlineCount, totalOnlineCount);
     const t8b0 = prof ? performance.now() : 0;
     if (this.activeSectorKeys.length === 0) return;
 
@@ -5227,7 +5743,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     if (this.tickMetaDirtyPlayers.length > 0) {
       this.broadcastStepD();
     }
-    if (prof && onlineCount >= 5000) {
+    if (prof && totalOnlineCount >= 5000) {
       const t8end = performance.now();
       console.log(
         `  [P8 tick=${tick} sec=${this.activeSectorKeys.length} chats=${this.tickSectorChats.size}] ` +
@@ -5236,7 +5752,12 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     }
   }
 
-  private broadcastStepA(tick: number, tickDurationMs: number, onlineCount: number): void {
+  private broadcastStepA(
+    tick: number,
+    tickDurationMs: number,
+    visibleOnlineCount: number,
+    totalOnlineCount: number
+  ): void {
     // Reset occupied sector viewer array (reusing array instances for zero-GC)
     const connBySec = this.connectedPlayersBySector;
     for (let i = 0; i < this.activeSectorKeys.length; i++) {
@@ -5247,7 +5768,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
 
     const selfSlab = this.selfTickSlabs[tick & 1];
     const tickMsTenths = Math.min(65535, Math.round(tickDurationMs * 10));
-    const onlineClamped = Math.min(65535, onlineCount);
+    const visibleOnlineClamped = Math.min(65535, visibleOnlineCount);
     const slabLimit = selfSlab.byteLength - 64;
     let selfSlabOff = 0;
     const pubFn = this.publishTopicFn;
@@ -5258,7 +5779,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
 
     for (let pi = 0; pi < pList.length; pi++) {
       const p = pList[pi];
-      if (p.metaSlab !== null && metaVerById[p.id] !== p.metaVersion) {
+      if (!p.spectator && metaVerById[p.id] !== 0 && metaVerById[p.id] !== p.metaVersion) {
         this.tickMetaDirtyPlayers.push(p);
       }
       if (p.isBot || !p.ws) continue;
@@ -5281,11 +5802,15 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       const needsDeltas = hasAnyWorldDeltas && this.playersNeedingWorldDeltas.has(p.id);
       const hasXp = p.pendingXpDrops.length > 0;
       const hasSelfHits = p.pendingSelfHitsplats.length > 0;
+      const viewerOnlineCount = p.isAdmin ? totalOnlineCount : visibleOnlineCount;
 
       // ULTRA-FAST DIRECT IN-SLAB STEADY-STATE v4 S2C_SELF_TICK WRITER (ZERO DataView, FTL-compiled!)
+      // Non-admin normal players stay 100% on the FTL fast-slab receiving visibleOnlineCount!
       if (
         pubFn &&
         p.personalTopic &&
+        !p.spectator &&
+        !(p.isAdmin && this.spectatorCount > 0) &&
         !hasPriv &&
         !needsDeltas &&
         !hasXp &&
@@ -5298,7 +5823,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
           startOff,
           tick,
           tickMsTenths,
-          onlineClamped,
+          visibleOnlineClamped,
           this.multiCombatLut,
           p
         );
@@ -5310,7 +5835,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         p,
         tick,
         tickDurationMs,
-        onlineCount,
+        viewerOnlineCount,
         hasPriv,
         needsDeltas,
         hasXp,
@@ -5354,6 +5879,9 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     selfVitals.skulled = tick < p.skullUntilTick;
     selfVitals.multiCombat = this.isMultiCombat(p.plane, p.x, p.z);
     selfVitals.isAdmin = Boolean(p.isAdmin);
+    selfVitals.spectator = Boolean(p.spectator);
+    selfVitals.flyY = p.spectator ? (p.flyY ?? 0) : undefined;
+    selfVitals.flySpeed = p.spectator ? (p.flySpeed ?? SPECTATOR_DEFAULT_SPEED) : undefined;
     selfVitals.wildernessLevel =
       p.plane === 0 && p.z < WILDERNESS_DITCH_Z ? getWildernessLevel(p.x, p.z, p.plane) : 0;
 
@@ -5654,6 +6182,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     for (let i = 0; i < this.tickMetaDirtyPlayers.length; i++) {
       const p = this.tickMetaDirtyPlayers[i];
       if (!this.players.has(p.id)) continue;
+      if (p.metaSlab !== null && this.metaSlabVersionById[p.id] === p.metaVersion) continue;
       const slab = this.getOrBuildMetaSlab(p);
       const sKey = getSectorKey(p.plane, p.x, p.z);
       let list = this.metaDirtyBySector.get(sKey);
@@ -6013,18 +6542,20 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
 
   sendFriends(player: ServerPlayer): void {
     this.markDirty(player, DirtyFlag.FRIENDS);
+    const viewerIsAdmin = this.isAdminPlayer(player);
     const friends: FriendEntry[] = player.friends.map((username) => {
       const found = this.playersByUsernameLower.get(username.toLowerCase());
-      const online = Boolean(found && !found.isBot);
+      const online = Boolean(found && !found.isBot && (!found.spectator || viewerIsAdmin));
       return { username, online, world: online ? 'World 1' : undefined };
     });
     this.sendJson(player, { t: 'friends_sync', friends, ignores: player.ignores });
   }
 
   private buildFullPlayerSync(player: ServerPlayer): FullPlayerSyncPayload {
+    const viewerIsAdmin = this.isAdminPlayer(player);
     const friends: FriendEntry[] = player.friends.map((username) => {
       const found = this.playersByUsernameLower.get(username.toLowerCase());
-      const online = Boolean(found && !found.isBot);
+      const online = Boolean(found && !found.isBot && (!found.spectator || viewerIsAdmin));
       return { username, online, world: online ? 'World 1' : undefined };
     });
     return {
@@ -6065,9 +6596,16 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       unlockedTracks: player.unlockedTracks,
       homeTpReadyAt: player.homeTpReadyAt,
       lastLoginAt: player.lastLoginAt,
-      onlineCount: this.players.size,
+      onlineCount: viewerIsAdmin ? this.players.size : this.getVisibleOnlineCount(),
       skulled: this.isSkulled(player),
       multiCombat: this.isMultiCombat(player.plane, player.x, player.z),
+      ...(player.spectator
+        ? {
+            spectator: true,
+            flyY: player.flyY ?? 0,
+            flySpeed: player.flySpeed ?? SPECTATOR_DEFAULT_SPEED,
+          }
+        : {}),
     };
   }
 
@@ -6490,6 +7028,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     // Always deliver player's own hitsplat in personal S2C_SELF_TICK even in a 10k hotspot!
     if (event.targetKind === 0) {
       const target = this.players.get(event.targetId);
+      if (target?.spectator) return;
       if (target && !target.isBot && target.pendingSelfHitsplats.length < 8) {
         target.pendingSelfHitsplats.push(event);
       }
@@ -6522,6 +7061,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
   }
 
   queueOverhead(event: OverheadChat, plane: Plane, x: number, z: number): void {
+    if (event.entityKind === 0 && this.players.get(event.entityId)?.spectator) return;
     const secKey = getSectorKey(plane, x, z);
     let bucket = this.tickSectorOverheads.get(secKey);
     if (!bucket) {
@@ -6620,12 +7160,53 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     return len > 0;
   }
 
-  teleportPlayer(player: ServerPlayer, plane: Plane, x: number, z: number): void {
+  teleportPlayer(
+    player: ServerPlayer,
+    plane: Plane,
+    x: number,
+    z: number,
+    clearCombat = false
+  ): void {
     this.dismissOpenModals(player);
     const prevPlane = player.plane;
     const prevX = player.x;
     const prevZ = player.z;
     const planeChanged = prevPlane !== plane;
+    const distMoved = Math.max(Math.abs(x - prevX), Math.abs(z - prevZ));
+    const shouldClearCombat = clearCombat || planeChanged || distMoved > 16;
+
+    // Clear active combat state & old-zone NPC aggro immediately on ladder/stair/portal/zone transitions
+    // so overhead HP bars and combat timers drop cleanly upon arrival (e.g. Tutorial Cavern -> b4 Bank)!
+    if (shouldClearCombat) {
+      const oldAttackerNpcId = player.lastAttackerNpcId;
+      if (oldAttackerNpcId !== null) {
+        const oldNpc = this.npcs.get(oldAttackerNpcId);
+        if (oldNpc && oldNpc.combatTargetPlayerId === player.id) {
+          oldNpc.combatTargetPlayerId = null;
+          oldNpc.inCombatUntilTick = 0;
+        }
+      }
+      const nearbyOldNpcs = this.npcSpatial.queryRadius(
+        prevPlane,
+        prevX,
+        prevZ,
+        24,
+        this.nearbyNpcsScratch
+      );
+      for (let i = 0; i < nearbyOldNpcs.length; i++) {
+        const npc = nearbyOldNpcs[i];
+        if (npc.combatTargetPlayerId === player.id) {
+          npc.combatTargetPlayerId = null;
+          npc.inCombatUntilTick = 0;
+        }
+      }
+      player.inCombatUntilTick = 0;
+      player.lastAttackerNpcId = null;
+      player.lastAttackerPlayerId = null;
+      player.lastAttackedAtTick = 0;
+      player.manualCastSpell = null;
+    }
+
     player.plane = plane;
     player.x = x;
     player.z = z;
@@ -6641,13 +7222,18 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     player.followPlayerId = null;
     player.combatTargetKind = null;
     player.combatTargetId = null;
-    this.playerSpatial.update(player);
-    if (!player.dead) {
-      this.playerOccupancy.move(prevPlane, prevX, prevZ, plane, x, z);
+    if (!player.spectator) {
+      this.playerSpatial.update(player);
+      if (!player.dead) {
+        this.playerOccupancy.move(prevPlane, prevX, prevZ, plane, x, z);
+      }
     }
     this.updatePlayerSector(player);
     if (planeChanged) {
       this.playersNeedingWorldDeltas.add(player.id);
+    }
+    if (player.spectator) {
+      this.sendSpectatorState(player);
     }
     this.markDirty(player, DirtyFlag.STATE);
   }
@@ -6939,8 +7525,16 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     return this.players.size;
   }
 
+  getVisibleOnlineCount(): number {
+    return Math.max(0, this.players.size - this.spectatorCount);
+  }
+
   getHumanCount(): number {
     return this.players.size - this.botManager.count;
+  }
+
+  getVisibleHumanCount(): number {
+    return Math.max(0, this.players.size - this.botManager.count - this.spectatorCount);
   }
 
   getBotCount(): number {
@@ -6952,15 +7546,16 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     const p95 = sorted.length > 0 ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const p99 = sorted.length > 0 ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))] : 0;
     const mem = process.memoryUsage();
-    const humanCount = this.getHumanCount();
+    const visibleHumanCount = this.getVisibleHumanCount();
+    const visibleOnlineCount = this.getVisibleOnlineCount();
     const botCount = this.getBotCount();
     return {
       ok: true,
       status: 'ok',
       tick: this.tick,
       tickMs: TICK_MS,
-      onlineCount: this.players.size,
-      humanCount,
+      onlineCount: visibleOnlineCount,
+      humanCount: visibleHumanCount,
       botCount,
       npcCount: this.npcs.size,
       groundItemCount: this.groundItems.size,
