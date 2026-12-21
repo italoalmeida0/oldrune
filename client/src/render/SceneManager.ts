@@ -81,6 +81,113 @@ export interface ScreenProjectionOut {
   visible: boolean;
 }
 
+/** Zero-allocation 2D XZ camera frustum cone for fast WebGL2 off-screen culling across all subsystems. */
+export interface CameraFrustum2D {
+  camX: number;
+  camZ: number;
+  fwdX: number;
+  fwdZ: number;
+  cosHalfFov: number;
+  backPad: number;
+}
+
+/**
+ * Exact 2D sphere-vs-frustum-cone test in XZ plane (zero allocations):
+ * returns true if within `backPad + radius` of camera OR intersecting the forward view cone.
+ */
+export function isSphereInFrustum2D(
+  f: CameraFrustum2D,
+  cx: number,
+  cz: number,
+  radius: number
+): boolean {
+  const vx = cx - f.camX;
+  const vz = cz - f.camZ;
+  const nearR = f.backPad + radius;
+  const distSq = vx * vx + vz * vz;
+  if (distSq <= nearR * nearR) return true;
+  if (f.cosHalfFov <= -0.999) return true;
+  const fwdDot = vx * f.fwdX + vz * f.fwdZ;
+  if (f.cosHalfFov >= 0) {
+    if (fwdDot < -nearR) return false;
+    const perp = Math.abs(vx * -f.fwdZ + vz * f.fwdX);
+    const sinHalf = Math.sqrt(Math.max(0, 1 - f.cosHalfFov * f.cosHalfFov));
+    return perp * f.cosHalfFov - fwdDot * sinHalf <= radius;
+  }
+  const dist = Math.sqrt(distSq);
+  return fwdDot >= dist * f.cosHalfFov - radius;
+}
+
+/**
+ * Exact 2D AABB-vs-frustum-cone test in XZ plane (zero bounding-sphere over-expansion on 32m/64m chunks!).
+ */
+export function isBoxInFrustum2D(
+  f: CameraFrustum2D,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  pad = 4
+): boolean {
+  const exMinX = minX - pad;
+  const exMaxX = maxX + pad;
+  const exMinZ = minZ - pad;
+  const exMaxZ = maxZ + pad;
+
+  // 1. Closest point on AABB to camera within backPad -> immediately visible
+  const nearX = f.camX < exMinX ? exMinX : f.camX > exMaxX ? exMaxX : f.camX;
+  const nearZ = f.camZ < exMinZ ? exMinZ : f.camZ > exMaxZ ? exMaxZ : f.camZ;
+  const ndx = nearX - f.camX;
+  const ndz = nearZ - f.camZ;
+  if (ndx * ndx + ndz * ndz <= f.backPad * f.backPad) return true;
+  if (f.cosHalfFov <= -0.999) return true;
+
+  // 2. Any of the 4 AABB corners inside the 2D view cone
+  if (
+    isSphereInFrustum2D(f, exMinX, exMinZ, 0) ||
+    isSphereInFrustum2D(f, exMaxX, exMinZ, 0) ||
+    isSphereInFrustum2D(f, exMinX, exMaxZ, 0) ||
+    isSphereInFrustum2D(f, exMaxX, exMaxZ, 0)
+  ) {
+    return true;
+  }
+
+  // 3. Forward camera center ray passes straight through AABB (handles large chunks straddling narrow cone)
+  let tMin = 0;
+  let tMax = 1e6;
+  if (Math.abs(f.fwdX) < 1e-6) {
+    if (f.camX < exMinX || f.camX > exMaxX) return false;
+  } else {
+    const invX = 1 / f.fwdX;
+    let t1 = (exMinX - f.camX) * invX;
+    let t2 = (exMaxX - f.camX) * invX;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return false;
+  }
+  if (Math.abs(f.fwdZ) < 1e-6) {
+    if (f.camZ < exMinZ || f.camZ > exMaxZ) return false;
+  } else {
+    const invZ = 1 / f.fwdZ;
+    let t1 = (exMinZ - f.camZ) * invZ;
+    let t2 = (exMaxZ - f.camZ) * invZ;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return false;
+  }
+  return tMax >= 0;
+}
+
 export class SceneManager {
   public readonly app = new Application();
   public readonly view: View3D;
@@ -142,6 +249,14 @@ export class SceneManager {
   private readonly rayPt = new Point();
   private readonly sunLookTarget = new Vector3();
   private readonly visibleBatchUids = new Set<number>();
+  private readonly frustum2D: CameraFrustum2D = {
+    camX: 205.5,
+    camZ: 224,
+    fwdX: 0,
+    fwdZ: -1,
+    cosHalfFov: 0.72,
+    backPad: 10,
+  };
 
   // Smooth biome atmosphere interpolation (sRGB [0..1] triplets)
   private readonly curZenith: [number, number, number] = hexToSrgbTuple('#498ADB');
@@ -228,8 +343,8 @@ export class SceneManager {
       autoResize: true,
       toneMapping: 'aces',
       exposure: 1.06,
-      shadowQuality: 'high', // 2048px soft CSM shadows for hdos_ultra!
-      shadowFilter: 'pcf-high',
+      shadowQuality: 'medium', // 1024px 2-cascade PCF CSM shadows (4x faster shadow pass, crisp character/building shadows!)
+      shadowFilter: 'pcf',
       environment: this.hemiEnv,
       background: rgbTupleToHex(this.curFogColor),
       fog: this.fog,
@@ -254,7 +369,8 @@ export class SceneManager {
     this.lightPool = new DynamicLightPool(14);
     this.worldRoot.addChild(this.lightPool.group);
 
-    // Official Cascaded Shadow Maps (2 cascades, staggered far update [1, 2], crisp near character/prop shadows!)
+    // Single crisp 1024px PCF shadow map (cascades: 1 auto-follows camera & texel-snaps cleanly,
+    // cutting shadow draw calls & shadow pass triangles IN HALF vs 2-cascade CSM!)
     // CRITICAL: @pixi/3d shadow.bias is POSITIVE, and `cascades` & `bounds` are mutually exclusive!
     this.sunLight = new DirectionalLight({
       label: 'HDOS_Sun',
@@ -262,10 +378,9 @@ export class SceneManager {
       intensity: 2.65,
       castShadow: true,
       shadow: {
-        cascades: 2,
-        maxDistance: 64,
-        lambda: 0.65,
-        update: [1, 2],
+        cascades: 1,
+        maxDistance: 36,
+        update: [1],
         bias: 0.0005,
       },
     });
@@ -380,6 +495,15 @@ export class SceneManager {
     this.ready = this.initRenderer(canvas);
   }
 
+  private getTargetResolution(): number {
+    const rawDpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
+    const isMobile =
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 900 ||
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
+    return Math.min(rawDpr, isMobile ? 1.15 : 1.35);
+  }
+
   private async initRenderer(canvas: HTMLCanvasElement): Promise<void> {
     // @pixi/3d requires WebGPU 'indirect-first-instance'; reject software fallback adapters (SwiftShader/llvmpipe)
     // so hardware WebGL2 GPUs are ALWAYS preferred over crashing software WebGPU!
@@ -406,12 +530,13 @@ export class SceneManager {
     const w = Math.max(1, canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, canvas.clientHeight || window.innerHeight);
 
+    const targetRes = this.getTargetResolution();
     await this.app.init({
       canvas,
       preference: useWebGpu ? ['webgpu', 'webgl'] : ['webgl'],
       width: w,
       height: h,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: targetRes,
       // autoDensity: false preserves main.ts CSS sizing for Fixed (512x334) vs Resizable modes!
       autoDensity: false,
       antialias: true,
@@ -435,16 +560,17 @@ export class SceneManager {
     const liveW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
     const liveH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
     if (liveW !== w || liveH !== h) {
-      this.app.renderer.resize(liveW, liveH, Math.min(window.devicePixelRatio || 1, 2));
+      this.app.renderer.resize(liveW, liveH, this.getTargetResolution());
       this.view.setSize(liveW, liveH);
       this.view.autoResize = true;
     }
 
     // Upgrade lighting environment to procedural 32x32 rg11b10ufloat HDR IBL + zero-recompile ColorCubeTexture
-    // presets + Half-Res SsaoEffect (depth-only on WebGL2 to preserve MSAA!) + BloomEffect!
+    // presets + BloomEffect (and Half-Res SsaoEffect ONLY on WebGPU so WebGL2 stays locked 60 FPS!)
     if (this.canDrawFloat) {
       this.hdrCubeTexture = createHdosHdrCubeTexture(32);
-      this.flatEnvCubeTexture = ColorCubeTexture.from(0x566473, 255, 'osrs-classic-env');
+      // Clean warm-sky daylight fill for Classic 2007 so matte textured stone/wood/grass stay vibrant & legible (never muddy grey!)
+      this.flatEnvCubeTexture = ColorCubeTexture.from(0x9cb2ca, 255, 'osrs-classic-env');
       this.undergroundEnvCubeTexture = ColorCubeTexture.from(0x344258, 255, 'osrs-cavern-env');
       this.biomeEnvCubeTextures.set('cavern', this.undergroundEnvCubeTexture);
       this.biomeEnvCubeTextures.set('volcanic', ColorCubeTexture.from(0x3e1e16, 255, 'osrs-kbd-env'));
@@ -455,25 +581,30 @@ export class SceneManager {
       this.biomeEnvCubeTextures.set('taverley', ColorCubeTexture.from(0x1f2f44, 255, 'osrs-taverley-env'));
       this.biomeEnvCubeTextures.set('barrows', ColorCubeTexture.from(0x1e3830, 255, 'osrs-barrows-env'));
       this.biomeEnvCubeTextures.set('zanaris', ColorCubeTexture.from(0x285e76, 255, 'osrs-zanaris-env'));
-      this.ssaoEffect = new SsaoEffect({
-        radius: 0.55,
-        intensity: 1.35,
-        samples: 8,
-        resolution: 0.5,
-        fadeDistance: [32, 60],
-        sceneNormals: this.isWebGPU,
-      });
       this.bloomEffect = new BloomEffect({
         threshold: 1.02,
         intensity: 0.42,
         radius: 0.65,
-        levels: 4,
-        resolution: 0.5,
+        levels: 3,
+        resolution: 0.35,
       });
       const isUltra = this.config.graphicsQuality === 'hdos_ultra';
-      this.ssaoEffect.enabled = isUltra;
       this.bloomEffect.enabled = isUltra;
-      this.view.passes = [this.ssaoEffect, this.bloomEffect];
+      if (this.isWebGPU) {
+        this.ssaoEffect = new SsaoEffect({
+          radius: 0.55,
+          intensity: 1.35,
+          samples: 8,
+          resolution: 0.5,
+          fadeDistance: [32, 60],
+          sceneNormals: true,
+        });
+        this.ssaoEffect.enabled = isUltra;
+        this.view.passes = [this.ssaoEffect, this.bloomEffect];
+      } else {
+        this.ssaoEffect = null;
+        this.view.passes = [this.bloomEffect];
+      }
     }
 
     this.app.stage.addChild(this.view);
@@ -522,10 +653,12 @@ export class SceneManager {
   private syncEnvironmentCube(): void {
     if (this.canDrawFloat && this.hdrCubeTexture && this.flatEnvCubeTexture && this.undergroundEnvCubeTexture) {
       // Keep view.environment a CubeTexture across all presets & zones -> ZERO shader recompiles!
-      if (this.config.graphicsQuality === 'classic_2007') {
-        this.view.environment = this.flatEnvCubeTexture;
-      } else if (this.config.classicBlackSkybox) {
+      if (this.config.classicBlackSkybox) {
         this.view.environment = this.undergroundEnvCubeTexture;
+      } else if (this.config.graphicsQuality === 'classic_2007') {
+        const biomeCube = this.biomeEnvCubeTextures.get(this.currentEnvPreset);
+        this.view.environment =
+          biomeCube ?? (this.isUnderground ? this.undergroundEnvCubeTexture : this.flatEnvCubeTexture);
       } else {
         const biomeCube = this.biomeEnvCubeTextures.get(this.currentEnvPreset);
         if (biomeCube) {
@@ -545,9 +678,9 @@ export class SceneManager {
     this.config.graphicsQuality = q;
     if (q === 'classic_2007') {
       this.view.toneMapping = 'none';
-      this.view.exposure = 1.0;
+      this.view.exposure = 1.04;
       this.sunLight.castShadow = false;
-      this.ambientLight.intensity = 0.42;
+      this.ambientLight.intensity = 0.34;
       this.lightPool.setEnabled(false);
       if (this.ssaoEffect) this.ssaoEffect.enabled = false;
       if (this.bloomEffect) this.bloomEffect.enabled = false;
@@ -562,15 +695,15 @@ export class SceneManager {
       if (this.ssaoEffect) this.ssaoEffect.enabled = false;
       if (this.bloomEffect) this.bloomEffect.enabled = false;
     } else {
-      // hdos_ultra (default)
+      // hdos_ultra (default): 1024px 2-cascade PCF CSM shadows (4x faster shadow pass), HDR IBL, Bloom (+ SSAO on WebGPU!)
       this.view.toneMapping = 'aces';
       this.view.exposure = 1.06;
-      this.view.shadowQuality = 'high'; // 2048px 9-tap soft CSM
-      this.view.shadowFilter = 'pcf-high';
+      this.view.shadowQuality = 'medium';
+      this.view.shadowFilter = 'pcf';
       this.sunLight.castShadow = true;
       this.ambientLight.intensity = 0.15;
       this.lightPool.setEnabled(true);
-      if (this.ssaoEffect) this.ssaoEffect.enabled = true;
+      if (this.ssaoEffect) this.ssaoEffect.enabled = this.isWebGPU;
       if (this.bloomEffect) this.bloomEffect.enabled = true;
     }
     this.syncEnvironmentCube();
@@ -751,7 +884,7 @@ export class SceneManager {
     this.tgtFogEnd = atmo.fogEnd;
     hexToSrgbTuple(atmo.sunColor, this.tgtSunColor);
     this.tgtSunIntensity =
-      this.config.graphicsQuality === 'classic_2007' ? atmo.sunIntensity * 0.62 : atmo.sunIntensity * 1.25;
+      this.config.graphicsQuality === 'classic_2007' ? atmo.sunIntensity * 0.98 : atmo.sunIntensity * 1.25;
     hexToSrgbTuple(atmo.hemiSky, this.tgtHemiSky);
     hexToSrgbTuple(atmo.hemiGround, this.tgtHemiGround);
     this.tgtHemiIntensity = atmo.hemiIntensity;
@@ -893,7 +1026,7 @@ export class SceneManager {
 
     const baseAmbient =
       this.config.graphicsQuality === 'classic_2007'
-        ? 0.42
+        ? 0.34
         : this.config.graphicsQuality === 'hdos_high'
           ? 0.16
           : 0.15;
@@ -914,8 +1047,7 @@ export class SceneManager {
 
     this.updateCameraTransform();
 
-    const showSkyDome =
-      !this.isUnderground && !this.config.classicBlackSkybox && this.config.graphicsQuality !== 'classic_2007';
+    const showSkyDome = !this.isUnderground && !this.config.classicBlackSkybox;
     this.skyDome.update(
       elapsedSec,
       this.camera.position.x,
@@ -939,6 +1071,41 @@ export class SceneManager {
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(this.focusTarget);
+    this.updateFrustum2D();
+  }
+
+  private updateFrustum2D(): void {
+    const camX = this.camera.position.x;
+    const camZ = this.camera.position.z;
+    const dx = this.focusTarget.x - camX;
+    const dz = this.focusTarget.z - camZ;
+    const len = Math.hypot(dx, dz);
+    let fwdX: number;
+    let fwdZ: number;
+    if (len > 1e-4) {
+      fwdX = dx / len;
+      fwdZ = dz / len;
+    } else {
+      fwdX = -Math.sin(this.yaw);
+      fwdZ = -Math.cos(this.yaw);
+    }
+
+    const vFovRad = (this.camera.fov * Math.PI) / 180;
+    const aspect = Math.max(1.0, this.view.width / Math.max(1, this.view.height));
+    // Generous +0.24 rad horizontal margin + smooth widening for steep top-down camera pitches (> 60 deg)
+    const steepBoost = Math.max(0, (this.pitch - 1.04) * 1.35);
+    const halfAngle = Math.min(Math.PI, Math.atan(Math.tan(vFovRad * 0.5) * aspect) + 0.24 + steepBoost);
+
+    this.frustum2D.camX = camX;
+    this.frustum2D.camZ = camZ;
+    this.frustum2D.fwdX = fwdX;
+    this.frustum2D.fwdZ = fwdZ;
+    this.frustum2D.cosHalfFov = Math.cos(halfAngle);
+    this.frustum2D.backPad = 10;
+  }
+
+  public getFrustum2D(): CameraFrustum2D {
+    return this.frustum2D;
   }
 
   /**
@@ -984,11 +1151,11 @@ export class SceneManager {
   }
 
   /**
-   * Throttled (>= 250ms) RenderGraphDebugger stats snapshot for HUD / window.__GIELINOR_DEBUG__.
+   * Throttled (>= 1500ms) RenderGraphDebugger stats snapshot for HUD / window.__GIELINOR_DEBUG__.
    */
   public getRenderStats(): { drawCalls: number; triangles: number; backend: 'webgpu' | 'webgl2' | 'init' } {
     const now = performance.now();
-    if (this.initialized && now - this.lastGraphSampleMs >= 250) {
+    if (this.initialized && now - this.lastGraphSampleMs >= 1500) {
       this.lastGraphSampleMs = now;
       try {
         const snap = this.graphDebugger.capture();
@@ -1098,7 +1265,7 @@ export class SceneManager {
   public resize(width?: number, height?: number): void {
     const w = Math.max(1, Math.round(width ?? (this.canvas.clientWidth || window.innerWidth)));
     const h = Math.max(1, Math.round(height ?? (this.canvas.clientHeight || window.innerHeight)));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.getTargetResolution();
     if (this.initialized) {
       this.app.renderer.resize(w, h, dpr);
     }

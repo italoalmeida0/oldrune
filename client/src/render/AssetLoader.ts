@@ -794,6 +794,29 @@ function createNpcFallback(modelId: string): NpcModelAsset {
   };
 }
 
+const MAX_CONCURRENT_GLB_DECODES = 3; // Strict <= 4 concurrent GLB parses + macrotask yield prevents 1-2s boot freeze!
+const PRELOAD_CONCURRENCY = 2; // Background preloadCore uses 2 slots, keeping 1 slot immediately open for on-demand visible models!
+
+function yieldMacrotask(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+function computeFastSourceBounds(source: Scene3DSource): Box {
+  const bounds = new Box();
+  const geos = source.geometries;
+  for (let g = 0; g < geos.length; g++) {
+    const prims = geos[g];
+    if (!prims) continue;
+    for (let p = 0; p < prims.length; p++) {
+      const b = prims[p]?.bounds3D;
+      if (b && !b.isEmpty()) bounds.union(b);
+    }
+  }
+  return bounds;
+}
+
 export class AssetLoader {
   private humanAsset: HumanBaseAsset;
   private humanPromise: Promise<HumanBaseAsset> | null = null;
@@ -811,6 +834,31 @@ export class AssetLoader {
 
   private readonly npcModels = new Map<string, NpcModelAsset>();
   private readonly npcPromises = new Map<string, Promise<NpcModelAsset>>();
+
+  // Global FIFO decode semaphore so on-demand + preloadCore GLB parses never clump into a 1s main-thread stall!
+  private activeGlbDecodes = 0;
+  private readonly glbDecodeWaiters: (() => void)[] = [];
+
+  private async runWithGlbDecodeSlot<T>(fn: () => Promise<T>, highPriority = false): Promise<T> {
+    if (this.activeGlbDecodes >= MAX_CONCURRENT_GLB_DECODES) {
+      await new Promise<void>((resolve) => {
+        if (highPriority) {
+          this.glbDecodeWaiters.unshift(resolve);
+        } else {
+          this.glbDecodeWaiters.push(resolve);
+        }
+      });
+    }
+    this.activeGlbDecodes++;
+    try {
+      return await fn();
+    } finally {
+      await yieldMacrotask();
+      this.activeGlbDecodes--;
+      const next = this.glbDecodeWaiters.shift();
+      if (next) next();
+    }
+  }
 
   private charManifest: CharacterManifest | null = null;
   private manifestPromise: Promise<void> | null = null;
@@ -875,6 +923,7 @@ export class AssetLoader {
       await this.loadManifests();
       try {
         const source = await Assets.load<Scene3DSource>('/assets/models/characters/human_base.glb');
+        await yieldMacrotask();
         for (let i = 0; i < source.materials.length; i++) {
           normalizeGltfMaterial(source.materials[i]);
         }
@@ -884,6 +933,7 @@ export class AssetLoader {
           filter: (lbl) => lbl === 'Body_Torso',
           bakeMaterialColor: false,
         });
+        await yieldMacrotask();
         const tier2HeadSkinGeometry = bakeStaticFromSource(source, {
           filter: (lbl) => lbl !== 'Body_Torso',
           bakeMaterialColor: true,
@@ -922,6 +972,7 @@ export class AssetLoader {
       await this.loadManifests();
       try {
         const source = await Assets.load<Scene3DSource>('/assets/models/characters/equipment_pack.glb');
+        await yieldMacrotask();
         this.equipSource = source;
         const manifestItems = this.charManifest?.equipmentPack?.items ?? {};
 
@@ -976,19 +1027,20 @@ export class AssetLoader {
       isFallback: true,
     };
     this.worldModels.set(modelId, fb);
-    void this.loadWorldModel(modelId);
+    void this.loadWorldModel(modelId, true);
     return fb;
   }
 
-  public async loadWorldModel(modelId: string): Promise<WorldModelAsset> {
+  public async loadWorldModel(modelId: string, highPriority = false): Promise<WorldModelAsset> {
     const cached = this.worldModels.get(modelId);
     if (cached && !cached.isFallback) return cached;
     const inflight = this.worldPromises.get(modelId);
     if (inflight) return inflight;
 
-    const promise = (async () => {
+    const promise = this.runWithGlbDecodeSlot(async () => {
       try {
         const source = await Assets.load<Scene3DSource>(`/assets/models/world/${modelId}.glb`);
+        await yieldMacrotask();
         const swayBit = resolvePropSwayBit(modelId);
         const animateEmissiveFlame = FLAME_ANIM_MODELS.has(modelId);
         const organicTintMode = resolveOrganicTintMode(modelId);
@@ -1013,7 +1065,7 @@ export class AssetLoader {
       } finally {
         this.worldPromises.delete(modelId);
       }
-    })();
+    }, highPriority);
 
     this.worldPromises.set(modelId, promise);
     return promise;
@@ -1023,20 +1075,21 @@ export class AssetLoader {
     if (this.itemDropModels.has(dropId)) {
       return this.itemDropModels.get(dropId) ?? null;
     }
-    void this.loadItemDropModel(dropId);
+    void this.loadItemDropModel(dropId, true);
     return null;
   }
 
-  public async loadItemDropModel(dropId: string): Promise<WorldModelAsset | null> {
+  public async loadItemDropModel(dropId: string, highPriority = false): Promise<WorldModelAsset | null> {
     if (this.itemDropModels.has(dropId)) {
       return this.itemDropModels.get(dropId) ?? null;
     }
     const inflight = this.itemDropPromises.get(dropId);
     if (inflight) return inflight;
 
-    const promise = (async () => {
+    const promise = this.runWithGlbDecodeSlot(async () => {
       try {
         const source = await Assets.load<Scene3DSource>(`/assets/models/items/${dropId}.glb`);
+        await yieldMacrotask();
         const { parts, bounds } = extractSourceParts(source, { doubleSided: true });
         const asset: WorldModelAsset = {
           id: dropId,
@@ -1054,7 +1107,7 @@ export class AssetLoader {
       } finally {
         this.itemDropPromises.delete(dropId);
       }
-    })();
+    }, highPriority);
 
     this.itemDropPromises.set(dropId, promise);
     return promise;
@@ -1066,37 +1119,55 @@ export class AssetLoader {
 
     const fb = createNpcFallback(modelId);
     this.npcModels.set(modelId, fb);
-    void this.loadNpcModel(modelId);
+    void this.loadNpcModel(modelId, true);
     return fb;
   }
 
-  public async loadNpcModel(modelId: string): Promise<NpcModelAsset> {
+  public async loadNpcModel(modelId: string, highPriority = false): Promise<NpcModelAsset> {
     const cached = this.npcModels.get(modelId);
     if (cached && !cached.isFallback) return cached;
     const inflight = this.npcPromises.get(modelId);
     if (inflight) return inflight;
 
-    const promise = (async () => {
+    const promise = this.runWithGlbDecodeSlot(async () => {
       try {
         const source = await Assets.load<Scene3DSource>(`/assets/models/npcs/${modelId}.glb`);
+        await yieldMacrotask();
         for (let i = 0; i < source.materials.length; i++) {
           normalizeGltfMaterial(source.materials[i]);
         }
         const clipNames = new Set<string>(Object.keys(source.animations));
-        const { parts, bounds } = extractSourceParts(source, { doubleSided: false });
-        const staticGeometry = bakeStaticFromSource(source, { bakeMaterialColor: true });
-        const staticMaterial = createHdosPbrMaterial({
-          label: `NpcStatic_${modelId}`,
-          vertexColors: true,
-        });
+        const bounds = computeFastSourceBounds(source);
+        // Lazy-bake staticGeometry & parts ONLY if ever needed (100% of visible AOI NPCs use rigged BonePit Model3Ds!)
+        let lazyStaticGeo: Geometry3D | null = null;
+        let lazyStaticMat: Material3D | null = null;
+        let lazyParts: ExtractedMeshPart[] | null = null;
 
         const asset: NpcModelAsset = {
           id: modelId,
           source,
           clipNames,
-          staticGeometry,
-          staticMaterial,
-          parts,
+          get staticGeometry(): Geometry3D {
+            if (!lazyStaticGeo) {
+              lazyStaticGeo = bakeStaticFromSource(source, { bakeMaterialColor: true });
+            }
+            return lazyStaticGeo;
+          },
+          get staticMaterial(): Material3D {
+            if (!lazyStaticMat) {
+              lazyStaticMat = createHdosPbrMaterial({
+                label: `NpcStatic_${modelId}`,
+                vertexColors: true,
+              });
+            }
+            return lazyStaticMat;
+          },
+          get parts(): ExtractedMeshPart[] {
+            if (!lazyParts) {
+              lazyParts = extractSourceParts(source, { doubleSided: false }).parts;
+            }
+            return lazyParts;
+          },
           bounds,
           isFallback: false,
         };
@@ -1108,7 +1179,7 @@ export class AssetLoader {
       } finally {
         this.npcPromises.delete(modelId);
       }
-    })();
+    }, highPriority);
 
     this.npcPromises.set(modelId, promise);
     return promise;
@@ -1132,21 +1203,32 @@ export class AssetLoader {
       this.loadHumanBase().finally(bump),
       this.loadEquipmentPack().finally(bump),
     ]);
+    await yieldMacrotask();
 
-    const tasks: (() => Promise<unknown>)[] = [
-      ...worldList.map((id) => () => this.loadWorldModel(id).finally(bump)),
-      ...npcList.map((id) => () => this.loadNpcModel(id).finally(bump)),
+    // Load active/already-requested models first, then trickle remaining continent models at <= 2 background concurrency (3 global cap)!
+    const prioritizedWorld = [
+      ...worldList.filter((id) => this.worldModels.has(id)),
+      ...worldList.filter((id) => !this.worldModels.has(id)),
+    ];
+    const prioritizedNpcs = [
+      ...npcList.filter((id) => this.npcModels.has(id)),
+      ...npcList.filter((id) => !this.npcModels.has(id)),
     ];
 
-    const CONCURRENCY = 8;
+    const tasks: (() => Promise<unknown>)[] = [
+      ...prioritizedWorld.map((id) => () => this.loadWorldModel(id, false).finally(bump)),
+      ...prioritizedNpcs.map((id) => () => this.loadNpcModel(id, false).finally(bump)),
+    ];
+
     let cursor = 0;
     const workers: Promise<void>[] = [];
-    for (let w = 0; w < CONCURRENCY; w++) {
+    for (let w = 0; w < PRELOAD_CONCURRENCY; w++) {
       workers.push(
         (async () => {
           while (cursor < tasks.length) {
             const idx = cursor++;
             await tasks[idx]();
+            await yieldMacrotask();
           }
         })()
       );

@@ -528,10 +528,10 @@ function buildSkillGuides(): Record<string, { summary: string; tips: string; cat
   const smithingTiers: SkillGuideEntry[] = [
     { lvl: 1, itemId: 'bronze_platebody', label: 'Bronze Gear (Lvl 1–18, 12.5 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'bronze_bar').length} forgeable pieces` },
     { lvl: 15, itemId: 'iron_platebody', label: 'Iron Gear (Lvl 15–33, 25 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'iron_bar').length} forgeable pieces` },
-    { lvl: 30, itemId: 'steel_platebody', label: 'Steel Gear (Lvl 30–48, 37.5 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'steel_bar').length} forgeable pieces` },
-    { lvl: 50, itemId: 'mithril_platebody', label: 'Mithril Gear (Lvl 50–68, 50 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'mithril_bar').length} forgeable pieces` },
-    { lvl: 70, itemId: 'adamant_platebody', label: 'Adamant Gear (Lvl 70–88, 62.5 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'adamantite_bar').length} forgeable pieces` },
-    { lvl: 85, itemId: 'rune_platebody', label: 'Rune Gear (Lvl 85–99, 75 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'runite_bar').length} forgeable pieces` },
+    { lvl: 25, itemId: 'steel_platebody', label: 'Steel Gear (Lvl 25–39, 37.5 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'steel_bar').length} forgeable pieces` },
+    { lvl: 35, itemId: 'mithril_platebody', label: 'Mithril Gear (Lvl 35–44, 50 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'mithril_bar').length} forgeable pieces` },
+    { lvl: 42, itemId: 'adamant_platebody', label: 'Adamant Gear (Lvl 42–49, 62.5 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'adamantite_bar').length} forgeable pieces` },
+    { lvl: 50, itemId: 'rune_platebody', label: 'Rune Gear (Lvl 50–63, 75 XP/bar)', sub: `${SMITHING_RECIPES.filter((r) => r.barItemId === 'runite_bar').length} forgeable pieces` },
   ];
 
   const miningEntries: SkillGuideEntry[] = Object.values(MINING_ROCKS)
@@ -780,16 +780,16 @@ function buildSkillGuides(): Record<string, { summary: string; tips: string; cat
       categories: [{ name: 'Crafting Recipes', entries: craftingEntries.slice(0, 45) }],
     },
     smithing: {
-      summary: 'Smelt raw ores into metallic bars at any Furnace, then hammer bars into full weapons and armour on an Anvil.',
-      tips: 'Varrock West Bank -> Varrock Anvils is the fastest classic Smithing loop; complete The Knight’s Sword for a huge early 12,725 XP jump!',
+      summary: 'Smelt raw ores into metallic bars at any Furnace, then hammer bars into full weapons and armour on an Anvil (Runite gear unlocks smoothly from Level 50 to 63!).',
+      tips: 'Varrock West Bank -> Varrock Anvils is the fastest classic Smithing loop; complete The Knight’s Sword for a huge early 12,725 XP jump, and reach Level 50–63 to smelt and forge full Runite gear!',
       categories: [
         { name: 'Furnace Smelting', entries: smeltingEntries },
         { name: 'Anvil Smithing Tiers', entries: smithingTiers },
       ],
     },
     mining: {
-      summary: 'Extract Rune Essence, Clay, Copper, Tin, Iron, Silver, Coal, Gold, Mithril, Adamantite, Blurite, Barronite, and Runite ore!',
-      tips: 'Upgrade your pickaxe at Nurmof’s shop inside the Dwarven Mine; enter the Mining Guild at Level 60 for dense Coal, Mithril & Adamant veins.',
+      summary: 'Extract Rune Essence, Clay, Copper, Tin, Iron, Silver, Coal, Gold, Mithril (Lvl 40), Adamantite (Lvl 45), Blurite, Barronite, and Runite ore (Lvl 50)!',
+      tips: 'Upgrade your pickaxe at Nurmof’s shop inside the Dwarven Mine; mine Mithril at Level 40, Adamantite at Level 45, and Runite ore in the deep Wilderness starting at Level 50!',
       categories: [
         { name: 'Minable Rocks', entries: miningEntries },
         {

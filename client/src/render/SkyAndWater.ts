@@ -967,7 +967,7 @@ float waterWaveHeight(vec2 p, float t) {
 
 export const classicWaterBit: ShaderBit = {
   name: 'osrsClassicWater',
-  interStage: { vWaveLift: 'f32' },
+  interStage: { vWaveLift: 'f32', vShore: 'f32', vMurky: 'f32' },
   bindings: {
     material: { elapsedTime: 'f32' },
   },
@@ -975,32 +975,71 @@ export const classicWaterBit: ShaderBit = {
     vertex: {
       afterTransform: /* wgsl */ `{
   let t = material.elapsedTime;
+  let shore = clamp(normal.x, 0.0, 1.0);
+  let murky = clamp(normal.z, 0.0, 1.0);
   let w1 = sin(worldPosition.x * 1.15 + t * 1.85) * cos(worldPosition.z * 0.95 + t * 1.35);
   let w2 = sin((worldPosition.x - worldPosition.z) * 0.72 + t * 2.3);
-  let wave = (w1 * 0.045 + w2 * 0.025);
+  let wave = (w1 * 0.042 + w2 * 0.022) * (1.0 - shore * 0.72);
   worldPosition.y += wave;
   clipPosition = camera.uViewProjectionMatrix * worldPosition;
   output.vWaveLift = wave;
+  output.vShore = shore;
+  output.vMurky = murky;
 }`,
     },
     fragment: {
-      material: '{ albedo *= (1.0 + input.vWaveLift * 2.1); alpha = 0.88; }',
+      material: /* wgsl */ `{
+  let p = input.vPosition.xz;
+  let t = material.elapsedTime;
+  let shore = input.vShore;
+  let murky = input.vMurky;
+  // Crisp animated 2007 classic water ripple texture bands + gentle shoreline turquoise lift!
+  let r1 = sin(p.x * 3.1 + p.y * 1.9 + t * 2.2) * cos(p.x * 1.7 - p.y * 2.8 - t * 1.7);
+  let r2 = sin(p.x * 5.4 - p.y * 4.2 + t * 2.9);
+  let ripple = smoothstep(0.32, 0.88, r1 * 0.6 + r2 * 0.4) * (1.0 - murky * 0.55);
+  let shallowTint = mix(vec3<f32>(1.04, 1.16, 1.24), vec3<f32>(0.96, 1.04, 0.98), murky);
+  var col = albedo * mix(vec3<f32>(0.92, 1.02, 1.12), shallowTint, smoothstep(0.12, 0.85, shore));
+  col *= (1.06 + input.vWaveLift * 2.4 + ripple * 0.24);
+  let foam = smoothstep(0.76, 0.94, shore) * (1.0 - smoothstep(0.95, 0.995, shore)) * (1.0 - murky * 0.75);
+  col = mix(col, vec3<f32>(0.78, 0.90, 0.96), foam * 0.34);
+  albedo = col;
+  alpha = mix(0.86, 0.93, murky) * (1.0 - smoothstep(0.88, 0.995, shore) * 0.28);
+}`,
     },
   },
   gl: {
     vertex: {
       afterTransform: /* glsl */ `{
   float t = material.elapsedTime;
+  float shore = clamp(normal.x, 0.0, 1.0);
+  float murky = clamp(normal.z, 0.0, 1.0);
   float w1 = sin(worldPosition.x * 1.15 + t * 1.85) * cos(worldPosition.z * 0.95 + t * 1.35);
   float w2 = sin((worldPosition.x - worldPosition.z) * 0.72 + t * 2.3);
-  float wave = (w1 * 0.045 + w2 * 0.025);
+  float wave = (w1 * 0.042 + w2 * 0.022) * (1.0 - shore * 0.72);
   worldPosition.y += wave;
   gl_Position = uViewProjectionMatrix * worldPosition;
   vWaveLift = wave;
+  vShore = shore;
+  vMurky = murky;
 }`,
     },
     fragment: {
-      material: '{ albedo *= (1.0 + vWaveLift * 2.1); alpha = 0.88; }',
+      material: /* glsl */ `{
+  vec2 p = vPosition.xz;
+  float t = material.elapsedTime;
+  float shore = vShore;
+  float murky = vMurky;
+  float r1 = sin(p.x * 3.1 + p.y * 1.9 + t * 2.2) * cos(p.x * 1.7 - p.y * 2.8 - t * 1.7);
+  float r2 = sin(p.x * 5.4 - p.y * 4.2 + t * 2.9);
+  float ripple = smoothstep(0.32, 0.88, r1 * 0.6 + r2 * 0.4) * (1.0 - murky * 0.55);
+  vec3 shallowTint = mix(vec3(1.04, 1.16, 1.24), vec3(0.96, 1.04, 0.98), murky);
+  vec3 col = albedo * mix(vec3(0.92, 1.02, 1.12), shallowTint, smoothstep(0.12, 0.85, shore));
+  col *= (1.06 + vWaveLift * 2.4 + ripple * 0.24);
+  float foam = smoothstep(0.76, 0.94, shore) * (1.0 - smoothstep(0.95, 0.995, shore)) * (1.0 - murky * 0.75);
+  col = mix(col, vec3(0.78, 0.90, 0.96), foam * 0.34);
+  albedo = col;
+  alpha = mix(0.86, 0.93, murky) * (1.0 - smoothstep(0.88, 0.995, shore) * 0.28);
+}`,
     },
   },
 };
@@ -1060,8 +1099,9 @@ export function createClassicWaterMaterial(): ClassicWaterMaterialHandle {
     flatShading: true,
     alphaMode: 'blend',
     alpha: 0.88,
-    roughness: 0.95,
+    roughness: 0.92,
     metallic: 0.0,
+    specular: { factor: 0.05 },
     fog: true,
     extraBits: [classicWaterBit],
   });

@@ -151,6 +151,8 @@ export class HudManager {
   private readonly minimapAnchor: HTMLDivElement;
   private readonly sidePanelAnchor: HTMLDivElement;
   private readonly chatboxAnchor: HTMLDivElement;
+  private readonly worldPrepPill: HTMLDivElement;
+  private readonly worldPrepTextEl: HTMLSpanElement;
 
   private settings: HudSettings;
   private playerState: FullPlayerSyncPayload | null = null;
@@ -210,6 +212,19 @@ export class HudManager {
 
     this.shell.appendChild(this.fixedFrame);
     this.root.appendChild(this.shell);
+
+    // Subtle non-blocking background world-preparation status pill (shown on login screen while worker builds)
+    this.worldPrepPill = document.createElement('div');
+    this.worldPrepPill.className = 'osrs-world-prep-pill hidden';
+    this.worldPrepPill.setAttribute('role', 'status');
+    this.worldPrepPill.setAttribute('aria-live', 'polite');
+    const prepSpinner = document.createElement('span');
+    prepSpinner.className = 'osrs-world-prep-gem';
+    this.worldPrepTextEl = document.createElement('span');
+    this.worldPrepTextEl.textContent = 'Preparing 3D world...';
+    this.worldPrepPill.appendChild(prepSpinner);
+    this.worldPrepPill.appendChild(this.worldPrepTextEl);
+    this.root.appendChild(this.worldPrepPill);
 
     // 1. Top-Left Hover Tooltip & Right-Click "Choose Option" Context Menu
     this.contextMenu = new ContextMenu(this.fixedFrame, this.root);
@@ -571,9 +586,18 @@ export class HudManager {
   // =========================================================================
   // WORLD MAP & LOGIN / WELCOME / MAKEOVER FLOW
   // =========================================================================
-  setWorldMap(map: WorldMapData): void {
-    this.minimap.setWorldMap(map);
-    this.worldMap.setWorldMap(map);
+  setWorldMap(map: WorldMapData, prebakedMinimapRgba?: readonly Uint8ClampedArray[]): void {
+    this.minimap.setWorldMap(map, prebakedMinimapRgba);
+    this.worldMap.setWorldMap(map, prebakedMinimapRgba);
+  }
+
+  setWorldPrepStatus(message: string | null): void {
+    if (!message) {
+      this.worldPrepPill.classList.add('hidden');
+      return;
+    }
+    this.worldPrepTextEl.textContent = message;
+    this.worldPrepPill.classList.remove('hidden');
   }
 
   showLoginScreen(

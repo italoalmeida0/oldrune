@@ -1783,7 +1783,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         username: session.username,
         displayName: session.username,
         rights: 0,
-        isAdmin: process.env.OSRS_LOADTEST === '1',
+        isAdmin: false,
         mutedUntil: 0,
         godMode: false,
         isBot: false,
@@ -2148,6 +2148,9 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     if (!player) return;
 
     if (!player.ephemeral && !player.isBot && !player.dead && this.tick < player.inCombatUntilTick) {
+      if (player.ws === null && player.xLogUntilTick > 0) {
+        return;
+      }
       if (player.ws && player.ws.unsubscribe) {
         try {
           if (player.sectorTopic) player.ws.unsubscribe(player.sectorTopic);
@@ -2163,6 +2166,46 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     }
 
     this.disconnectPlayer(playerId);
+  }
+
+  /**
+   * Instant Tab-Close Disconnect (`POST /api/logout` keepalive/beacon).
+   * - Not in active combat (`tick >= inCombatUntilTick`): IMMEDIATELY disconnects & closes dangling WS (< 50ms offline).
+   * - In active combat: detaches socket & triggers authentic 10s X-log combat protection (`handleSocketClose`).
+   */
+  handlePlayerTabClose(accountId: number): {
+    found: boolean;
+    disconnected: boolean;
+    inCombat: boolean;
+  } {
+    const player = this.playersByAccountId.get(accountId);
+    if (!player || player.isBot) {
+      return { found: false, disconnected: false, inCombat: false };
+    }
+
+    const oldWs = player.ws;
+    const inCombat = !player.ephemeral && !player.dead && this.tick < player.inCombatUntilTick;
+    if (inCombat) {
+      this.handleSocketClose(player.id);
+      if (oldWs) {
+        try {
+          oldWs.close(1000, 'Tab closed');
+        } catch {
+          // ignore
+        }
+      }
+      return { found: true, disconnected: false, inCombat: true };
+    }
+
+    this.disconnectPlayer(player.id);
+    if (oldWs) {
+      try {
+        oldWs.close(1000, 'Tab closed');
+      } catch {
+        // ignore
+      }
+    }
+    return { found: true, disconnected: true, inCombat: false };
   }
 
   disconnectPlayer(playerId: number): void {

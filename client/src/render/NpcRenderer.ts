@@ -24,11 +24,40 @@ import { TickFrameSource, osrsFacingToYaw } from './CharacterRenderer.js';
 
 const MAX_RIGGED_NPCS = 96; // >= server MAX_VISIBLE_NPCS (64) so 100% of visible AOI NPCs stay skeletally animated!
 const NPC_CROSSFADE_SEC = 0.14;
-const NPC_WALK_GRACE_T = 1.3; // 180ms grace past 600ms tick so walking NPCs never flap walk -> idle under WAN jitter
+const NPC_WALK_GRACE_T = 1.42; // ~250ms grace past tick so walking NPCs never flap walk -> idle under 200-300ms RTT jitter!
 const NPC_C0_CONTINUITY_MAX_DIST = 1.25;
-const NPC_SHADOW_DIST_SQ = 44 * 44;
+const NPC_ERR_DECAY_RATE = 14;
+const NPC_MAX_ABSORB_ERR_TILES = 2.4;
+const NPC_VIS_DIST_SQ = 46 * 46; // Tight 46m NPC visibility cull (slashes off-screen town Main DE calls!)
+const NPC_SHADOW_DIST_SQ = 13 * 13; // Tight 13m foreground NPC shadow ring!
+const MAX_SHADOW_CASTING_NPCS = 5; // Cap simultaneous sun-shadow-casting rigged NPCs to closest 5 foreground NPCs!
+const NPC_FOCUS_KEEP_DIST_SQ = 8 * 8; // Always keep NPCs within 8m of player focus even behind camera!
+const NPC_BEHIND_CAM_PAD = 6; // Tight 6m behind-camera frustum bypass pad
 const GOLDEN_RATIO = 1.618033988749895;
 const SQRT5_FRAC_STEP = 2.23606797749979;
+
+export interface NpcCameraFrustum2DLike {
+  camX: number;
+  camZ: number;
+  fwdX: number;
+  fwdZ: number;
+  cosHalfFov: number;
+  backPad: number;
+}
+
+function isNpcInFrustum2D(f: NpcCameraFrustum2DLike, cx: number, cz: number, radius: number): boolean {
+  if (f.fwdX * f.fwdX + f.fwdZ * f.fwdZ < 1e-4) return true;
+  const dx = cx - f.camX;
+  const dz = cz - f.camZ;
+  // Tight 6m behind-camera frustum bypass so behind-camera town NPCs never burn wasted DE calls!
+  const backR = Math.min(f.backPad, NPC_BEHIND_CAM_PAD);
+  if (dx * dx + dz * dz <= backR * backR) return true;
+  const dot = dx * f.fwdX + dz * f.fwdZ;
+  if (f.cosHalfFov >= 0 && dot < -backR) return false;
+  const sinHalfFov = Math.sqrt(Math.max(0, 1 - f.cosHalfFov * f.cosHalfFov));
+  const perp = Math.abs(dx * f.fwdZ - dz * f.fwdX);
+  return perp * f.cosHalfFov - dot * sinHalfFov <= radius;
+}
 
 function npcPhaseUnit(id: number): number {
   const frac = (Math.abs(id) * GOLDEN_RATIO) % 1;
@@ -255,6 +284,8 @@ export interface TrackedNpcVisual {
   interpStartX: number;
   interpStartZ: number;
   interpDurationMs: number;
+  errX: number;
+  errZ: number;
   lastMoveTick: number;
   serverPrevX: number;
   serverPrevZ: number;
@@ -314,6 +345,11 @@ export class NpcRenderer {
   private animElapsedSec = 0;
   private disposed = false;
   private unsubAssets: (() => void) | null = null;
+  // Adaptive server tick cadence & jitter EMA for silky NPC locomotion under 200-300ms RTT + ±50ms jitter
+  private lastCadenceTick = -1;
+  private lastCadenceMs = 0;
+  private emaTickMs = TICK_MS;
+  private emaJitterMs = 0;
 
   constructor(
     worldMap: WorldMapData,
@@ -388,6 +424,34 @@ export class NpcRenderer {
     return [tx + size * 0.5, tz + 1.0 - size * 0.5];
   }
 
+  private recordTickCadence(tick: number, now: number): void {
+    if (this.lastCadenceTick >= 0) {
+      const tickDelta = tick - this.lastCadenceTick;
+      if (tickDelta > 0 && tickDelta <= 3) {
+        const perTickMs = (now - this.lastCadenceMs) / tickDelta;
+        if (perTickMs >= 320 && perTickMs <= 1050) {
+          const absErr = Math.abs(perTickMs - this.emaTickMs);
+          this.emaJitterMs = Math.min(90, this.emaJitterMs * 0.8 + absErr * 0.2);
+          const clampedSample = Math.max(520, Math.min(680, perTickMs));
+          this.emaTickMs = Math.max(520, Math.min(680, this.emaTickMs * 0.82 + clampedSample * 0.18));
+        }
+        this.lastCadenceTick = tick;
+        this.lastCadenceMs = now;
+      } else if (tickDelta < -50 || tickDelta > 3) {
+        this.lastCadenceTick = tick;
+        this.lastCadenceMs = now;
+      }
+    } else {
+      this.lastCadenceTick = tick;
+      this.lastCadenceMs = now;
+    }
+  }
+
+  private getAdaptiveStepDurationMs(): number {
+    const jitterCushion = Math.min(36, Math.max(0, this.emaJitterMs * 0.5));
+    return Math.max(540, Math.min(730, this.emaTickMs + jitterCushion));
+  }
+
   public applyTickNpcs(
     tick: number,
     activePlane: Plane,
@@ -399,6 +463,8 @@ export class NpcRenderer {
     if (source === 'self') return;
 
     const now = performance.now();
+    this.recordTickCadence(tick, now);
+    const adaptiveStepMs = this.getAdaptiveStepDurationMs();
 
     for (let i = 0; i < npcs.length; i++) {
       const n = npcs[i];
@@ -424,7 +490,9 @@ export class NpcRenderer {
           currZ: n.z,
           interpStartX: initialMoved ? n.prevX : n.x,
           interpStartZ: initialMoved ? n.prevZ : n.z,
-          interpDurationMs: TICK_MS,
+          interpDurationMs: adaptiveStepMs,
+          errX: 0,
+          errZ: 0,
           lastMoveTick: tick,
           serverPrevX: n.prevX,
           serverPrevZ: n.prevZ,
@@ -519,7 +587,9 @@ export class NpcRenderer {
             tracked.currZ = n.z;
             tracked.interpStartX = n.x;
             tracked.interpStartZ = n.z;
-            tracked.interpDurationMs = TICK_MS;
+            tracked.interpDurationMs = adaptiveStepMs;
+            tracked.errX = 0;
+            tracked.errZ = 0;
             tracked.wasMovingStep = false;
             tracked.worldX = wx;
             tracked.worldY = wy;
@@ -529,12 +599,10 @@ export class NpcRenderer {
             tracked.isMoving = false;
             tracked.hitFlinchTimer = 0;
           } else {
-            // Invert SW-anchored tileToNpcWorldCenter for C0-continuous live visual anchor!
+            // Invert SW-anchored tileToNpcWorldCenter for C0-continuous live visual anchor + smooth error decay!
             const visTileX = tracked.worldX - arch.size * 0.5;
             const visTileZ = tracked.worldZ - (1.0 - arch.size * 0.5);
             const distToPrev = Math.hypot(visTileX - n.prevX, visTileZ - n.prevZ);
-            const startX = distToPrev <= NPC_C0_CONTINUITY_MAX_DIST ? visTileX : n.prevX;
-            const startZ = distToPrev <= NPC_C0_CONTINUITY_MAX_DIST ? visTileZ : n.prevZ;
 
             tracked.prevX = n.prevX;
             tracked.prevZ = n.prevZ;
@@ -543,20 +611,39 @@ export class NpcRenderer {
             tracked.wasMovingStep = serverMoved;
 
             if (serverMoved) {
-              tracked.interpStartX = startX;
-              tracked.interpStartZ = startZ;
-              tracked.interpDurationMs = TICK_MS;
+              if (distToPrev <= NPC_C0_CONTINUITY_MAX_DIST) {
+                tracked.interpStartX = visTileX;
+                tracked.interpStartZ = visTileZ;
+                tracked.errX = 0;
+                tracked.errZ = 0;
+              } else {
+                tracked.interpStartX = n.prevX;
+                tracked.interpStartZ = n.prevZ;
+                tracked.errX = Math.max(-NPC_MAX_ABSORB_ERR_TILES, Math.min(NPC_MAX_ABSORB_ERR_TILES, visTileX - n.prevX));
+                tracked.errZ = Math.max(-NPC_MAX_ABSORB_ERR_TILES, Math.min(NPC_MAX_ABSORB_ERR_TILES, visTileZ - n.prevZ));
+              }
+              tracked.interpDurationMs = adaptiveStepMs;
               tracked.isMoving = true;
             } else {
-              const distToCurr = Math.hypot(startX - n.x, startZ - n.z);
+              const distToCurr = Math.hypot(visTileX - n.x, visTileZ - n.z);
               if (distToCurr > 0.008 && distToCurr <= NPC_C0_CONTINUITY_MAX_DIST) {
-                tracked.interpStartX = startX;
-                tracked.interpStartZ = startZ;
-                tracked.interpDurationMs = Math.max(80, Math.min(260, distToCurr * TICK_MS));
+                tracked.interpStartX = visTileX;
+                tracked.interpStartZ = visTileZ;
+                tracked.errX = 0;
+                tracked.errZ = 0;
+                tracked.interpDurationMs = Math.max(85, Math.min(280, distToCurr * adaptiveStepMs));
+              } else if (distToCurr > NPC_C0_CONTINUITY_MAX_DIST) {
+                tracked.interpStartX = n.x;
+                tracked.interpStartZ = n.z;
+                tracked.errX = Math.max(-NPC_MAX_ABSORB_ERR_TILES, Math.min(NPC_MAX_ABSORB_ERR_TILES, visTileX - n.x));
+                tracked.errZ = Math.max(-NPC_MAX_ABSORB_ERR_TILES, Math.min(NPC_MAX_ABSORB_ERR_TILES, visTileZ - n.z));
+                tracked.interpDurationMs = adaptiveStepMs;
               } else {
                 tracked.interpStartX = n.x;
                 tracked.interpStartZ = n.z;
-                tracked.interpDurationMs = TICK_MS;
+                tracked.errX = 0;
+                tracked.errZ = 0;
+                tracked.interpDurationMs = adaptiveStepMs;
                 tracked.worldX = wx;
                 tracked.worldY = wy;
                 tracked.worldZ = wz;
@@ -706,7 +793,7 @@ export class NpcRenderer {
     return created;
   }
 
-  private mountNpcVisual(tracked: TrackedNpcVisual, rigged: boolean): void {
+  private mountNpcVisual(tracked: TrackedNpcVisual, rigged: boolean, castSunShadowOverride?: boolean): void {
     this.destroyNpcVisual(tracked);
 
     const modelId = tracked.resolvedModelId;
@@ -732,7 +819,8 @@ export class NpcRenderer {
     shadowMesh.visible = !this.shadowsEnabled;
     container.addChild(shadowMesh);
 
-    const castSunShadow = this.shadowsEnabled && !isGhost && !(variant.alpha !== undefined && variant.alpha < 1);
+    const allowSunShadow = this.shadowsEnabled && !isGhost && !(variant.alpha !== undefined && variant.alpha < 1);
+    const castSunShadow = castSunShadowOverride !== undefined ? castSunShadowOverride && allowSunShadow : allowSunShadow;
 
     if (rigged && asset.source) {
       // Auto-instanced BonePit animated Model3D!
@@ -967,7 +1055,12 @@ export class NpcRenderer {
     root.scale.set(base, base * syMult, base);
   }
 
-  public update(dt: number, focusX: number, focusZ: number): void {
+  public update(
+    dt: number,
+    focusX: number,
+    focusZ: number,
+    frustum?: NpcCameraFrustum2DLike | null
+  ): void {
     const now = performance.now();
     const clampedDt = Math.min(dt, 0.1);
     this.animElapsedSec += clampedDt;
@@ -982,12 +1075,41 @@ export class NpcRenderer {
         continue;
       }
 
+      if (tracked.errX !== 0 || tracked.errZ !== 0) {
+        const errDecay = Math.exp(-NPC_ERR_DECAY_RATE * clampedDt);
+        tracked.errX *= errDecay;
+        tracked.errZ *= errDecay;
+        if (Math.abs(tracked.errX) < 1e-4) tracked.errX = 0;
+        if (Math.abs(tracked.errZ) < 1e-4) tracked.errZ = 0;
+      }
       const dur = Math.max(1, tracked.interpDurationMs);
       const rawT = (now - tracked.tickStartMs) / dur;
       const t = Math.max(0, Math.min(1, rawT));
-      const tileX = tracked.interpStartX + (tracked.currX - tracked.interpStartX) * t;
-      const tileZ = tracked.interpStartZ + (tracked.currZ - tracked.interpStartZ) * t;
+      const tileX = tracked.interpStartX + (tracked.currX - tracked.interpStartX) * t + tracked.errX;
+      const tileZ = tracked.interpStartZ + (tracked.currZ - tracked.interpStartZ) * t + tracked.errZ;
       const [wx, wz] = this.tileToNpcWorldCenter(tileX, tileZ, tracked.archetype.size);
+      const dxFocus = wx - focusX;
+      const dzFocus = wz - focusZ;
+      const distSq = dxFocus * dxFocus + dzFocus * dzFocus;
+      if (distSq > NPC_VIS_DIST_SQ) {
+        tracked.worldX = wx;
+        tracked.worldZ = wz;
+        tracked.visible = false;
+        if (tracked.container) tracked.container.visible = false;
+        continue;
+      }
+      if (frustum && distSq > NPC_FOCUS_KEEP_DIST_SQ) {
+        const npcRadius =
+          tracked.archetype.size === 2 || COLOSSAL_BOSS_MODELS.has(tracked.resolvedModelId) ? 4.5 : 2.5;
+        if (!isNpcInFrustum2D(frustum, wx, wz, npcRadius)) {
+          tracked.worldX = wx;
+          tracked.worldZ = wz;
+          tracked.visible = false;
+          if (tracked.container) tracked.container.visible = false;
+          continue;
+        }
+      }
+
       const wy = this.sampleNpcHeight(tracked.archetype, tracked.plane, wx, wz);
 
       const prevWx = tracked.worldX;
@@ -1017,10 +1139,6 @@ export class NpcRenderer {
       }
       tracked.currentYaw = lerpAngle(tracked.currentYaw, tracked.targetYaw, 1 - Math.exp(-14 * clampedDt));
 
-      const dx = wx - focusX;
-      const dz = wz - focusZ;
-      const distSq = dx * dx + dz * dz;
-
       let slot = this.visibleSlotPool[visCount];
       if (!slot) {
         slot = { tracked, distSq };
@@ -1037,12 +1155,21 @@ export class NpcRenderer {
     this.visibleListBuf.sort(compareVisibleNpcs);
     this.visibleCount = visCount;
 
+    let shadowCastersUsed = 0;
+
     for (let i = 0; i < visCount; i++) {
       const entry = this.visibleListBuf[i];
       const tracked = entry.tracked;
       const wantRigged = i < MAX_RIGGED_NPCS;
       const noShadow = isTranslucentNpc(tracked.archetype.typeId, tracked.resolvedModelId);
-      const wantCastShadow = this.shadowsEnabled && !noShadow && entry.distSq <= NPC_SHADOW_DIST_SQ;
+      const wantCastShadow =
+        this.shadowsEnabled &&
+        !noShadow &&
+        entry.distSq <= NPC_SHADOW_DIST_SQ &&
+        shadowCastersUsed < MAX_SHADOW_CASTING_NPCS;
+      if (wantCastShadow) {
+        shadowCastersUsed++;
+      }
 
       // Mount or swap model (e.g. sheep_woolly <-> sheep_sheared OR LOD switch OR fallback -> loaded GLB)
       const latestAsset = this.assets.getNpcModelSync(tracked.resolvedModelId);
@@ -1056,7 +1183,7 @@ export class NpcRenderer {
         canUpgradeFallback ||
         shouldDemoteRig
       ) {
-        this.mountNpcVisual(tracked, wantRigged);
+        this.mountNpcVisual(tracked, wantRigged, wantCastShadow);
       }
 
       if (tracked.shadowCasting !== wantCastShadow) {

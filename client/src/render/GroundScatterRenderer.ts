@@ -39,17 +39,20 @@ import {
   osrsInstanceTintBit,
   transformRawBuffers,
 } from './materials.js';
+import { CameraFrustum2D, isSphereInFrustum2D } from './SceneManager.js';
 
 const SCATTER_CHUNK = 16;
-const ACTIVE_RADIUS_CHUNKS = 3; // 7x7 = 49 chunks = 112x112m lush ring around player!
+const ACTIVE_RADIUS_CHUNKS = 2; // 5x5 grid filtered by 44m radius + 2D camera frustum (zero shadow pass!)
+const SCATTER_MAX_DIST_SQ = 44 * 44;
+const REBUILD_FRAME_BUDGET_MS = 2.4;
 
-const MAX_GRASS = 7500;
-const MAX_FLOWERS = 2200;
-const MAX_PEBBLES = 2400;
-const MAX_FERNS = 950;
-const MAX_REEDS = 750;
-const MAX_SCRUB = 900;
-const MAX_SHRUBS = 1400;
+const MAX_GRASS = 1400;
+const MAX_FLOWERS = 450;
+const MAX_PEBBLES = 400;
+const MAX_FERNS = 220;
+const MAX_REEDS = 220;
+const MAX_SCRUB = 220;
+const MAX_SHRUBS = 280;
 
 const _pos = new Vector3();
 const _quat = new Quaternion();
@@ -65,6 +68,21 @@ interface ScatterLayer {
   geometry: Geometry3D;
   max: number;
   activeCount: number;
+  stageMatrices: Float32Array;
+  stageTints: Float32Array;
+  stageCount: number;
+}
+
+interface PendingScatterJob {
+  minCX: number;
+  maxCX: number;
+  minCZ: number;
+  maxCZ: number;
+  curCX: number;
+  curCZ: number;
+  focusX: number;
+  focusZ: number;
+  frustum: CameraFrustum2D | null;
 }
 
 function hash2(x: number, z: number, seed: number): number {
@@ -164,22 +182,19 @@ function buildCurvedBlade(
 }
 
 function buildGrassTuftGeo(): Geometry3D {
-  // 5 graceful curved, arched, tapered meadow blades (0.15-0.25m, root-to-tip shading — ZERO chunky pyramids!)
+  // 2 lush curved, arched, tapered meadow blades (6 tris/tuft — crisp botanical silhouette at half the GPU triangle cost!)
   const parts: RawMeshBuffers[] = [];
   const specs: readonly [number, number, number, number, number][] = [
     // [yaw, height, archOut, ox, oz]
-    [0.15, 0.23, 0.11, 0.03, 0.02],
-    [1.42, 0.19, 0.10, -0.04, 0.03],
-    [2.68, 0.25, 0.13, -0.02, -0.04],
-    [3.95, 0.17, 0.09, 0.05, -0.03],
-    [5.18, 0.21, 0.11, 0.0, 0.01],
+    [0.35, 0.24, 0.12, 0.02, 0.01],
+    [2.65, 0.20, 0.11, -0.03, -0.02],
   ];
   for (let i = 0; i < specs.length; i++) {
     const [yaw, h, arch, ox, oz] = specs[i];
     parts.push(
       buildCurvedBlade(
-        0.046,
-        0.025,
+        0.062,
+        0.034,
         h,
         arch,
         yaw,
@@ -195,12 +210,11 @@ function buildGrassTuftGeo(): Geometry3D {
 }
 
 function buildFlowerGeo(): Geometry3D {
-  // Delicate botanical wildflower cluster: 3 slender green stems + flat 4-petal star blossoms + warm center!
+  // Delicate botanical wildflower cluster: 2 slender green stems + flat 4-petal star blossoms + warm center (-33% tris)!
   const parts: RawMeshBuffers[] = [];
   const flowers: readonly [number, number, number, number][] = [
-    [-0.08, 0.15, -0.04, 0.085],
-    [0.08, 0.18, 0.05, 0.092],
-    [0.01, 0.13, -0.09, 0.075],
+    [-0.07, 0.15, -0.04, 0.088],
+    [0.07, 0.18, 0.05, 0.095],
   ];
   for (let i = 0; i < flowers.length; i++) {
     const [ox, h, oz, petalR] = flowers[i];
@@ -233,16 +247,15 @@ function buildFlowerGeo(): Geometry3D {
         })
       );
     }
-    // Golden pollen center bud
+    // Golden pollen center dot (crisp tilted quad -> 2 tris instead of 20-tri icosahedron, identical at 2cm!)
     parts.push(
-      createPrimitiveBuffers('icosahedron', {
-        radius: petalR * 0.28,
-        detail: 0,
-        sx: 1.0,
-        sy: 0.55,
-        sz: 1.0,
+      createPrimitiveBuffers('plane', {
+        width: petalR * 0.48,
+        height: petalR * 0.48,
+        rx: -Math.PI * 0.5,
+        ry: i * 0.7,
         tx: ox,
-        ty: h + 0.014,
+        ty: h + 0.015,
         tz: oz,
         hex: '#FFE066',
       })
@@ -252,13 +265,12 @@ function buildFlowerGeo(): Geometry3D {
 }
 
 function buildLushShrubGeo(): Geometry3D {
-  // Low ~0.52x0.36m multi-lobe HDOS leafy shrub dome to break up flat lawns & woodland edges!
+  // Low ~0.52x0.36m 3-lobe HDOS leafy shrub dome (-25% tris, lush organic silhouette!)
   const parts: RawMeshBuffers[] = [];
   const lobes: [number, number, number, number, number, number, string][] = [
-    [0.0, 0.18, 0.0, 0.23, 0.17, 0.23, '#FFFFFF'],
-    [-0.15, 0.12, 0.09, 0.17, 0.12, 0.16, '#D8E4CC'],
-    [0.15, 0.13, 0.06, 0.16, 0.13, 0.17, '#E8F0DC'],
-    [0.02, 0.12, -0.14, 0.17, 0.12, 0.15, '#CBDAC0'],
+    [0.0, 0.18, 0.0, 0.24, 0.17, 0.24, '#FFFFFF'],
+    [-0.15, 0.12, 0.09, 0.18, 0.12, 0.17, '#D8E4CC'],
+    [0.14, 0.13, -0.08, 0.18, 0.13, 0.17, '#E6EEDB'],
   ];
   for (let i = 0; i < lobes.length; i++) {
     const [ox, oy, oz, sx, sy, sz, hex] = lobes[i];
@@ -292,16 +304,16 @@ function buildPebbleGeo(): Geometry3D {
 }
 
 function buildFernGeo(): Geometry3D {
-  // Graceful 6-frond curved arching woodland fern rosette (low 0.18-0.24m height, NEVER giant vertical spikes!)
+  // Graceful 4-frond curved arching woodland fern rosette (low 0.18-0.24m height, -33% tris!)
   const parts: RawMeshBuffers[] = [];
-  for (let i = 0; i < 6; i++) {
-    const yaw = (i * Math.PI * 2) / 6 + (i % 2) * 0.14;
+  for (let i = 0; i < 4; i++) {
+    const yaw = (i * Math.PI * 2) / 4 + (i % 2) * 0.18;
     const h = i % 2 === 0 ? 0.22 : 0.17;
     const arch = i % 2 === 0 ? 0.34 : 0.27;
     parts.push(
       buildCurvedBlade(
-        0.095,
-        0.068,
+        0.105,
+        0.075,
         h,
         arch,
         yaw,
@@ -317,16 +329,16 @@ function buildFernGeo(): Geometry3D {
 }
 
 function buildReedsGeo(): Geometry3D {
-  // Slender dry-bank marsh cattails: 5 leaning green stalks + dark velvety brown cattail heads!
+  // Slender dry-bank marsh cattails: 3 leaning green stalks + 2 dark velvety brown cattail heads (-40% tris)!
   const parts: RawMeshBuffers[] = [];
-  for (let i = 0; i < 5; i++) {
-    const h = 0.52 + (i % 3) * 0.12;
-    const a = (i * Math.PI * 2) / 5 + 0.3;
+  for (let i = 0; i < 3; i++) {
+    const h = 0.54 + (i % 3) * 0.11;
+    const a = (i * Math.PI * 2) / 3 + 0.3;
     const rx = Math.cos(a) * 0.1;
     const rz = Math.sin(a) * 0.1;
     const stalk = createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.011,
-      radiusBottom: 0.02,
+      radiusTop: 0.012,
+      radiusBottom: 0.022,
       height: h,
       radialSegments: 4,
       ty: h * 0.5,
@@ -336,12 +348,12 @@ function buildReedsGeo(): Geometry3D {
     parts.push(stalk);
 
     // Add iconic cylindrical brown cattail head on taller stalks
-    if (i % 2 === 0) {
+    if (i < 2) {
       const head = createPrimitiveBuffers('cylinder', {
-        radiusTop: 0.028,
-        radiusBottom: 0.028,
+        radiusTop: 0.029,
+        radiusBottom: 0.029,
         height: 0.14,
-        radialSegments: 5,
+        radialSegments: 4,
         ty: h - 0.11,
         hex: '#6B4226',
       });
@@ -396,6 +408,17 @@ export class GroundScatterRenderer {
 
   private lastCenterChunkX = -999;
   private lastCenterChunkZ = -999;
+  private lastFrustumFwdX = 0;
+  private lastFrustumFwdZ = -1;
+  private readonly frustumSnap: CameraFrustum2D = {
+    camX: 0,
+    camZ: 0,
+    fwdX: 0,
+    fwdZ: -1,
+    cosHalfFov: 0.72,
+    backPad: 10,
+  };
+  private pendingJob: PendingScatterJob | null = null;
   private densityScale = 1.0; // 1.0 = hdos_ultra, 0.45 = hdos_high, 0.0 = classic_2007
   private activePlane: Plane = 0;
   private indoors = false;
@@ -435,14 +458,23 @@ export class GroundScatterRenderer {
         instanceData: { tint: { value: [1, 1, 1, 1], type: 'vec4<f32>' } },
         parent: this.group,
       });
-      // Pre-assign geometry & material once; slots enter RenderPassBit.OPAQUE ONLY while active!
+      // Pre-assign geometry & material once; slots enter RenderPassBit.OPAQUE ONLY while active (ZERO SHADOW pass!)
       for (let i = 0; i < max; i++) {
         batch.setGeometryAt(i, geo);
         batch.setMaterialAt(i, mat);
+        batch.setPassesAt(i, 0);
         batch.items[i].receiveShadow = true;
         batch.setVisibleAt(i, false);
       }
-      return { batch, geometry: geo, max, activeCount: 0 };
+      return {
+        batch,
+        geometry: geo,
+        max,
+        activeCount: 0,
+        stageMatrices: new Float32Array(max * 16),
+        stageTints: new Float32Array(max * 4),
+        stageCount: 0,
+      };
     };
 
     this.grassLayer = makeLayer('Scatter_GrassTufts', buildGrassTuftGeo(), this.foliageMat, MAX_GRASS);
@@ -509,6 +541,30 @@ export class GroundScatterRenderer {
     const prev = layer.activeCount;
     const batch = layer.batch;
     if (newCount > 0) {
+      const { data: matData, stride: matStride, offset: matOffset } = batch.matrices;
+      const srcMat = layer.stageMatrices;
+      if (matStride === 16 && matOffset === 0) {
+        matData.set(srcMat.subarray(0, newCount * 16), 0);
+      } else {
+        for (let i = 0; i < newCount; i++) {
+          const dstO = matOffset + i * matStride;
+          const srcO = i * 16;
+          for (let k = 0; k < 16; k++) matData[dstO + k] = srcMat[srcO + k];
+        }
+      }
+
+      const { data: instData, stride: instStride, offset: instOffset, fields } = batch.instanceData;
+      const srcTint = layer.stageTints;
+      const tintOff = fields.tint;
+      for (let i = 0; i < newCount; i++) {
+        const dstO = instOffset + i * instStride + tintOff;
+        const srcO = i * 4;
+        instData[dstO] = srcTint[srcO];
+        instData[dstO + 1] = srcTint[srcO + 1];
+        instData[dstO + 2] = srcTint[srcO + 2];
+        instData[dstO + 3] = srcTint[srcO + 3];
+      }
+
       batch.matrices.update(0, newCount);
       batch.instanceData.update(0, newCount);
     }
@@ -547,37 +603,45 @@ export class GroundScatterRenderer {
     _scale.set(sx, sy, sz);
     _mat.compose(_pos, _quat, _scale);
 
-    const { data: matData, stride: matStride, offset: matOffset } = layer.batch.matrices;
     const m = _mat.elements;
-    const mo = matOffset + idx * matStride;
-    matData[mo] = m[0];
-    matData[mo + 1] = m[1];
-    matData[mo + 2] = m[2];
-    matData[mo + 3] = m[3];
-    matData[mo + 4] = m[4];
-    matData[mo + 5] = m[5];
-    matData[mo + 6] = m[6];
-    matData[mo + 7] = m[7];
-    matData[mo + 8] = m[8];
-    matData[mo + 9] = m[9];
-    matData[mo + 10] = m[10];
-    matData[mo + 11] = m[11];
-    matData[mo + 12] = m[12];
-    matData[mo + 13] = m[13];
-    matData[mo + 14] = m[14];
-    matData[mo + 15] = m[15];
+    const mo = idx * 16;
+    const sm = layer.stageMatrices;
+    sm[mo] = m[0];
+    sm[mo + 1] = m[1];
+    sm[mo + 2] = m[2];
+    sm[mo + 3] = m[3];
+    sm[mo + 4] = m[4];
+    sm[mo + 5] = m[5];
+    sm[mo + 6] = m[6];
+    sm[mo + 7] = m[7];
+    sm[mo + 8] = m[8];
+    sm[mo + 9] = m[9];
+    sm[mo + 10] = m[10];
+    sm[mo + 11] = m[11];
+    sm[mo + 12] = m[12];
+    sm[mo + 13] = m[13];
+    sm[mo + 14] = m[14];
+    sm[mo + 15] = m[15];
 
     hexToLinearTuple(hex, _linCol);
-    const { data: instData, stride: instStride, offset: instOffset, fields } = layer.batch.instanceData;
-    const io = instOffset + idx * instStride + fields.tint;
-    instData[io] = Math.min(1.5, _linCol[0] * brightness);
-    instData[io + 1] = Math.min(1.5, _linCol[1] * brightness);
-    instData[io + 2] = Math.min(1.5, _linCol[2] * brightness);
-    instData[io + 3] = 1;
+    const io = idx * 4;
+    const st = layer.stageTints;
+    st[io] = Math.min(1.5, _linCol[0] * brightness);
+    st[io + 1] = Math.min(1.5, _linCol[1] * brightness);
+    st[io + 2] = Math.min(1.5, _linCol[2] * brightness);
+    st[io + 3] = 1;
   }
 
-  private rebuildAroundChunk(ccx: number, ccz: number): void {
+  private beginRebuildAroundChunk(
+    ccx: number,
+    ccz: number,
+    focusX: number,
+    focusZ: number,
+    immediate: boolean,
+    frustum?: CameraFrustum2D
+  ): void {
     if (this.densityScale <= 0) {
+      this.pendingJob = null;
       this.commitLayer(this.grassLayer, 0);
       this.commitLayer(this.flowerLayer, 0);
       this.commitLayer(this.pebbleLayer, 0);
@@ -595,13 +659,41 @@ export class GroundScatterRenderer {
     const minCZ = Math.max(0, ccz - ACTIVE_RADIUS_CHUNKS);
     const maxCZ = Math.min(maxChunk, ccz + ACTIVE_RADIUS_CHUNKS);
 
-    let gCount = 0;
-    let fCount = 0;
-    let pCount = 0;
-    let fernCount = 0;
-    let rCount = 0;
-    let sCount = 0;
-    let shCount = 0;
+    this.grassLayer.stageCount = 0;
+    this.flowerLayer.stageCount = 0;
+    this.pebbleLayer.stageCount = 0;
+    this.fernLayer.stageCount = 0;
+    this.reedLayer.stageCount = 0;
+    this.scrubLayer.stageCount = 0;
+    this.shrubLayer.stageCount = 0;
+
+    let snap: CameraFrustum2D | null = null;
+    if (frustum) {
+      this.frustumSnap.camX = frustum.camX;
+      this.frustumSnap.camZ = frustum.camZ;
+      this.frustumSnap.fwdX = frustum.fwdX;
+      this.frustumSnap.fwdZ = frustum.fwdZ;
+      this.frustumSnap.cosHalfFov = frustum.cosHalfFov;
+      this.frustumSnap.backPad = frustum.backPad;
+      snap = this.frustumSnap;
+    }
+
+    this.pendingJob = { minCX, maxCX, minCZ, maxCZ, curCX: minCX, curCZ: minCZ, focusX, focusZ, frustum: snap };
+    this.stepRebuildJob(immediate ? Infinity : REBUILD_FRAME_BUDGET_MS);
+  }
+
+  private stepRebuildJob(budgetMs: number): void {
+    const job = this.pendingJob;
+    if (!job) return;
+
+    const startMs = performance.now();
+    let gCount = this.grassLayer.stageCount;
+    let fCount = this.flowerLayer.stageCount;
+    let pCount = this.pebbleLayer.stageCount;
+    let fernCount = this.fernLayer.stageCount;
+    let rCount = this.reedLayer.stageCount;
+    let sCount = this.scrubLayer.stageCount;
+    let shCount = this.shrubLayer.stageCount;
 
     const gLim = Math.floor(MAX_GRASS * this.densityScale);
     const fLim = Math.floor(MAX_FLOWERS * this.densityScale);
@@ -634,13 +726,23 @@ export class GroundScatterRenderer {
       return false;
     };
 
-    for (let cz = minCZ; cz <= maxCZ; cz++) {
-      for (let cx = minCX; cx <= maxCX; cx++) {
-        const x0 = cx * SCATTER_CHUNK;
-        const z0 = cz * SCATTER_CHUNK;
-        const x1 = Math.min(mapSize, x0 + SCATTER_CHUNK);
-        const z1 = Math.min(mapSize, z0 + SCATTER_CHUNK);
+    let chunksDoneThisStep = 0;
+    while (job.curCZ <= job.maxCZ) {
+      const cx = job.curCX;
+      const cz = job.curCZ;
+      const x0 = cx * SCATTER_CHUNK;
+      const z0 = cz * SCATTER_CHUNK;
+      const x1 = Math.min(mapSize, x0 + SCATTER_CHUNK);
+      const z1 = Math.min(mapSize, z0 + SCATTER_CHUNK);
+      const chunkCx = (x0 + x1) * 0.5;
+      const chunkCz = (z0 + z1) * 0.5;
+      const cdx = chunkCx - job.focusX;
+      const cdz = chunkCz - job.focusZ;
+      const chunkVisible =
+        cdx * cdx + cdz * cdz <= SCATTER_MAX_DIST_SQ &&
+        (!job.frustum || isSphereInFrustum2D(job.frustum, chunkCx, chunkCz, 14));
 
+      if (chunkVisible) {
         for (let tz = z0; tz < z1; tz++) {
           for (let tx = x0; tx < x1; tx++) {
             const idx = getTileIndex(0, tx, tz);
@@ -1025,26 +1127,63 @@ export class GroundScatterRenderer {
           }
         }
       }
+
+      chunksDoneThisStep++;
+      job.curCX++;
+      if (job.curCX > job.maxCX) {
+        job.curCX = job.minCX;
+        job.curCZ++;
+      }
+      if (budgetMs < Infinity && chunksDoneThisStep >= 3 && performance.now() - startMs >= budgetMs) {
+        break;
+      }
     }
 
-    this.commitLayer(this.grassLayer, gCount);
-    this.commitLayer(this.flowerLayer, fCount);
-    this.commitLayer(this.pebbleLayer, pCount);
-    this.commitLayer(this.fernLayer, fernCount);
-    this.commitLayer(this.reedLayer, rCount);
-    this.commitLayer(this.scrubLayer, sCount);
-    this.commitLayer(this.shrubLayer, shCount);
+    this.grassLayer.stageCount = gCount;
+    this.flowerLayer.stageCount = fCount;
+    this.pebbleLayer.stageCount = pCount;
+    this.fernLayer.stageCount = fernCount;
+    this.reedLayer.stageCount = rCount;
+    this.scrubLayer.stageCount = sCount;
+    this.shrubLayer.stageCount = shCount;
+
+    if (job.curCZ > job.maxCZ) {
+      this.pendingJob = null;
+      this.commitLayer(this.grassLayer, gCount);
+      this.commitLayer(this.flowerLayer, fCount);
+      this.commitLayer(this.pebbleLayer, pCount);
+      this.commitLayer(this.fernLayer, fernCount);
+      this.commitLayer(this.reedLayer, rCount);
+      this.commitLayer(this.scrubLayer, sCount);
+      this.commitLayer(this.shrubLayer, shCount);
+    }
   }
 
-  public update(elapsedSec: number, focusX: number, focusZ: number): void {
+  public update(
+    elapsedSec: number,
+    focusX: number,
+    focusZ: number,
+    immediate = false,
+    frustum?: CameraFrustum2D
+  ): void {
     if (this.densityScale <= 0 || this.activePlane > 0) return;
 
     const ccx = Math.floor(focusX / SCATTER_CHUNK);
     const ccz = Math.floor(focusZ / SCATTER_CHUNK);
-    if (ccx !== this.lastCenterChunkX || ccz !== this.lastCenterChunkZ) {
+    const turnedCamera = frustum
+      ? frustum.fwdX * this.lastFrustumFwdX + frustum.fwdZ * this.lastFrustumFwdZ < 0.9
+      : false;
+    if (ccx !== this.lastCenterChunkX || ccz !== this.lastCenterChunkZ || turnedCamera || immediate) {
       this.lastCenterChunkX = ccx;
       this.lastCenterChunkZ = ccz;
-      this.rebuildAroundChunk(ccx, ccz);
+      if (frustum) {
+        this.lastFrustumFwdX = frustum.fwdX;
+        this.lastFrustumFwdZ = frustum.fwdZ;
+      }
+      const isInitialPop = this.grassLayer.activeCount === 0 && this.pebbleLayer.activeCount === 0;
+      this.beginRebuildAroundChunk(ccx, ccz, focusX, focusZ, immediate || isInitialPop, frustum);
+    } else if (this.pendingJob) {
+      this.stepRebuildJob(immediate ? Infinity : REBUILD_FRAME_BUDGET_MS);
     }
 
     // Hide sunlit golden motes completely indoors OR underground / in Wilderness / Volcano / Snow / Morytania!

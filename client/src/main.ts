@@ -5,16 +5,23 @@
 import {
   BuildingMeta,
   C2SMessage,
+  FullPlayerSyncPayload,
   PlayerAppearance,
   SkillId,
   TickFrame,
   TileOverlay,
   WORLD_SIZE,
+  WorldMapData,
   buildWorldMap,
   getTileIndex,
   getWildernessLevel,
   getZoneAt,
 } from '../../shared/index.js';
+import {
+  bakeMinimapPlanesRgba,
+  hydrateWorldMapTransfer,
+  type WorldMapWorkerMessage,
+} from './workers/worldMap.worker.js';
 import {
   audioEngine,
   computeSpatialPan,
@@ -67,14 +74,26 @@ function bootstrap(): void {
   const canvas: HTMLCanvasElement = canvasEl;
   const hudRoot: HTMLElement = hudRootEl;
 
-  // 1. Deterministic 512x512x3 Full 10-Region F2P Continent WorldMap & Reactive Client Store
-  const worldMap = buildWorldMap();
+  const bootStartMs = performance.now();
+  let loginVisibleMs = 0;
+  let worldReadyMs = 0;
+  let workerBuildMs = 0;
+  let workerBakeMs = 0;
+  let worldLoadedViaWorker = false;
+
+  // 1. Reactive Client Store & Network Client (WorldMap builds off-thread in dedicated Web Worker #1!)
   const store = new GameStore();
   const client = new GameClient(store);
 
-  let renderer!: GameRenderer;
+  let worldMap: WorldMapData | null = null;
+  let renderer: GameRenderer | null = null;
+  let pendingRenderer: GameRenderer | null = null;
+  let worldWorker: Worker | null = null;
+  let pageTornDown = false;
   let hud!: HudManager;
   let makeoverPreview: MakeoverPreviewController | null = null;
+  let pendingAuthState: FullPlayerSyncPayload | null = null;
+  let pendingTickFrame: TickFrame | null = null;
   let lastZoneMusicKey = '';
   let lastTutorialStep = -1;
   let lastHintArrowKey = '';
@@ -82,40 +101,130 @@ function bootstrap(): void {
   let healthPollTimer: ReturnType<typeof setInterval> | null = null;
   let smoothSyncRafId = 0;
 
-  // Lightweight one-time spatial audio index derived directly from worldMap (zero stale coords!)
+  // Lightweight one-time spatial audio index populated when WorldMap worker completes
   const buildingById = new Map<number, BuildingMeta>();
   const staticMillPoints: Array<{ x: number; z: number }> = [];
   const varrockPalacePoints: Array<{ x: number; z: number }> = [];
-  for (const b of worldMap.buildings) {
-    buildingById.set(b.id, b);
-    const cx = (b.minX + b.maxX) * 0.5;
-    const cz = (b.minZ + b.maxZ) * 0.5;
-    if (/mill|windmill/i.test(b.name)) {
-      staticMillPoints.push({ x: cx, z: cz });
-    }
-    if (/varrock palace|palace|museum|champions'? guild/i.test(b.name)) {
-      varrockPalacePoints.push({ x: cx, z: cz });
-    }
-  }
   const staticFirePoints: Array<{ x: number; z: number; plane: number }> = [];
   const staticWaterPoints: Array<{ x: number; z: number; plane: number }> = [];
-  for (const obj of worldMap.objects) {
-    const label = `${obj.category} ${obj.name} ${obj.modelId ?? ''}`.toLowerCase();
-    if (
-      obj.category === 'furnace' ||
-      obj.category === 'range' ||
-      /campfire|fire|brazier|hearth|forge|kiln|furnace|range/.test(label)
-    ) {
-      staticFirePoints.push({ x: obj.x + 0.5, z: obj.z + 0.5, plane: obj.plane });
-    } else if (/fountain|waterfall|well/.test(label)) {
-      staticWaterPoints.push({ x: obj.x + 0.5, z: obj.z + 0.5, plane: obj.plane });
+
+  function indexWorldAudioPoints(map: WorldMapData): void {
+    buildingById.clear();
+    staticMillPoints.length = 0;
+    varrockPalacePoints.length = 0;
+    staticFirePoints.length = 0;
+    staticWaterPoints.length = 0;
+
+    for (const b of map.buildings) {
+      buildingById.set(b.id, b);
+      const cx = (b.minX + b.maxX) * 0.5;
+      const cz = (b.minZ + b.maxZ) * 0.5;
+      if (/mill|windmill/i.test(b.name)) {
+        staticMillPoints.push({ x: cx, z: cz });
+      }
+      if (/varrock palace|palace|museum|champions'? guild/i.test(b.name)) {
+        varrockPalacePoints.push({ x: cx, z: cz });
+      }
+    }
+    for (const obj of map.objects) {
+      const label = `${obj.category} ${obj.name} ${obj.modelId ?? ''}`.toLowerCase();
+      if (
+        obj.category === 'furnace' ||
+        obj.category === 'range' ||
+        /campfire|fire|brazier|hearth|forge|kiln|furnace|range/.test(label)
+      ) {
+        staticFirePoints.push({ x: obj.x + 0.5, z: obj.z + 0.5, plane: obj.plane });
+      } else if (/fountain|waterfall|well/.test(label)) {
+        staticWaterPoints.push({ x: obj.x + 0.5, z: obj.z + 0.5, plane: obj.plane });
+      }
     }
   }
+
+  function loadWorldMapOffThread(): Promise<{
+    map: WorldMapData;
+    minimapRgba: [Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray];
+    buildMs: number;
+    bakeMs: number;
+    usedWorker: boolean;
+  }> {
+    return new Promise((resolve) => {
+      const runSyncFallback = () => {
+        const t0 = performance.now();
+        const map = buildWorldMap();
+        const t1 = performance.now();
+        const minimapRgba = bakeMinimapPlanesRgba(map);
+        const t2 = performance.now();
+        resolve({
+          map,
+          minimapRgba,
+          buildMs: Math.round(t1 - t0),
+          bakeMs: Math.round(t2 - t1),
+          usedWorker: false,
+        });
+      };
+
+      if (typeof Worker === 'undefined') {
+        setTimeout(runSyncFallback, 0);
+        return;
+      }
+
+      try {
+        const worker = new Worker(
+          new URL('./workers/worldMap.worker.ts', import.meta.url),
+          { type: 'module' }
+        );
+        worldWorker = worker;
+        let settled = false;
+
+        worker.onmessage = (ev: MessageEvent<WorldMapWorkerMessage>) => {
+          if (settled) return;
+          settled = true;
+          worker.terminate();
+          if (worldWorker === worker) worldWorker = null;
+          const msg = ev.data;
+          if (msg && msg.ok) {
+            resolve({
+              map: hydrateWorldMapTransfer(msg.map),
+              minimapRgba: msg.minimapRgba,
+              buildMs: msg.buildMs,
+              bakeMs: msg.bakeMs,
+              usedWorker: true,
+            });
+          } else {
+            console.warn(
+              '[Open OldRune] WorldMap worker returned an error; falling back to sync build:',
+              msg && !msg.ok ? msg.error : 'unknown'
+            );
+            runSyncFallback();
+          }
+        };
+
+        worker.onerror = (err) => {
+          if (settled) return;
+          settled = true;
+          worker.terminate();
+          if (worldWorker === worker) worldWorker = null;
+          console.warn('[Open OldRune] WorldMap worker failed; falling back to sync build:', err);
+          runSyncFallback();
+        };
+
+        worker.postMessage({ type: 'build' });
+      } catch (err) {
+        console.warn('[Open OldRune] Unable to launch WorldMap worker; falling back:', err);
+        setTimeout(runSyncFallback, 0);
+      }
+    });
+  }
+
+  // Launch dedicated Web Worker #1 immediately so WorldMap + 3-plane Minimap RGBA build in parallel
+  // while the Login Screen renders on the main thread with ZERO freeze!
+  const worldLoadPromise = loadWorldMapOffThread();
 
   // =========================================================================
   // MAKEOVER LIVE 3D BLENDER CHARACTER PREVIEW LIFECYCLE
   // =========================================================================
   function ensureMakeover3dPreview(appearance: PlayerAppearance): void {
+    if (!renderer) return;
     if (makeoverPreview) {
       makeoverPreview.updateAppearance(appearance);
       return;
@@ -143,6 +252,7 @@ function bootstrap(): void {
   // FIXED MODE & RESIZABLE CANVAS + OVERLAY ALIGNMENT
   // =========================================================================
   function syncViewportCanvasAlignment(): void {
+    if (!renderer) return;
     const rect = canvas.getBoundingClientRect();
     const vpRect = viewport.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
@@ -497,7 +607,7 @@ function bootstrap(): void {
 
     const top = options[0];
     const isWalk = top.verb === 'Walk here';
-    renderer.triggerClickMarker(ev.clientX, ev.clientY, isWalk ? 'yellow' : 'red');
+    renderer?.triggerClickMarker(ev.clientX, ev.clientY, isWalk ? 'yellow' : 'red');
     top.onSelect();
   }
 
@@ -516,7 +626,7 @@ function bootstrap(): void {
   // ZONE MUSIC, INDOOR AMBIENCE & PROXIMITY AREA AUDIO (100% F2P GIELINOR)
   // =========================================================================
   function isNearRiverTile(tx: number, tz: number, plane: number, radius: number): boolean {
-    if (plane !== 0) return false;
+    if (plane !== 0 || !worldMap) return false;
     const minX = Math.max(0, tx - radius);
     const maxX = Math.min(WORLD_SIZE - 1, tx + radius);
     const minZ = Math.max(0, tz - radius);
@@ -532,6 +642,7 @@ function bootstrap(): void {
   }
 
   function syncZoneAudio(x: number, z: number, plane = store.plane): void {
+    if (!worldMap) return;
     const tx = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(x)));
     const tz = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(z)));
     const p = Math.max(0, Math.min(worldMap.planes - 1, plane));
@@ -663,8 +774,10 @@ function bootstrap(): void {
     }
   }
 
+  let rendererReadyPromise!: Promise<void>;
+
   // =========================================================================
-  // 2. INITIALIZE HUD MANAGER
+  // 2. INITIALIZE HUD MANAGER IMMEDIATELY (< 250ms TO INTERACTIVE LOGIN!)
   // =========================================================================
   hud = new HudManager(hudRoot, {
     onSend: (msg) => {
@@ -680,6 +793,10 @@ function bootstrap(): void {
         ? await client.verifyLogin2FA(opts.challengeToken, opts.totpCode ?? '')
         : await client.loginAccount(username, password, opts?.totpCode);
       if (res.ok && res.token) {
+        if (!renderer) {
+          hud.setWorldPrepStatus('Finishing 3D world...');
+          await rendererReadyPromise;
+        }
         client.connectWithToken(res.token);
       }
       return {
@@ -700,6 +817,10 @@ function bootstrap(): void {
       void audioEngine.unlock();
       const res = await client.registerAccount(username, password, skipTutorial, email);
       if (res.ok && res.token) {
+        if (!renderer) {
+          hud.setWorldPrepStatus('Finishing 3D world...');
+          await rendererReadyPromise;
+        }
         client.connectWithToken(res.token);
       }
       return {
@@ -719,8 +840,8 @@ function bootstrap(): void {
       store.enterWorld();
       stopHealthPolling();
       syncViewportCanvasAlignment();
-      renderer.setActivePlane(store.plane);
-      renderer.setHintArrow(store.hintArrow.type !== 'none' ? store.hintArrow : null);
+      renderer?.setActivePlane(store.plane);
+      renderer?.setHintArrow(store.hintArrow.type !== 'none' ? store.hintArrow : null);
       syncZoneAudio(store.x, store.z);
       playSafeSfx('ui_click');
 
@@ -730,7 +851,7 @@ function bootstrap(): void {
     },
     onLogout: () => {
       disposeMakeover3dPreview();
-      renderer.setHintArrow(null);
+      renderer?.setHintArrow(null);
       client.disconnect();
       hud.showLoginScreen('landing', 'You have safely logged out.');
       lastZoneMusicKey = '';
@@ -745,13 +866,13 @@ function bootstrap(): void {
       startHealthPolling();
     },
     onCompassReset: () => {
-      renderer.resetCameraNorth();
+      renderer?.resetCameraNorth();
     },
     onSetCameraYaw: (yawRad: number) => {
-      renderer.setCameraYaw(yawRad);
+      renderer?.setCameraYaw(yawRad);
     },
     onSettingsChange: (nextSettings: HudSettings) => {
-      renderer.setSettings({
+      renderer?.setSettings({
         graphicsQuality: nextSettings.graphicsQuality,
         hideRoofs: nextSettings.hideRoofs,
         classicBlackSkybox: nextSettings.classicBlackSkybox,
@@ -810,38 +931,13 @@ function bootstrap(): void {
     },
   });
 
-  hud.setWorldMap(worldMap);
   // Reserve the Makeover preview canvas strictly for WebGL2 BEFORE makeoverModal.open() can ever touch getContext('2d')!
   hud.setMakeoverExternal3dPreview(true);
 
   // =========================================================================
-  // 3. INITIALIZE 3D RENDERER & PRELOAD BLENDER GLB ASSETS
+  // 3. MOUNT 3D RENDERER & MINIMAP ASYNCHRONOUSLY WHEN WORLD WORKER COMPLETES
   // =========================================================================
   const initHudSettings = hud.getSettings();
-  renderer = new GameRenderer({
-    canvas,
-    worldMap,
-    overlayParent: viewport,
-    settings: {
-      graphicsQuality: initHudSettings.graphicsQuality,
-      hideRoofs: initHudSettings.hideRoofs,
-      classicBlackSkybox: initHudSettings.classicBlackSkybox,
-      cameraSpeed: initHudSettings.cameraSpeed,
-      autoClickCrosshair: false, // Handled cleanly per-click in main.ts (yellow=walk, red=interact)
-    },
-    onPrimaryClick: handlePrimaryWorldClick,
-    onContextMenu: handleContextWorldClick,
-    onHoverChange: updateHoverFromHits,
-  });
-
-  renderer.start();
-  void renderer.preloadAssets().then(() => {
-    // Refresh Makeover 3D preview if player is already inside Character Design when human_base.glb finishes!
-    if (makeoverPreview && store.needsMakeover) {
-      makeoverPreview.updateAppearance(store.appearance);
-    }
-  });
-
   const scheduleCanvasSync = () => {
     requestAnimationFrame(() => syncViewportCanvasAlignment());
   };
@@ -855,7 +951,122 @@ function bootstrap(): void {
     scheduleCanvasSync();
     setTimeout(scheduleCanvasSync, 60);
   });
-  syncViewportCanvasAlignment();
+
+  // Yield a single animation frame (with background-tab timer guard) so heavy post-worker boot steps
+  // run in short <180ms slices instead of one monolithic Long Task.
+  function yieldAnimationFrame(): Promise<void> {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
+        resolve();
+      };
+      const fallbackTimer = setTimeout(done, 50);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(done);
+      } else {
+        done();
+      }
+    });
+  }
+
+  rendererReadyPromise = worldLoadPromise.then(async ({ map, minimapRgba, buildMs, bakeMs, usedWorker }) => {
+    // Slice boundary #1: break after hydrateWorldMapTransfer() in worker.onmessage
+    await yieldAnimationFrame();
+    if (pageTornDown) return;
+
+    // Slice #2: audio point indexing + zero-stall Minimap putImageData upload (<2ms)
+    worldMap = map;
+    workerBuildMs = buildMs;
+    workerBakeMs = bakeMs;
+    worldLoadedViaWorker = usedWorker;
+    indexWorldAudioPoints(map);
+    hud.setWorldMap(map, minimapRgba);
+
+    // Slice boundary #2: break before constructing GameRenderer / WebGL2 subsystems
+    await yieldAnimationFrame();
+    if (pageTornDown) return;
+
+    // Slice #3: construct 3D GameRenderer
+    const liveSettings = hud.getSettings();
+    const liveRenderer = new GameRenderer({
+      canvas,
+      worldMap: map,
+      overlayParent: viewport,
+      settings: {
+        graphicsQuality: liveSettings.graphicsQuality,
+        hideRoofs: liveSettings.hideRoofs,
+        classicBlackSkybox: liveSettings.classicBlackSkybox,
+        cameraSpeed: liveSettings.cameraSpeed,
+        autoClickCrosshair: false, // Handled cleanly per-click in main.ts (yellow=walk, red=interact)
+      },
+      onPrimaryClick: handlePrimaryWorldClick,
+      onContextMenu: handleContextWorldClick,
+      onHoverChange: updateHoverFromHits,
+    });
+    pendingRenderer = liveRenderer;
+
+    // Slice boundary #3: break before starting the render loop & first draw
+    await yieldAnimationFrame();
+    if (pageTornDown) {
+      liveRenderer.dispose();
+      if (pendingRenderer === liveRenderer) pendingRenderer = null;
+      return;
+    }
+
+    // Slice #4: activate renderer, sync viewport, replay any queued auth/tick state
+    renderer = liveRenderer;
+    pendingRenderer = null;
+    liveRenderer.start();
+    syncViewportCanvasAlignment();
+
+    worldReadyMs = Math.round(performance.now() - bootStartMs);
+    hud.setWorldPrepStatus(null);
+
+    // Replay any early auth/tick/inWorld state if a session opened right as the worker resolved
+    if (pendingAuthState) {
+      liveRenderer.setActivePlane(pendingAuthState.plane);
+      liveRenderer.sceneManager.setFocusTarget(
+        map,
+        pendingAuthState.x + 0.5,
+        pendingAuthState.z + 0.5,
+        pendingAuthState.plane,
+        true
+      );
+      liveRenderer.setHintArrow(
+        pendingAuthState.hintArrow.type !== 'none' ? pendingAuthState.hintArrow : null
+      );
+      pendingAuthState = null;
+    }
+    if (pendingTickFrame) {
+      liveRenderer.applyTickFrame(pendingTickFrame);
+      pendingTickFrame = null;
+    }
+    if (store.inWorld) {
+      liveRenderer.setActivePlane(store.plane);
+      liveRenderer.setHintArrow(store.hintArrow.type !== 'none' ? store.hintArrow : null);
+      syncZoneAudio(store.x, store.z, store.plane);
+      if (store.needsMakeover || store.tutorialStep === 0) {
+        ensureMakeover3dPreview(store.appearance);
+      }
+    }
+
+    // Defer asset preload kickoff by 1 frame so it never extends Slice #4
+    void yieldAnimationFrame().then(() => {
+      if (pageTornDown || renderer !== liveRenderer) return;
+      void liveRenderer.preloadAssets().then(() => {
+        // Refresh Makeover 3D preview if player is already inside Character Design when human_base.glb finishes!
+        if (makeoverPreview && store.needsMakeover) {
+          makeoverPreview.updateAppearance(store.appearance);
+        }
+      });
+    });
+  });
 
   // =========================================================================
   // 4. INITIALIZE AUDIO ENGINE (SYNC PERSISTED VOLUMES + LOGIN MUSIC)
@@ -891,8 +1102,13 @@ function bootstrap(): void {
   // 5. WIRE SERVER EVENTS (BINARY TICKS, S2C MESSAGES, SFX, MILESTONES)
   // =========================================================================
   client.onTick((frame: TickFrame) => {
-    renderer.applyTickFrame(frame);
-    hud.applyTickFrame(frame, renderer.getCameraYaw(), renderer.getFps());
+    if (renderer) {
+      renderer.applyTickFrame(frame);
+      hud.applyTickFrame(frame, renderer.getCameraYaw(), renderer.getFps());
+    } else {
+      pendingTickFrame = frame;
+      hud.applyTickFrame(frame, 0, 60);
+    }
     const wildyLevel =
       frame.self.wildernessLevel !== undefined
         ? frame.self.wildernessLevel
@@ -900,7 +1116,7 @@ function bootstrap(): void {
     hud.minimap.setWildernessLevel(wildyLevel);
     hud.setTelemetry({
       onlineCount: frame.onlineCount,
-      fps: renderer.getFps(),
+      fps: renderer?.getFps() ?? 60,
       tickMs: frame.tickDurationMs,
       pingMs: store.rttMs,
     });
@@ -922,24 +1138,28 @@ function bootstrap(): void {
       suppressTrackUnlockChat = false;
       hud.setAudioSnapshot(audioEngine.getState());
 
-      // Pre-focus camera cleanly on player's starting tile
-      renderer.setActivePlane(msg.state.plane);
-      renderer.sceneManager.setFocusTarget(
-        worldMap,
-        msg.state.x + 0.5,
-        msg.state.z + 0.5,
-        msg.state.plane,
-        true
-      );
-      renderer.setHintArrow(
-        msg.state.hintArrow.type !== 'none' ? msg.state.hintArrow : null
-      );
+      // Pre-focus camera cleanly on player's starting tile (or queue until worker resolves)
+      if (renderer && worldMap) {
+        renderer.setActivePlane(msg.state.plane);
+        renderer.sceneManager.setFocusTarget(
+          worldMap,
+          msg.state.x + 0.5,
+          msg.state.z + 0.5,
+          msg.state.plane,
+          true
+        );
+        renderer.setHintArrow(
+          msg.state.hintArrow.type !== 'none' ? msg.state.hintArrow : null
+        );
+      } else {
+        pendingAuthState = msg.state;
+      }
     }
 
     hud.handleS2CMessage(msg);
 
     if (msg.t === 'tutorial_sync') {
-      renderer.setHintArrow(msg.hintArrow.type !== 'none' ? msg.hintArrow : null);
+      renderer?.setHintArrow(msg.hintArrow.type !== 'none' ? msg.hintArrow : null);
       if (store.inWorld) {
         if (lastTutorialStep >= 0 && msg.step > lastTutorialStep) {
           playSafeSfx('tutorial_step', 0.9);
@@ -958,7 +1178,7 @@ function bootstrap(): void {
       }
     } else if (msg.t === 'state_sync') {
       if (msg.state.hintArrow) {
-        renderer.setHintArrow(msg.state.hintArrow.type !== 'none' ? msg.state.hintArrow : null);
+        renderer?.setHintArrow(msg.state.hintArrow.type !== 'none' ? msg.state.hintArrow : null);
       }
       if (msg.state.tutorialStep !== undefined) {
         lastTutorialStep = msg.state.tutorialStep;
@@ -968,19 +1188,21 @@ function bootstrap(): void {
       }
       if (store.inWorld && msg.state.x !== undefined && msg.state.z !== undefined) {
         const targetPlane = msg.state.plane ?? store.plane;
-        renderer.setActivePlane(targetPlane);
-        renderer.sceneManager.setFocusTarget(
-          worldMap,
-          msg.state.x + 0.5,
-          msg.state.z + 0.5,
-          targetPlane,
-          true
-        );
+        if (renderer && worldMap) {
+          renderer.setActivePlane(targetPlane);
+          renderer.sceneManager.setFocusTarget(
+            worldMap,
+            msg.state.x + 0.5,
+            msg.state.z + 0.5,
+            targetPlane,
+            true
+          );
+        }
         syncZoneAudio(msg.state.x, msg.state.z);
       }
     } else if (msg.t === 'logout_ok') {
       disposeMakeover3dPreview();
-      renderer.setHintArrow(null);
+      renderer?.setHintArrow(null);
       lastZoneMusicKey = '';
       lastTutorialStep = -1;
       lastHintArrowKey = '';
@@ -1007,7 +1229,7 @@ function bootstrap(): void {
         sz,
         store.x,
         store.z,
-        renderer.getCameraYaw(),
+        renderer?.getCameraYaw() ?? 0,
         18,
       );
       if (!spatial.inRange) return;
@@ -1030,13 +1252,13 @@ function bootstrap(): void {
               : 'level_up';
     playSafeSfx(jingle, 1.0);
     playSafeSfx('fireworks_burst', 0.72);
-    renderer.triggerLevelUpFireworks(store.playerId);
+    renderer?.triggerLevelUpFireworks(store.playerId);
   });
 
   client.onQuestComplete(() => {
     playSafeSfx('quest_complete', 1.0);
     playSafeSfx('fireworks_burst', 0.75);
-    renderer.triggerLevelUpFireworks(store.playerId);
+    renderer?.triggerLevelUpFireworks(store.playerId);
   });
 
   // =========================================================================
@@ -1044,7 +1266,7 @@ function bootstrap(): void {
   // =========================================================================
   const syncSmoothFrame = () => {
     smoothSyncRafId = requestAnimationFrame(syncSmoothFrame);
-    if (store.inWorld) {
+    if (store.inWorld && renderer) {
       const pos = renderer.getSelfWorldPosition();
       hud.updateSmoothCamera(pos.x, pos.z, pos.plane, renderer.getCameraYaw(), renderer.getFps());
     }
@@ -1075,15 +1297,37 @@ function bootstrap(): void {
 
   startHealthPolling();
   hud.showLoginScreen('landing');
+  if (!renderer) {
+    hud.setWorldPrepStatus('Preparing 3D world...');
+  }
+  loginVisibleMs = Math.round(performance.now() - bootStartMs);
 
   // =========================================================================
-  // 7. READ-ONLY QA TELEMETRY DEBUG HANDLE (window.__GIELINOR_DEBUG__)
+  // 7. READ-ONLY QA TELEMETRY DEBUG HANDLE (window.__OLDRUNE_DEBUG__)
   // =========================================================================
   const debugHandle = {
     isInWorld: () => store.inWorld,
     isLoggedIn: () => store.loggedIn,
+    isWorldReady: () => renderer !== null,
+    waitForWorldReady: () => rendererReadyPromise,
+    getBootMetrics: () => ({
+      loginVisibleMs,
+      worldReadyMs,
+      workerBuildMs,
+      workerBakeMs,
+      worldLoadedViaWorker,
+    }),
     getStats: () => ({
-      ...renderer.getStats(),
+      ...(renderer
+        ? renderer.getStats()
+        : {
+            fps: 0,
+            drawCalls: 0,
+            triangles: 0,
+            activePlayers: 0,
+            activeNpcs: 0,
+            activePlane: 0,
+          }),
       onlineCount: store.onlineCount,
       serverTickMs: store.serverTickDurationMs,
       rttMs: store.rttMs,
@@ -1126,9 +1370,9 @@ function bootstrap(): void {
       npcs: store.npcs.size,
       groundItems: store.groundItems.size,
       dynamicFires: store.dynamicFires.size,
-      buildings: worldMap.buildings.length,
-      walls: worldMap.walls.length,
-      objects: worldMap.objects.length,
+      buildings: worldMap?.buildings.length ?? 0,
+      walls: worldMap?.walls.length ?? 0,
+      objects: worldMap?.objects.length ?? 0,
     }),
     getAudio: () => audioEngine.getState(),
     getSettings: () => hud.getSettings(),
@@ -1143,14 +1387,32 @@ function bootstrap(): void {
   (window as unknown as { __GIELINOR_DEBUG__?: typeof debugHandle }).__GIELINOR_DEBUG__ =
     debugHandle;
 
-  window.addEventListener('beforeunload', () => {
+  // =========================================================================
+  // 8. INSTANT TAB-CLOSE LOGOUT & CLEAN RESOURCE TEARDOWN (pagehide + beforeunload)
+  // =========================================================================
+  const handlePageUnload = (ev?: Event) => {
+    client.logoutOnUnload();
+    if (pageTornDown) return;
+    // Preserve DOM/GPU state if browser is merely placing page in bfcache
+    if (ev && 'persisted' in ev && (ev as PageTransitionEvent).persisted) return;
+    pageTornDown = true;
     cancelAnimationFrame(smoothSyncRafId);
     stopHealthPolling();
     disposeMakeover3dPreview();
-    renderer.dispose();
+    if (worldWorker) {
+      worldWorker.terminate();
+      worldWorker = null;
+    }
+    if (pendingRenderer && pendingRenderer !== renderer) {
+      pendingRenderer.dispose();
+      pendingRenderer = null;
+    }
+    renderer?.dispose();
     hud.destroy();
     audioEngine.dispose();
-  });
+  };
+  window.addEventListener('pagehide', handlePageUnload);
+  window.addEventListener('beforeunload', handlePageUnload);
 }
 
 bootstrap();

@@ -14,6 +14,7 @@ import {
   F2P_EXTRA_SMELTING_RECIPES,
   F2P_EXTRA_SMITHING_RECIPES,
   F2P_EXTRA_WOODCUTTING_TREES,
+  REBALANCED_SMITHING_LEVELS,
   registerF2pItemExpansion,
 } from './items_f2p_expansion.js';
 import { registerF2pShopExpansion } from './shops_f2p_expansion.js';
@@ -992,10 +993,10 @@ export const MINING_ROCKS: Record<string, MiningRockDef> = {
   iron: { id: 'iron', name: 'Iron rocks', prospectText: 'This rock contains iron.', reqLevel: 15, xp: 35.0, low: 96, high: 249, respawnTicks: 9, oreItemId: 'iron_ore' },
   silver: { id: 'silver', name: 'Silver rocks', prospectText: 'This rock contains silver.', reqLevel: 20, xp: 40.0, low: 25, high: 200, respawnTicks: 100, oreItemId: 'silver_ore' },
   coal: { id: 'coal', name: 'Coal rocks', prospectText: 'This rock contains coal.', reqLevel: 30, xp: 50.0, low: 16, high: 100, respawnTicks: 50, oreItemId: 'coal' },
-  gold: { id: 'gold', name: 'Gold rocks', prospectText: 'This rock contains gold.', reqLevel: 40, xp: 65.0, low: 7, high: 75, respawnTicks: 100, oreItemId: 'gold_ore' },
-  mithril: { id: 'mithril', name: 'Mithril rocks', prospectText: 'This rock contains mithril.', reqLevel: 55, xp: 80.0, low: 4, high: 50, respawnTicks: 200, oreItemId: 'mithril_ore' },
-  adamant: { id: 'adamant', name: 'Adamantite rocks', prospectText: 'This rock contains adamantite.', reqLevel: 70, xp: 95.0, low: 2, high: 25, respawnTicks: 400, oreItemId: 'adamantite_ore' },
-  runite: { id: 'runite', name: 'Runite rocks', prospectText: 'This rock contains runite.', reqLevel: 85, xp: 125.0, low: 1, high: 15, respawnTicks: 600, oreItemId: 'runite_ore' },
+  gold: { id: 'gold', name: 'Gold rocks', prospectText: 'This rock contains gold.', reqLevel: 35, xp: 65.0, low: 7, high: 75, respawnTicks: 100, oreItemId: 'gold_ore' },
+  mithril: { id: 'mithril', name: 'Mithril rocks', prospectText: 'This rock contains mithril.', reqLevel: 40, xp: 80.0, low: 4, high: 50, respawnTicks: 200, oreItemId: 'mithril_ore' },
+  adamant: { id: 'adamant', name: 'Adamantite rocks', prospectText: 'This rock contains adamantite.', reqLevel: 45, xp: 95.0, low: 2, high: 25, respawnTicks: 400, oreItemId: 'adamantite_ore' },
+  runite: { id: 'runite', name: 'Runite rocks', prospectText: 'This rock contains runite.', reqLevel: 50, xp: 125.0, low: 1, high: 15, respawnTicks: 600, oreItemId: 'runite_ore' },
   ...F2P_EXTRA_MINING_ROCKS,
 };
 
@@ -1100,11 +1101,11 @@ export const SMELTING_RECIPES: readonly SmeltingRecipe[] = [
   ...F2P_EXTRA_SMELTING_RECIPES,
   { id: 'smelt_iron', barItemId: 'iron_bar', reqLevel: 15, xp: 12.5, successRate: 0.5, inputs: [{ itemId: 'iron_ore', qty: 1 }] },
   { id: 'smelt_silver', barItemId: 'silver_bar', reqLevel: 20, xp: 13.7, successRate: 1.0, inputs: [{ itemId: 'silver_ore', qty: 1 }] },
-  { id: 'smelt_steel', barItemId: 'steel_bar', reqLevel: 30, xp: 17.5, successRate: 1.0, inputs: [{ itemId: 'iron_ore', qty: 1 }, { itemId: 'coal', qty: 2 }] },
-  { id: 'smelt_gold', barItemId: 'gold_bar', reqLevel: 40, xp: 22.5, successRate: 1.0, inputs: [{ itemId: 'gold_ore', qty: 1 }] },
-  { id: 'smelt_mithril', barItemId: 'mithril_bar', reqLevel: 50, xp: 30.0, successRate: 1.0, inputs: [{ itemId: 'mithril_ore', qty: 1 }, { itemId: 'coal', qty: 4 }] },
-  { id: 'smelt_adamant', barItemId: 'adamantite_bar', reqLevel: 70, xp: 37.5, successRate: 1.0, inputs: [{ itemId: 'adamantite_ore', qty: 1 }, { itemId: 'coal', qty: 6 }] },
-  { id: 'smelt_runite', barItemId: 'runite_bar', reqLevel: 85, xp: 50.0, successRate: 1.0, inputs: [{ itemId: 'runite_ore', qty: 1 }, { itemId: 'coal', qty: 8 }] },
+  { id: 'smelt_steel', barItemId: 'steel_bar', reqLevel: 25, xp: 17.5, successRate: 1.0, inputs: [{ itemId: 'iron_ore', qty: 1 }, { itemId: 'coal', qty: 2 }] },
+  { id: 'smelt_gold', barItemId: 'gold_bar', reqLevel: 35, xp: 22.5, successRate: 1.0, inputs: [{ itemId: 'gold_ore', qty: 1 }] },
+  { id: 'smelt_mithril', barItemId: 'mithril_bar', reqLevel: 40, xp: 30.0, successRate: 1.0, inputs: [{ itemId: 'mithril_ore', qty: 1 }, { itemId: 'coal', qty: 4 }] },
+  { id: 'smelt_adamant', barItemId: 'adamantite_bar', reqLevel: 45, xp: 37.5, successRate: 1.0, inputs: [{ itemId: 'adamantite_ore', qty: 1 }, { itemId: 'coal', qty: 6 }] },
+  { id: 'smelt_runite', barItemId: 'runite_bar', reqLevel: 50, xp: 50.0, successRate: 1.0, inputs: [{ itemId: 'runite_ore', qty: 1 }, { itemId: 'coal', qty: 8 }] },
 ];
 
 export interface SmithingRecipe {
@@ -1140,16 +1141,16 @@ const SMITHING_SHAPES: readonly { suffix: string; bars: number; offset: number; 
 const SMITHING_TIERS: readonly { tier: MetalTier; prefix: string; barItemId: string; baseLevel: number; xpPerBar: number }[] = [
   { tier: 'bronze', prefix: 'bronze', barItemId: 'bronze_bar', baseLevel: 1, xpPerBar: 12.5 },
   { tier: 'iron', prefix: 'iron', barItemId: 'iron_bar', baseLevel: 15, xpPerBar: 25.0 },
-  { tier: 'steel', prefix: 'steel', barItemId: 'steel_bar', baseLevel: 30, xpPerBar: 37.5 },
-  { tier: 'mithril', prefix: 'mithril', barItemId: 'mithril_bar', baseLevel: 50, xpPerBar: 50.0 },
-  { tier: 'adamant', prefix: 'adamant', barItemId: 'adamantite_bar', baseLevel: 70, xpPerBar: 62.5 },
-  { tier: 'rune', prefix: 'rune', barItemId: 'runite_bar', baseLevel: 85, xpPerBar: 75.0 },
+  { tier: 'steel', prefix: 'steel', barItemId: 'steel_bar', baseLevel: 25, xpPerBar: 37.5 },
+  { tier: 'mithril', prefix: 'mithril', barItemId: 'mithril_bar', baseLevel: 35, xpPerBar: 50.0 },
+  { tier: 'adamant', prefix: 'adamant', barItemId: 'adamantite_bar', baseLevel: 42, xpPerBar: 62.5 },
+  { tier: 'rune', prefix: 'rune', barItemId: 'runite_bar', baseLevel: 50, xpPerBar: 75.0 },
 ];
 
 const BASE_SMITHING_RECIPES: SmithingRecipe[] = SMITHING_TIERS.flatMap((t) =>
   SMITHING_SHAPES.map((s) => {
     const id = `smith_${t.prefix}_${s.suffix}`;
-    const corrected = F2P_CORRECTED_BRONZE_SMITHING_LEVELS[id];
+    const corrected = REBALANCED_SMITHING_LEVELS[id] ?? F2P_CORRECTED_BRONZE_SMITHING_LEVELS[id];
     return {
       id,
       barItemId: t.barItemId,
@@ -1166,7 +1167,7 @@ const BASE_SMITHING_RECIPES: SmithingRecipe[] = SMITHING_TIERS.flatMap((t) =>
 export const SMITHING_RECIPES: readonly SmithingRecipe[] = [
   ...BASE_SMITHING_RECIPES,
   ...F2P_EXTRA_SMITHING_RECIPES.map((r) => {
-    const corrected = F2P_CORRECTED_BRONZE_SMITHING_LEVELS[r.id];
+    const corrected = REBALANCED_SMITHING_LEVELS[r.id] ?? F2P_CORRECTED_BRONZE_SMITHING_LEVELS[r.id];
     return corrected !== undefined ? { ...r, reqLevel: corrected } : r;
   }),
 ];

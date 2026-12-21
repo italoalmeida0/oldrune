@@ -166,6 +166,8 @@ export interface WsClientData {
   loadtestBypass: boolean;
   countedIp: boolean;
   authInFlight: boolean;
+  hasProtocolPong: boolean;
+  lastActivityMs: number;
   rateWindowStartMs: number;
   rateMsgCount: number;
   rateByteCount: number;
@@ -561,6 +563,57 @@ export interface StartServerOptions {
   hostname?: string;
   distClientDir?: string;
   publicDir?: string;
+  heartbeatTimeoutMs?: number;
+  fallbackTimeoutMs?: number;
+  watchdogIntervalMs?: number;
+}
+
+const DEFAULT_WS_HEARTBEAT_TIMEOUT_MS = 30_000;
+const DEFAULT_WS_FALLBACK_TIMEOUT_MS = 75_000;
+const DEFAULT_WS_WATCHDOG_INTERVAL_MS = 10_000;
+
+async function extractLogoutAuthHeader(req: Request): Promise<string | null> {
+  const hdr = req.headers.get('authorization')?.trim();
+  if (hdr) {
+    return /^Bearer\s+/i.test(hdr) ? hdr : `Bearer ${hdr}`;
+  }
+  const contentLen = Number(req.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLen) && contentLen > MAX_AUTH_BODY_BYTES) {
+    return null;
+  }
+  let rawText = '';
+  try {
+    rawText = await req.text();
+  } catch {
+    return null;
+  }
+  if (!rawText || Buffer.byteLength(rawText, 'utf8') > MAX_AUTH_BODY_BYTES) {
+    return null;
+  }
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+  // Support both JSON/sendBeacon Blob `{ "token": "..." }` and raw token plain text
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { token?: unknown; apiToken?: unknown };
+      const tok =
+        typeof parsed.token === 'string'
+          ? parsed.token.trim()
+          : typeof parsed.apiToken === 'string'
+            ? parsed.apiToken.trim()
+            : '';
+      if (tok.length >= 16 && tok.length <= 128) {
+        return /^Bearer\s+/i.test(tok) ? tok : `Bearer ${tok}`;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  if (trimmed.length >= 16 && trimmed.length <= 128) {
+    return /^Bearer\s+/i.test(trimmed) ? trimmed : `Bearer ${trimmed}`;
+  }
+  return null;
 }
 
 export function startOsrsServer(
@@ -584,6 +637,10 @@ export function startOsrsServer(
     ACCOUNT_MUTATE_WINDOW_MS
   );
   const activeSocketsByIp = new Map<string, number>();
+  const activeSockets = new Set<ServerWebSocket<WsClientData>>();
+  const heartbeatTimeoutMs = opts.heartbeatTimeoutMs ?? DEFAULT_WS_HEARTBEAT_TIMEOUT_MS;
+  const fallbackTimeoutMs = opts.fallbackTimeoutMs ?? DEFAULT_WS_FALLBACK_TIMEOUT_MS;
+  const watchdogIntervalMs = opts.watchdogIntervalMs ?? DEFAULT_WS_WATCHDOG_INTERVAL_MS;
 
   const isLoadtestEnabled = (): boolean => process.env.OSRS_LOADTEST === '1';
 
@@ -632,6 +689,8 @@ export function startOsrsServer(
             loadtestBypass,
             countedIp: false,
             authInFlight: false,
+            hasProtocolPong: false,
+            lastActivityMs: Date.now(),
             rateWindowStartMs: Date.now(),
             rateMsgCount: 0,
             rateByteCount: 0,
@@ -986,6 +1045,16 @@ export function startOsrsServer(
         );
       }
 
+      if (pathname === '/api/logout' && req.method === 'POST') {
+        const authHeader = await extractLogoutAuthHeader(req);
+        const account = auth.authenticateBearer(authHeader);
+        if (!account) {
+          return jsonResponse(req, { ok: false, error: 'Authentication required.' }, 401);
+        }
+        const res = world.handlePlayerTabClose(account.id);
+        return jsonResponse(req, { ok: true, ...res }, 200);
+      }
+
       if (pathname === '/api/auth/forgot-password' && req.method === 'POST') {
         if (!loadtestBypass) {
           const lim = forgotLimiter.checkAndConsume(clientIp);
@@ -1237,11 +1306,13 @@ export function startOsrsServer(
 
     websocket: {
       maxPayloadLength: WS_MAX_PAYLOAD_BYTES,
-      idleTimeout: 120,
+      idleTimeout: 90,
       sendPings: true,
       perMessageDeflate: false,
 
       open(ws: ServerWebSocket<WsClientData>) {
+        ws.data.lastActivityMs = Date.now();
+        activeSockets.add(ws);
         if (!ws.data.countedIp) {
           const ip = ws.data.clientIp;
           activeSocketsByIp.set(ip, (activeSocketsByIp.get(ip) ?? 0) + 1);
@@ -1271,14 +1342,20 @@ export function startOsrsServer(
         }
       },
 
+      pong(ws: ServerWebSocket<WsClientData>) {
+        ws.data.hasProtocolPong = true;
+        ws.data.lastActivityMs = Date.now();
+      },
+
       async message(ws: ServerWebSocket<WsClientData>, raw: string | Buffer) {
+        const now = Date.now();
+        ws.data.lastActivityMs = now;
         if (typeof raw !== 'string') return;
         if (raw.length > WS_MAX_PAYLOAD_BYTES) {
           ws.close(1009, 'Message too large');
           return;
         }
 
-        const now = Date.now();
         if (now - ws.data.rateWindowStartMs >= 1000) {
           ws.data.rateWindowStartMs = now;
           ws.data.rateMsgCount = 0;
@@ -1433,6 +1510,7 @@ export function startOsrsServer(
       },
 
       close(ws: ServerWebSocket<WsClientData>) {
+        activeSockets.delete(ws);
         if (ws.data.countedIp) {
           ws.data.countedIp = false;
           const ip = ws.data.clientIp;
@@ -1456,6 +1534,42 @@ export function startOsrsServer(
   world.setSessionRevoker((accountId) => {
     auth.revokeAccountSessions(accountId);
   });
+
+  // Adaptive RFC 6455 Ping/Pong watchdog:
+  // - Actively sends ws.ping() every 10s (replied to by browser C++ network thread even in throttled background tabs!).
+  // - If protocol Pong was observed (hasProtocolPong = true): evict dead sockets after 30s.
+  // - Otherwise (if an intermediate proxy strips control Pongs): evict after 75s (> Chrome's 60s background throttle).
+  const watchdogTimer = setInterval(() => {
+    if (activeSockets.size === 0) return;
+    const now = Date.now();
+    for (const ws of activeSockets) {
+      const timeoutMs = ws.data.hasProtocolPong ? heartbeatTimeoutMs : fallbackTimeoutMs;
+      if (now - ws.data.lastActivityMs > timeoutMs) {
+        activeSockets.delete(ws);
+        const pid = ws.data.playerId;
+        ws.data.playerId = null;
+        if (pid !== null) {
+          world.handleSocketClose(pid);
+        }
+        try {
+          ws.close(4000, 'Heartbeat timeout');
+        } catch {
+          // ignore
+        }
+        continue;
+      }
+      if (ws.data.playerId !== null && ws.readyState === 1) {
+        try {
+          ws.ping();
+        } catch {
+          // ignore ping write errors
+        }
+      }
+    }
+  }, watchdogIntervalMs);
+  if (typeof watchdogTimer.unref === 'function') {
+    watchdogTimer.unref();
+  }
 
   return server;
 }

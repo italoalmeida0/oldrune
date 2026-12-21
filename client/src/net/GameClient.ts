@@ -144,6 +144,13 @@ export class GameClient {
   private activeToken: string | null = null;
   private apiToken: string | null = null;
   private manualClose = false;
+  private unloadSent = false;
+  private visibilityListenerBound = false;
+  private readonly handleVisibilityChange = (): void => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible' && this.isConnected()) {
+      this.send({ t: 'ping', ts: Date.now() });
+    }
+  };
 
   private tickListeners = new Set<(frame: TickFrame) => void>();
   private messageListeners = new Set<(msg: S2CMessage) => void>();
@@ -223,6 +230,7 @@ export class GameClient {
         return { ok: false, error, status: res.status };
       }
       this.store.setAuthError(null);
+      this.unloadSent = false;
       const bearer = data.apiToken ?? data.token ?? null;
       if (bearer) {
         this.apiToken = bearer;
@@ -473,6 +481,7 @@ export class GameClient {
   }
 
   connectWithToken(token: string): void {
+    this.unloadSent = false;
     this.activeToken = token;
     this.openSocket(this.buildWsUrl(token), () => {
       // Send explicit auth token handshake immediately on open (server accepts query OR json handshake)
@@ -486,6 +495,7 @@ export class GameClient {
     password: string,
     skipTutorial?: boolean
   ): void {
+    this.unloadSent = false;
     this.activeToken = null;
     this.openSocket(this.buildWsUrl(), () => {
       if (mode === 'register') {
@@ -504,6 +514,7 @@ export class GameClient {
   private openSocket(url: string, onOpenHandshake: () => void): void {
     this.closeSocket(false);
     this.manualClose = false;
+    this.unloadSent = false;
     this.store.setConnectionStatus('connecting');
     this.store.setAuthError(null);
 
@@ -565,11 +576,83 @@ export class GameClient {
       this.send({ t: 'logout' });
     }
     this.manualClose = true;
+    this.unloadSent = false;
     this.activeToken = null;
     this.apiToken = null;
     this.closeSocket(false);
     this.store.resetSession();
     this.store.setConnectionStatus('disconnected');
+  }
+
+  /**
+   * Idempotent unload disconnect called from `pagehide` and `beforeunload`:
+   * immediately sends WS `{ t: 'logout' }`, closes socket, and fires a keepalive
+   * `POST /api/logout` (with `navigator.sendBeacon` fallback) so the player drops
+   * offline in < 50ms when closing the tab (while preserving 10s X-log if in combat).
+   */
+  logoutOnUnload(): void {
+    if (this.unloadSent) return;
+    const token = this.getApiToken();
+    const hasActiveSession =
+      this.ws !== null || Boolean(token) || this.store.loggedIn;
+    if (!hasActiveSession) return;
+
+    this.unloadSent = true;
+    this.manualClose = true;
+    this.stopPingLoop();
+
+    if (this.ws) {
+      const sock = this.ws;
+      this.ws = null;
+      try {
+        if (sock.readyState === WebSocket.OPEN) {
+          sock.send(JSON.stringify({ t: 'logout' }));
+        }
+      } catch {
+        // ignore send errors during page teardown
+      }
+      try {
+        if (sock.readyState === WebSocket.OPEN || sock.readyState === WebSocket.CONNECTING) {
+          sock.close(1000, 'Tab closed');
+        }
+      } catch {
+        // ignore close errors during page teardown
+      }
+    }
+
+    if (!token) return;
+
+    const payload = JSON.stringify({ token });
+    const trySendBeacon = (): void => {
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+          const blob = new Blob([payload], { type: 'application/json' });
+          navigator.sendBeacon('/api/logout', blob);
+        }
+      } catch {
+        // ignore beacon errors
+      }
+    };
+
+    try {
+      if (typeof fetch === 'function') {
+        void fetch('/api/logout', {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: payload,
+        }).catch(() => {
+          trySendBeacon();
+        });
+      } else {
+        trySendBeacon();
+      }
+    } catch {
+      trySendBeacon();
+    }
   }
 
   private closeSocket(immediate: boolean): void {
@@ -593,13 +676,21 @@ export class GameClient {
       if (this.isConnected()) {
         this.send({ t: 'ping', ts: Date.now() });
       }
-    }, 5000);
+    }, 4000);
+    if (typeof document !== 'undefined' && !this.visibilityListenerBound) {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+      this.visibilityListenerBound = true;
+    }
   }
 
   private stopPingLoop(): void {
     if (this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
+    }
+    if (typeof document !== 'undefined' && this.visibilityListenerBound) {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+      this.visibilityListenerBound = false;
     }
   }
 

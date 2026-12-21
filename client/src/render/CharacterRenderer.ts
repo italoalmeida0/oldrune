@@ -66,10 +66,12 @@ const MAX_BODY_MAT_CACHE = 512;
 const CROSSFADE_SEC = 0.12;
 const WALK_START_CROSSFADE_SEC = 0.06;
 const WEAPON_RESET_CROSSFADE_SEC = 0.1;
-const WALK_ANIM_GRACE_T = 1.3; // 180ms grace past 600ms tick so WAN jitter never flaps walk/run -> idle
+const WALK_ANIM_GRACE_T = 1.42; // ~250ms jitter grace past tick so 200-300ms RTT + ±50ms jitter never flaps walk/run -> idle
 const C0_CONTINUITY_MAX_DIST = 1.25;
 const ANTICIPATION_MAX_LEAD_TILES = 0.65;
-const ANTICIPATION_EXPIRE_MS = 950;
+const ANTICIPATION_EXPIRE_MS = 1250; // Covers 300ms RTT + 600ms server tick + ±50ms jitter cleanly!
+const ERR_DECAY_RATE = 14; // Exponential residual error decay (~140ms half-life -> zero hard snaps!)
+const MAX_ABSORB_ERR_TILES = 2.4;
 const TIER2_PARTS_PER_PLAYER = 7; // 0:Body, 1:Limbs, 2:Cape, 3:Helm, 4:Weapon, 5:Shield, 6:BlobShadow
 
 export type TickFrameSource = 'self' | 'sector' | 'full';
@@ -376,6 +378,8 @@ export interface TrackedPlayerVisual {
   interpStartX: number;
   interpStartZ: number;
   interpDurationMs: number;
+  errX: number;
+  errZ: number;
   lastMoveTick: number;
   serverPrevX: number;
   serverPrevZ: number;
@@ -459,6 +463,11 @@ export class CharacterRenderer {
   private lastFrameTier1Swaps = 0;
   private lastSelfRan = true;
   private localAnticipation: LocalWalkAnticipation | null = null;
+  // Adaptive server tick cadence & jitter EMA (silky movement at 200-300ms RTT + ±50ms jitter!)
+  private lastCadenceTick = -1;
+  private lastCadenceMs = 0;
+  private emaTickMs = TICK_MS;
+  private emaJitterMs = 0;
 
   // Tier-2 GPU-culled BatchedMesh3D for 256-player massive crowds (all 7 gear layers in ONE batch!)
   private readonly tier2Batch: BatchedMesh3D;
@@ -1097,6 +1106,36 @@ export class CharacterRenderer {
    * rotates self immediately toward clicked tile and begins a bounded <=0.65-tile stride lead-in
    * validated against worldMap.canStep(), reconciling C0-continuously when authoritative v4 arrives.
    */
+  private recordTickCadence(tick: number, now: number): void {
+    if (this.lastCadenceTick >= 0) {
+      const tickDelta = tick - this.lastCadenceTick;
+      if (tickDelta > 0 && tickDelta <= 3) {
+        const perTickMs = (now - this.lastCadenceMs) / tickDelta;
+        if (perTickMs >= 320 && perTickMs <= 1050) {
+          const absErr = Math.abs(perTickMs - this.emaTickMs);
+          this.emaJitterMs = Math.min(90, this.emaJitterMs * 0.8 + absErr * 0.2);
+          const clampedSample = Math.max(520, Math.min(680, perTickMs));
+          this.emaTickMs = Math.max(520, Math.min(680, this.emaTickMs * 0.82 + clampedSample * 0.18));
+        }
+        this.lastCadenceTick = tick;
+        this.lastCadenceMs = now;
+      } else if (tickDelta < -50 || tickDelta > 3) {
+        // Reconnect / server-restart epoch reset or tab background resume
+        this.lastCadenceTick = tick;
+        this.lastCadenceMs = now;
+      }
+    } else {
+      this.lastCadenceTick = tick;
+      this.lastCadenceMs = now;
+    }
+  }
+
+  private getAdaptiveStepDurationMs(): number {
+    // Smooth velocity-matched duration + adaptive jitter cushion (~25ms at ±50ms jitter, 0ms on LAN!)
+    const jitterCushion = Math.min(36, Math.max(0, this.emaJitterMs * 0.5));
+    return Math.max(540, Math.min(730, this.emaTickMs + jitterCushion));
+  }
+
   public notifyLocalWalkClick(tileX: number, tileZ: number, runHint?: boolean): void {
     if (!Number.isFinite(tileX) || !Number.isFinite(tileZ)) return;
     const self = this.players.get(this.selfId);
@@ -1109,9 +1148,9 @@ export class CharacterRenderer {
     const dz = tileZ - originZ;
     if (dx === 0 && dz === 0) return;
 
-    // Never fight an in-flight server movement step mid-tick; only engage stride lead-in when idle or finishing step
+    // Never fight an in-flight server movement step mid-tick; engage lead-in when idle or in final tail of step
     const rawT = (now - self.tickStartMs) / Math.max(1, self.interpDurationMs);
-    const inFlightServerMove = self.wasMovingStep && rawT < 0.88;
+    const inFlightServerMove = self.wasMovingStep && rawT < 0.82;
     if (inFlightServerMove) return;
 
     const step = this.resolveFirstWalkableStep(self.plane, originX, originZ, tileX, tileZ);
@@ -1121,8 +1160,13 @@ export class CharacterRenderer {
     const visX = self.worldX - 0.5;
     const visZ = self.worldZ - 0.5;
     // Start smoothly from current live visual position (never snap back if clicking rapidly!)
-    const startVisX = Math.hypot(visX - originX, visZ - originZ) <= C0_CONTINUITY_MAX_DIST ? visX : originX;
-    const startVisZ = Math.hypot(visX - originX, visZ - originZ) <= C0_CONTINUITY_MAX_DIST ? visZ : originZ;
+    const useLiveVis = Math.hypot(visX - originX, visZ - originZ) <= C0_CONTINUITY_MAX_DIST;
+    const startVisX = useLiveVis ? visX : originX;
+    const startVisZ = useLiveVis ? visZ : originZ;
+    if (useLiveVis) {
+      self.errX = 0;
+      self.errZ = 0;
+    }
 
     this.localAnticipation = {
       originTileX: originX,
@@ -1216,6 +1260,10 @@ export class CharacterRenderer {
     }
     this.activePlane = activePlane;
     const now = performance.now();
+    if (source === 'self' || source === 'full') {
+      this.recordTickCadence(tick, now);
+    }
+    const adaptiveStepMs = this.getAdaptiveStepDurationMs();
     let nonSelfIngested = 0;
     const maxNonSelf = MAX_TRACKED_PLAYERS - 1;
 
@@ -1271,7 +1319,9 @@ export class CharacterRenderer {
           currZ: p.z,
           interpStartX: p.x,
           interpStartZ: p.z,
-          interpDurationMs: TICK_MS,
+          interpDurationMs: adaptiveStepMs,
+          errX: 0,
+          errZ: 0,
           lastMoveTick: tick,
           serverPrevX: p.prevX,
           serverPrevZ: p.prevZ,
@@ -1406,6 +1456,7 @@ export class CharacterRenderer {
             now - ant.startedMs < ANTICIPATION_EXPIRE_MS;
 
           if (!keepAnticipation) {
+            const hadAnticipation = isSelf && this.localAnticipation !== null;
             if (isSelf && this.localAnticipation) {
               this.localAnticipation = null;
             }
@@ -1419,7 +1470,9 @@ export class CharacterRenderer {
               tracked.currZ = p.z;
               tracked.interpStartX = p.x;
               tracked.interpStartZ = p.z;
-              tracked.interpDurationMs = TICK_MS;
+              tracked.interpDurationMs = adaptiveStepMs;
+              tracked.errX = 0;
+              tracked.errZ = 0;
               tracked.wasMovingStep = false;
               tracked.ran = false;
               tracked.worldX = destWorldX;
@@ -1451,13 +1504,10 @@ export class CharacterRenderer {
               }
               tracked.tickStartMs = now;
             } else {
-              // C0-continuous anchor from live visual tile coordinate when within 1.25 tiles of server prevX/Z!
+              // C0-continuous anchor + smooth exponential residual error decay (ZERO backward flicks / hard snaps at 200-300ms RTT!)
               const visTileX = tracked.worldX - 0.5;
               const visTileZ = tracked.worldZ - 0.5;
               const distToPrev = Math.hypot(visTileX - p.prevX, visTileZ - p.prevZ);
-              const useLiveStart = distToPrev <= C0_CONTINUITY_MAX_DIST;
-              const startX = useLiveStart ? visTileX : p.prevX;
-              const startZ = useLiveStart ? visTileZ : p.prevZ;
 
               tracked.prevX = p.prevX;
               tracked.prevZ = p.prevZ;
@@ -1469,21 +1519,67 @@ export class CharacterRenderer {
               tracked.wasMovingStep = serverMoved;
 
               if (serverMoved) {
-                tracked.interpStartX = startX;
-                tracked.interpStartZ = startZ;
-                tracked.interpDurationMs = TICK_MS;
+                const stepDx = p.x - p.prevX;
+                const stepDz = p.z - p.prevZ;
+                const leadDx = visTileX - p.prevX;
+                const leadDz = visTileZ - p.prevZ;
+                const alignedWithStep = leadDx * stepDx + leadDz * stepDz >= -0.05;
+
+                if (distToPrev <= C0_CONTINUITY_MAX_DIST && alignedWithStep) {
+                  tracked.interpStartX = visTileX;
+                  tracked.interpStartZ = visTileZ;
+                  tracked.errX = 0;
+                  tracked.errZ = 0;
+
+                  // Velocity-match remaining path when anticipation already advanced partway into the step!
+                  let stepDur = adaptiveStepMs;
+                  if (hadAnticipation) {
+                    const hasMid =
+                      p.ran &&
+                      (p.midX !== p.prevX || p.midZ !== p.prevZ) &&
+                      (p.midX !== p.x || p.midZ !== p.z);
+                    const fullLen = hasMid
+                      ? Math.hypot(p.midX - p.prevX, p.midZ - p.prevZ) + Math.hypot(p.x - p.midX, p.z - p.midZ)
+                      : Math.hypot(stepDx, stepDz);
+                    const remLen = hasMid
+                      ? Math.hypot(p.midX - visTileX, p.midZ - visTileZ) + Math.hypot(p.x - p.midX, p.z - p.midZ)
+                      : Math.hypot(p.x - visTileX, p.z - visTileZ);
+                    if (fullLen > 0.1) {
+                      const remFrac = Math.max(0.38, Math.min(1.12, remLen / fullLen));
+                      stepDur = Math.max(220, Math.min(adaptiveStepMs, adaptiveStepMs * remFrac));
+                    }
+                  }
+                  tracked.interpDurationMs = stepDur;
+                } else {
+                  // Lag-spike or A* corner divergence: anchor at authoritative prev and melt residual offset smoothly!
+                  tracked.interpStartX = p.prevX;
+                  tracked.interpStartZ = p.prevZ;
+                  tracked.errX = Math.max(-MAX_ABSORB_ERR_TILES, Math.min(MAX_ABSORB_ERR_TILES, visTileX - p.prevX));
+                  tracked.errZ = Math.max(-MAX_ABSORB_ERR_TILES, Math.min(MAX_ABSORB_ERR_TILES, visTileZ - p.prevZ));
+                  tracked.interpDurationMs = adaptiveStepMs;
+                }
                 tracked.isMoving = true;
               } else {
-                // Stationary tick: settle any tiny sub-tile remainder swiftly without slow-mo sliding in idle!
-                const distToCurr = Math.hypot(startX - p.x, startZ - p.z);
+                // Stationary tick: settle any sub-tile remainder swiftly, or melt larger lag-spike error exponentially!
+                const distToCurr = Math.hypot(visTileX - p.x, visTileZ - p.z);
                 if (distToCurr > 0.008 && distToCurr <= C0_CONTINUITY_MAX_DIST) {
-                  tracked.interpStartX = startX;
-                  tracked.interpStartZ = startZ;
-                  tracked.interpDurationMs = Math.max(80, Math.min(260, distToCurr * TICK_MS));
+                  tracked.interpStartX = visTileX;
+                  tracked.interpStartZ = visTileZ;
+                  tracked.errX = 0;
+                  tracked.errZ = 0;
+                  tracked.interpDurationMs = Math.max(85, Math.min(280, distToCurr * adaptiveStepMs));
+                } else if (distToCurr > C0_CONTINUITY_MAX_DIST) {
+                  tracked.interpStartX = p.x;
+                  tracked.interpStartZ = p.z;
+                  tracked.errX = Math.max(-MAX_ABSORB_ERR_TILES, Math.min(MAX_ABSORB_ERR_TILES, visTileX - p.x));
+                  tracked.errZ = Math.max(-MAX_ABSORB_ERR_TILES, Math.min(MAX_ABSORB_ERR_TILES, visTileZ - p.z));
+                  tracked.interpDurationMs = adaptiveStepMs;
                 } else {
                   tracked.interpStartX = p.x;
                   tracked.interpStartZ = p.z;
-                  tracked.interpDurationMs = TICK_MS;
+                  tracked.errX = 0;
+                  tracked.errZ = 0;
+                  tracked.interpDurationMs = adaptiveStepMs;
                   tracked.worldX = destWorldX;
                   tracked.worldY = destWorldY;
                   tracked.worldZ = destWorldZ;
@@ -2318,8 +2414,17 @@ export class CharacterRenderer {
           (tracked.wasMovingStep && rawT < WALK_ANIM_GRACE_T) || settlingRemainder;
       }
 
-      tracked.worldX = tileX! + 0.5;
-      tracked.worldZ = tileZ! + 0.5;
+      // Exponential residual error decay (melts any lag-spike offset smoothly without popping!)
+      if (tracked.errX !== 0 || tracked.errZ !== 0) {
+        const errDecay = Math.exp(-ERR_DECAY_RATE * clampedDt);
+        tracked.errX *= errDecay;
+        tracked.errZ *= errDecay;
+        if (Math.abs(tracked.errX) < 1e-4) tracked.errX = 0;
+        if (Math.abs(tracked.errZ) < 1e-4) tracked.errZ = 0;
+      }
+
+      tracked.worldX = tileX! + tracked.errX + 0.5;
+      tracked.worldZ = tileZ! + tracked.errZ + 0.5;
       tracked.worldY = getTileHeight(this.worldMap, tracked.plane, tracked.worldX, tracked.worldZ);
 
       if ((tracked.isMoving || usingAnticipation) && (moveDx !== 0 || moveDz !== 0)) {
@@ -2493,6 +2598,13 @@ export class CharacterRenderer {
         // Sync appearance & bone-attached equipment AFTER state machine so temp skilling tools match live clip!
         this.syncRigAppearanceAndEquipment(rig, tr);
 
+        // Hide equipped main-hand (weapon) and off-hand (shield / twin off-hand claw) during ALL emotes! (#862)
+        const hideHandsForEmote = rig.currentAnim.startsWith('emote_');
+        const wpnEntry = rig.attachedMeshes.get('weapon');
+        if (wpnEntry) wpnEntry.mesh.visible = !hideHandsForEmote;
+        const shdEntry = rig.attachedMeshes.get('shield');
+        if (shdEntry) shdEntry.mesh.visible = !hideHandsForEmote;
+
         // Advance animation player and IMMEDIATELY sync all 6 bone socket containers (0-frame lag!)
         if (rig.fader) {
           rig.fader.update(clampedDt);
@@ -2561,8 +2673,9 @@ export class CharacterRenderer {
           this.setTier2SlotVisible(base + 3, false);
         }
 
-        // +4: Weapon (gleaming metal for swords/scimitars, matte wood for bows/staves!)
-        if (tr.weaponTintHex && !tr.state.dead) {
+        // +4: Weapon (gleaming metal for swords/scimitars, matte wood for bows/staves; hidden during emotes!)
+        const tier2Emoting = !tr.isMoving && tr.state.animId.startsWith('emote_');
+        if (tr.weaponTintHex && !tr.state.dead && !tier2Emoting) {
           writeSlotMat(base + 4, elems);
           writeSlotTint(base + 4, tr.weaponTintHex, tr.weaponIsMetal);
           this.setTier2SlotVisible(base + 4, true);
@@ -2570,8 +2683,8 @@ export class CharacterRenderer {
           this.setTier2SlotVisible(base + 4, false);
         }
 
-        // +5: Shield (gleaming metal for kite/sq shields, matte wood for wooden shields!)
-        if (tr.shieldTintHex && !tr.state.dead) {
+        // +5: Shield (gleaming metal for kite/sq shields, matte wood for wooden shields; hidden during emotes!)
+        if (tr.shieldTintHex && !tr.state.dead && !tier2Emoting) {
           writeSlotMat(base + 5, elems);
           writeSlotTint(base + 5, tr.shieldTintHex, tr.shieldIsMetal);
           this.setTier2SlotVisible(base + 5, true);
@@ -2791,6 +2904,8 @@ export class CharacterRenderer {
         interpStartX: 0,
         interpStartZ: 0,
         interpDurationMs: TICK_MS,
+        errX: 0,
+        errZ: 0,
         lastMoveTick: 0,
         serverPrevX: 0,
         serverPrevZ: 0,
@@ -3026,6 +3141,8 @@ export class CharacterRenderer {
       interpStartX: 0,
       interpStartZ: 0,
       interpDurationMs: TICK_MS,
+      errX: 0,
+      errZ: 0,
       lastMoveTick: 0,
       serverPrevX: 0,
       serverPrevZ: 0,

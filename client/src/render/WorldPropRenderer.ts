@@ -2,7 +2,7 @@
 // Zero-CPU GPU ParticleSystem3D Fire/Ember Plumes & Warm Dynamic Firelight Registrar!
 // Renders all 13,215+ WorldObjectDefs across 1024x1024x3 using all 139 sculpted Blender HDOS .glbs:
 // - 1 single multi-geometry BatchedMesh3D pool (replaces 2,200+ per-sector/model batches -> ZERO draw-call accumulation!)
-// - Strict distance window (88m vis, 42m shadow, NO_SHADOW_MODELS stripped from SHADOW pass)
+// - Strict distance + 2D frustum window (54m vis, 26m micro/ripple, 20m iconic-only shadow whitelist)
 // - Partial matrices.update(0, activePartCount) uploads & WebGL2/WebGPU adaptive culling (setIsWebGpu)
 // - 1 shared GPU ParticleSystem3D for rising campfire/fireplace/furnace/torch/volcano embers (1 draw call!)
 // - Dynamic tree<->stump, rock<->empty, trapdoor swaps, Windmill Sails, Fishing ripples & 5 tall camera occluders!
@@ -36,16 +36,62 @@ import { AssetLoader, ExtractedMeshPart, WorldModelAsset } from './AssetLoader.j
 import { DynamicLightPool } from './SkyAndWater.js';
 import { getBlobShadowResources, getSoftParticleTexture } from './materials.js';
 
-const PROP_VIS_RADIUS = 115;
+const PROP_VIS_RADIUS = 54; // Tight 54m prop cull ring for locked 60.00 FPS & <= 225 WebGL2 draw calls across 5/5 cities!
 const PROP_VIS_RADIUS_SQ = PROP_VIS_RADIUS * PROP_VIS_RADIUS;
-const PROP_MICRO_VIS_RADIUS = 76;
+const PROP_MICRO_VIS_RADIUS = 26;
 const PROP_MICRO_VIS_RADIUS_SQ = PROP_MICRO_VIS_RADIUS * PROP_MICRO_VIS_RADIUS;
-const PROP_SHADOW_RADIUS = 42;
+const PROP_SHADOW_RADIUS = 20; // Tight 20m iconic-only outdoor prop shadow ring!
 const PROP_SHADOW_RADIUS_SQ = PROP_SHADOW_RADIUS * PROP_SHADOW_RADIUS;
-const WINDOW_REBUILD_MOVE_DIST = 12;
+const PROP_RIPPLE_VIS_RADIUS_SQ = 26 * 26;
+const PROP_FRUSTUM_LARGE_PAD = 10; // Generous +10m side/back pad for large trees & shadow-casting landmarks
+const PROP_FRUSTUM_SMALL_PAD = 6; // +6m side pad for non-shadow small props (2-3x wider than prop bounds!)
+const PROP_FRUSTUM_SMALL_BACK_PAD = 4; // Non-shadow clutter never casts shadows from behind camera
+const PROP_CELL_HALF_DIAG = 11.32; // sqrt(8^2 + 8^2) for 16x16 prop cells
+const PROP_FOCUS_KEEP_RADIUS_SQ = 6 * 6; // Immediate player-adjacent safety ring
+const PROP_CELL_FOCUS_KEEP_SQ = (6 + PROP_CELL_HALF_DIAG) * (6 + PROP_CELL_HALF_DIAG);
+const WINDOW_REBUILD_MOVE_DIST = 6; // Refresh frustum window whenever player moves >= 6m
 const WINDOW_REBUILD_MOVE_SQ = WINDOW_REBUILD_MOVE_DIST * WINDOW_REBUILD_MOVE_DIST;
-// Global worst-case prop sub-parts within 115m across dense Wave-10 cities & forests: 9,600 guarantees ZERO clipping!
-const PROP_POOL_SIZE = 9600;
+const WINDOW_REBUILD_YAW_RAD = 0.22; // Refresh WebGL2 frustum window whenever camera yaw rotates >= 0.22 rad
+const WINDOW_TELEPORT_CLEAR_SQ = 48 * 48;
+const PROP_REBUILD_BUDGET_MS = 2.5; // Strict <= 2.5ms/frame budget for hitch-free city/chunk prop streaming!
+const MAX_MODEL_REGISTRATIONS_PER_FRAME = 2; // Strictly <= 2 newly-loaded GLBs admitted into propBatch/GeometryAtlas per frame!
+const GLB_REFRESH_COALESCE_MS = 90; // Coalesce async GLB asset completions into smooth budgeted passes
+// Global worst-case prop sub-parts within 64m across dense cities & forests: 4,096
+const PROP_POOL_SIZE = 4096;
+
+export interface CameraFrustum2DLike {
+  camX: number;
+  camZ: number;
+  fwdX: number;
+  fwdZ: number;
+  cosHalfFov: number;
+  backPad: number;
+}
+
+function isSphereInFrustum2D(
+  f: CameraFrustum2DLike,
+  cx: number,
+  cz: number,
+  sidePad: number,
+  backPad: number
+): boolean {
+  if (f.fwdX * f.fwdX + f.fwdZ * f.fwdZ < 1e-4) return true;
+  const dx = cx - f.camX;
+  const dz = cz - f.camZ;
+  if (dx * dx + dz * dz <= backPad * backPad) return true;
+  const dot = dx * f.fwdX + dz * f.fwdZ;
+  if (f.cosHalfFov >= 0 && dot < -backPad) return false;
+  const sinHalfFov = Math.sqrt(Math.max(0, 1 - f.cosHalfFov * f.cosHalfFov));
+  const perp = Math.abs(dx * f.fwdZ - dz * f.fwdX);
+  return perp * f.cosHalfFov - dot * sinHalfFov <= sidePad;
+}
+
+function wrapAngleDiff(diff: number): number {
+  let d = diff % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
 
 const EMBER_RADIUS_SQ = 36 * 36;
 const MAX_ACTIVE_EMBER_EMITTERS = 18;
@@ -98,6 +144,15 @@ interface FireEmberSource {
   rate: number;
   color: number;
   accum: number;
+}
+
+interface RebuildCellEntry {
+  key: number;
+  distSq: number;
+}
+
+function compareRebuildCells(a: RebuildCellEntry, b: RebuildCellEntry): number {
+  return a.distSq - b.distSq;
 }
 
 interface RippleNodeEntry {
@@ -336,28 +391,78 @@ const TALL_OCCLUDER_MODELS = new Set<string>([
   'essence_spire_giant',
 ]);
 
-// Small / ground-hugging props stay in RenderPassBit.OPAQUE only (never waste shadow-map draw calls!).
-const NO_SHADOW_MODELS = new Set<string>([
-  'wheat',
-  'flowers',
-  'wildflower_patch',
-  'flowerbed_ring',
-  'bush',
-  'bush_berry',
-  'potted_plant',
-  'reeds',
-  'river_cattails',
-  'fern_clump',
-  'bone_pile',
-  'pebbles',
-  'mushroom',
-  'mole_hill',
-  'fishing_spot',
-  'wilderness_ditch',
-  'trapdoor_closed',
-  'trapdoor_open',
-  'hint_arrow',
+// Wave 13D Shadow Caster Whitelist: ONLY major outdoor silhouette landmarks & trees cast shadows within 20m!
+// Small/multi-subpart/indoor props (well, cart, pillar, gate, banner, sign, tables, chairs, crates, barrels,
+// beds, candles, torches, lamps, rocks, bushes, fences, ladders, anvils, chests, counters, shelves, rugs) stay OPAQUE-only!
+const SHADOW_CASTER_MODELS = new Set<string>([
+  'dramen_tree',
+  'spirit_tree',
+  'gnome_grand_tree',
+  'dead_morytania_tree',
+  'snow_pine',
+  'tree_magic',
+  'magic_tree',
+  'tree_maple',
+  'dead_tree',
+  'market_stall_bakery',
+  'market_stall_silk',
+  'market_stall_tea',
+  'bazaar_tent_striped',
+  'ge_pavilion_canopy',
+  'ge_grand_booth_ring',
+  'statue_knight',
+  'jackal_statue',
+  'desert_obelisk',
+  'runecraft_obelisk',
+  'crystal_spire_prif',
+  'alkharid_dome_spire',
+  'wizards_tower_spire',
+  'essence_spire_giant',
+  'agility_pyramid',
+  'alkharid_archway',
+  'castle_gatehouse_arch',
+  'ge_arch_gate',
+  'lumbridge_gatehouse_tower',
+  'church_belltower',
+  'goblin_hut',
+  'windmill_sails',
+  'sailing_ship',
+  'ship_wooden',
+  'castle_fountain',
+  'varrock_fountain',
+  'falador_knight_fountain',
+  'draynor_manor_fountain',
 ]);
+
+function isShadowCasterProp(modelId: string): boolean {
+  return (modelId.startsWith('tree_') && modelId !== 'tree_stump') || SHADOW_CASTER_MODELS.has(modelId);
+}
+
+/** Facade/rooftop-mounted landmarks that remain visible even when tagged with a closed buildingId. */
+function isBuildingExteriorMount(modelId: string): boolean {
+  return (
+    modelId === 'banner_lumbridge' ||
+    modelId === 'banner_varrock' ||
+    modelId === 'banner_falador' ||
+    modelId === 'banner_alkharid' ||
+    modelId === 'castle_tower_flag' ||
+    modelId === 'windmill_sails' ||
+    modelId === 'church_belltower' ||
+    modelId === 'alkharid_archway' ||
+    modelId === 'castle_fountain' ||
+    modelId === 'stained_window' ||
+    modelId === 'hint_arrow' ||
+    TALL_OCCLUDER_MODELS.has(modelId)
+  );
+}
+
+function isExteriorVisibleProp(modelId: string): boolean {
+  return (
+    isShadowCasterProp(modelId) ||
+    isBuildingExteriorMount(modelId) ||
+    modelId.startsWith('banner_')
+  );
+}
 
 function resolveVisualModelId(obj: WorldObjectDef, worldMap: WorldMapData): string {
   if (obj.category === 'flour_bin') return 'flour_bin';
@@ -468,6 +573,7 @@ export class WorldPropRenderer {
   private readonly propById = new Map<number, PropSlot>();
   private readonly allProps: PropSlot[] = [];
   private readonly propsByCell = new Map<number, PropSlot[]>();
+  private readonly walledBuildingIds = new Set<number>();
   private readonly occluderProps: PropSlot[] = [];
   private readonly dynamicFires = new Map<number, DynamicFireVisual>();
   private readonly animatedProps: PropSlot[] = [];
@@ -486,9 +592,36 @@ export class WorldPropRenderer {
   private activePartCount = 0;
   private windowCenterX = -99999;
   private windowCenterZ = -99999;
+  private windowFwdYaw = 0;
+  private hasWindowFrustum = false;
   private windowDirty = true;
+  private assetRefreshAtMs = 0;
+  private rebuilding = false;
+  private pendingWindowRefresh = false;
+  private rebuildFocusX = 0;
+  private rebuildFocusZ = 0;
+  private rebuildUseFrustum = false;
+  private readonly rebuildFrustum: CameraFrustum2DLike = {
+    camX: 0,
+    camZ: 0,
+    fwdX: 0,
+    fwdZ: -1,
+    cosHalfFov: 0.5,
+    backPad: 10,
+  };
+  private rebuildPrevActive = 0;
+  private rebuildCursor = 0;
+  private rebuildCellIdx = 0;
+  private rebuildSlotIdx = 0;
+  private readonly rebuildCellQueue: RebuildCellEntry[] = [];
+  private readonly rebuildCellPool: RebuildCellEntry[] = [];
+  // Paced GLB registration queue: admits strictly <= 2 newly-loaded GLB models/frame (<= 2.5ms) into propBatch/GeometryAtlas!
+  private readonly registeredModelAssets = new Map<string, WorldModelAsset>();
+  private readonly batchAdmittedModels = new Set<WorldModelAsset>();
+  private readonly pendingModelRegistrations: Array<{ modelId: string; asset: WorldModelAsset }> = [];
+  private readonly pendingModelIds = new Set<string>();
 
-  // Classic-mode-only tree blob shadows (detached from scene graph whenever real HDOS shadows are active!)
+  // Classic-mode-only tree blob shadows (lazy-built ONLY when shadowsEnabled === false -> zero HDOS boot cost!)
   private treeShadowBatch: BatchedMesh3D | null = null;
 
   // 1 shared GPU ParticleSystem3D for rising fire/furnace/torch/volcano embers (1 draw call, zero CPU physics!)
@@ -497,6 +630,7 @@ export class WorldPropRenderer {
 
   private activePlane: Plane = 0;
   private activeBuildingId = 0;
+  private hideRoofs = false;
   private shadowsEnabled = true;
   private isWebGpu = false;
   private unsubAssets: (() => void) | null = null;
@@ -548,6 +682,13 @@ export class WorldPropRenderer {
       drag: 0.8,
       parent: this.group,
     });
+
+    for (let i = 0; i < worldMap.buildings.length; i++) {
+      const b = worldMap.buildings[i];
+      if (b.roofStyle !== 'none') {
+        this.walledBuildingIds.add(b.id);
+      }
+    }
 
     this.buildProps();
     this.unsubAssets = this.assets.onWorldModelLoaded((modelId, asset) => {
@@ -627,12 +768,14 @@ export class WorldPropRenderer {
     this.emberSystem.visible = enabled;
 
     for (let i = 0; i < this.animatedProps.length; i++) {
-      const node = this.animatedProps[i].individualNode;
+      const slot = this.animatedProps[i];
+      const node = slot.individualNode;
       if (!node) continue;
+      const allowCast = enabled && isShadowCasterProp(slot.baseModelId);
       for (let c = 0; c < node.children.length; c++) {
         const child = node.children[c];
         if (child instanceof Mesh3D) {
-          child.castShadow = enabled && child.material.alphaMode !== 'blend';
+          child.castShadow = allowCast && child.material.alphaMode !== 'blend';
           child.receiveShadow = enabled;
           child.invalidate();
         }
@@ -642,7 +785,7 @@ export class WorldPropRenderer {
       for (let c = 0; c < fire.mesh.children.length; c++) {
         const child = fire.mesh.children[c];
         if (child instanceof Mesh3D) {
-          child.castShadow = enabled && child.material.alphaMode !== 'blend';
+          child.castShadow = false;
           child.receiveShadow = enabled;
           child.invalidate();
         }
@@ -652,19 +795,58 @@ export class WorldPropRenderer {
   }
 
   private syncTreeShadowAttachment(): void {
-    if (!this.treeShadowBatch) return;
     if (this.shadowsEnabled) {
-      if (this.treeShadowBatch.parent) this.treeShadowBatch.removeFromParent();
-      this.treeShadowBatch.visible = false;
-    } else {
-      if (!this.treeShadowBatch.parent) this.group.addChild(this.treeShadowBatch);
-      this.treeShadowBatch.visible = true;
+      if (this.treeShadowBatch) {
+        if (this.treeShadowBatch.parent) this.treeShadowBatch.removeFromParent();
+        this.treeShadowBatch.visible = false;
+      }
+      return;
     }
+    if (!this.treeShadowBatch) {
+      this.buildClassicTreeShadowBatch();
+    }
+    if (!this.treeShadowBatch) return;
+    if (!this.treeShadowBatch.parent) this.group.addChild(this.treeShadowBatch);
+    this.treeShadowBatch.visible = true;
+  }
+
+  private buildClassicTreeShadowBatch(): void {
+    const shadowRes = getBlobShadowResources();
+    const treeShadows: Matrix4[] = [];
+    for (let i = 0; i < this.allProps.length; i++) {
+      const slot = this.allProps[i];
+      const baseModelId = slot.baseModelId;
+      if ((baseModelId.startsWith('tree_') && baseModelId !== 'tree_stump') || baseModelId === 'dramen_tree') {
+        const s =
+          baseModelId === 'tree_yew'
+            ? 3.2
+            : baseModelId === 'tree_oak' || baseModelId === 'dramen_tree'
+              ? 2.8
+              : 2.3;
+        _pos.set(slot.x, slot.y + 0.03, slot.z);
+        _quat.identity();
+        _scale.set(s, 1, s);
+        treeShadows.push(new Matrix4().compose(_pos, _quat, _scale));
+      }
+    }
+    if (treeShadows.length === 0) return;
+    const sh = new BatchedMesh3D({
+      label: 'Tree_BlobShadows_Classic',
+      size: treeShadows.length,
+      cull: this.isWebGpu ? 'gpu' : 'off',
+      visible: false,
+    });
+    for (let i = 0; i < treeShadows.length; i++) {
+      sh.setGeometryAt(i, shadowRes.geometry);
+      sh.setMaterialAt(i, shadowRes.material);
+      sh.setMatrixAt(i, treeShadows[i]);
+      sh.setPassesAt(i, RenderPassBit.TRANSPARENT);
+      sh.items[i].receiveShadow = false;
+    }
+    this.treeShadowBatch = sh;
   }
 
   private buildProps(): void {
-    const shadowRes = getBlobShadowResources();
-    const treeShadows: Matrix4[] = [];
 
     for (let i = 0; i < this.worldMap.objects.length; i++) {
       const obj = this.worldMap.objects[i];
@@ -1081,7 +1263,7 @@ export class WorldPropRenderer {
         const node = buildContainerFromAsset(
           asset,
           `AnimProp_${obj.id}_${baseModelId}`,
-          this.shadowsEnabled,
+          this.shadowsEnabled && isShadowCasterProp(baseModelId),
           this.shadowsEnabled
         );
         node.position.set(cx, y, cz);
@@ -1108,19 +1290,6 @@ export class WorldPropRenderer {
         });
       }
 
-      if ((baseModelId.startsWith('tree_') && baseModelId !== 'tree_stump') || baseModelId === 'dramen_tree') {
-        const s =
-          baseModelId === 'tree_yew'
-            ? 3.2
-            : baseModelId === 'tree_oak' || baseModelId === 'dramen_tree'
-              ? 2.8
-              : 2.3;
-        _pos.set(cx, y + 0.03, cz);
-        _quat.identity();
-        _scale.set(s, 1, s);
-        treeShadows.push(new Matrix4().compose(_pos, _quat, _scale));
-      }
-
       this.propById.set(obj.id, slot);
       this.allProps.push(slot);
       const cellKey = ((obj.z >> 4) << 10) | (obj.x >> 4);
@@ -1135,39 +1304,111 @@ export class WorldPropRenderer {
       }
     }
 
-    if (treeShadows.length > 0) {
-      const sh = new BatchedMesh3D({
-        label: 'Tree_BlobShadows_Classic',
-        size: treeShadows.length,
-        cull: this.isWebGpu ? 'gpu' : 'off',
-        visible: false,
-      });
-      for (let i = 0; i < treeShadows.length; i++) {
-        sh.setGeometryAt(i, shadowRes.geometry);
-        sh.setMaterialAt(i, shadowRes.material);
-        sh.setMatrixAt(i, treeShadows[i]);
-        sh.setPassesAt(i, RenderPassBit.TRANSPARENT);
-        sh.items[i].receiveShadow = false;
+    // Classic blob-shadow batch is lazy-built on demand only when shadowsEnabled === false!
+    this.syncTreeShadowAttachment();
+  }
+
+  /**
+   * Synchronously flushes pending GLB registrations & rebuilds the full 360-degree sliding-window BatchedMesh3D pool
+   * around (focusX, focusZ) (used by QA camera overrides & immediate teleports).
+   */
+  public forceRebuildWindow(focusX: number, focusZ: number): void {
+    this.drainPendingModelRegistrations(Infinity, Infinity);
+    this.startIncrementalRebuild(focusX, focusZ, true, null);
+    this.stepIncrementalRebuild(Infinity, Infinity);
+  }
+
+  private applyRegisteredModelToDynamicNodes(modelId: string, asset: WorldModelAsset): void {
+    const allowCast = this.shadowsEnabled && isShadowCasterProp(modelId);
+    for (let i = 0; i < this.animatedProps.length; i++) {
+      const slot = this.animatedProps[i];
+      if (slot.activeModelId === modelId && slot.individualNode) {
+        populateContainerFromAsset(slot.individualNode, asset, allowCast, this.shadowsEnabled);
       }
-      this.treeShadowBatch = sh;
-      this.syncTreeShadowAttachment();
+    }
+    if (modelId === 'fishing_spot') {
+      for (let i = 0; i < this.rippleNodes.length; i++) {
+        populateContainerFromAsset(this.rippleNodes[i].node, asset, false, false);
+      }
+    }
+    if (modelId === 'campfire') {
+      for (const fire of this.dynamicFires.values()) {
+        populateContainerFromAsset(fire.mesh, asset, false, this.shadowsEnabled);
+      }
     }
   }
 
   /**
-   * Rebuilds the single active sliding-window BatchedMesh3D pool around (focusX, focusZ).
-   * - Queries ONLY 16x16 spatial cells within +/-88m (O(nearby), ~500-1,500 parts).
-   * - Merges identical (geometry, material) sub-parts across the entire visible view into 1 draw call!
-   * - Strips RenderPassBit.SHADOW beyond 42m & on NO_SHADOW_MODELS, and clears tail slots via setPassesAt(i, 0).
+   * Drain queued GLB model arrivals strictly <= maxModels (2/frame) within budgetMs (<= 2.5ms),
+   * preventing 60+ GLBs from hitting GeometryAtlas._ensureVertexCapacity in a single frame!
    */
-  public forceRebuildWindow(focusX: number, focusZ: number): void {
-    this.rebuildWindow(focusX, focusZ);
+  private drainPendingModelRegistrations(maxModels: number, budgetMs: number): number {
+    if (this.pendingModelRegistrations.length === 0) return 0;
+    const startMs = budgetMs < Infinity ? performance.now() : 0;
+    let processed = 0;
+    let anyActiveUpgraded = false;
+
+    while (this.pendingModelRegistrations.length > 0 && processed < maxModels) {
+      const next = this.pendingModelRegistrations.shift()!;
+      this.pendingModelIds.delete(next.modelId);
+      this.registeredModelAssets.set(next.modelId, next.asset);
+      this.applyRegisteredModelToDynamicNodes(next.modelId, next.asset);
+      if (this.activeModelIds.has(next.modelId)) {
+        anyActiveUpgraded = true;
+      }
+      processed++;
+      if (budgetMs < Infinity && performance.now() - startMs >= budgetMs) {
+        break;
+      }
+    }
+
+    if (anyActiveUpgraded) {
+      if (this.rebuilding) {
+        this.pendingWindowRefresh = true;
+      } else if (this.assetRefreshAtMs === 0) {
+        this.assetRefreshAtMs = performance.now() + GLB_REFRESH_COALESCE_MS;
+      }
+    }
+    return processed;
   }
 
-  private rebuildWindow(focusX: number, focusZ: number): void {
+  /**
+   * Begins a ring-sorted (closest cells first) incremental window rebuild around (focusX, focusZ).
+   * On WebGL2 with an active 2D camera frustum, completely out-of-frustum 16x16 cells & props are skipped
+   * so unused geometries are dropped from DrawLists and emit ZERO wasted DEI draw calls!
+   */
+  private startIncrementalRebuild(
+    focusX: number,
+    focusZ: number,
+    clearOldImmediately: boolean,
+    frustum?: CameraFrustum2DLike | null
+  ): void {
     this.windowCenterX = focusX;
     this.windowCenterZ = focusZ;
     this.windowDirty = false;
+    this.assetRefreshAtMs = 0;
+    this.pendingWindowRefresh = false;
+    this.rebuilding = true;
+    this.rebuildFocusX = focusX;
+    this.rebuildFocusZ = focusZ;
+    if (!this.isWebGpu && frustum) {
+      this.rebuildUseFrustum = true;
+      this.rebuildFrustum.camX = frustum.camX;
+      this.rebuildFrustum.camZ = frustum.camZ;
+      this.rebuildFrustum.fwdX = frustum.fwdX;
+      this.rebuildFrustum.fwdZ = frustum.fwdZ;
+      this.rebuildFrustum.cosHalfFov = frustum.cosHalfFov;
+      this.rebuildFrustum.backPad = frustum.backPad;
+      this.windowFwdYaw = Math.atan2(frustum.fwdX, frustum.fwdZ);
+      this.hasWindowFrustum = true;
+    } else {
+      this.rebuildUseFrustum = false;
+      this.hasWindowFrustum = false;
+    }
+    this.rebuildPrevActive = Math.max(this.activePartCount, this.rebuildCursor);
+    this.rebuildCursor = 0;
+    this.rebuildCellIdx = 0;
+    this.rebuildSlotIdx = 0;
 
     for (let i = 0; i < this.activeWindowSlots.length; i++) {
       const prev = this.activeWindowSlots[i];
@@ -1178,27 +1419,90 @@ export class WorldPropRenderer {
     this.activeWindowSlots.length = 0;
     this.activeModelIds.clear();
 
-    const prevActive = this.activePartCount;
+    if (clearOldImmediately && this.rebuildPrevActive > 0) {
+      const batch = this.propBatch;
+      for (let idx = 0; idx < this.rebuildPrevActive; idx++) {
+        if (this.slotPasses[idx] !== 0) {
+          batch.setPassesAt(idx, 0);
+          this.slotPasses[idx] = 0;
+        }
+        batch.setVisibleAt(idx, false);
+      }
+      this.rebuildPrevActive = 0;
+      this.activePartCount = 0;
+    }
+
     const minCX = Math.max(0, Math.floor((focusX - PROP_VIS_RADIUS) / 16));
     const maxCX = Math.floor((focusX + PROP_VIS_RADIUS) / 16);
     const minCZ = Math.max(0, Math.floor((focusZ - PROP_VIS_RADIUS) / 16));
     const maxCZ = Math.floor((focusZ + PROP_VIS_RADIUS) / 16);
+    const useFrustum = this.rebuildUseFrustum;
+    const f = this.rebuildFrustum;
+    const cellFrustumSide = PROP_CELL_HALF_DIAG + PROP_FRUSTUM_LARGE_PAD;
+    const cellFrustumBack = PROP_CELL_HALF_DIAG + Math.max(f.backPad, PROP_FRUSTUM_LARGE_PAD);
 
+    let qCount = 0;
+    for (let cz = minCZ; cz <= maxCZ; cz++) {
+      const cellMidZ = cz * 16 + 8;
+      const dz = cellMidZ - focusZ;
+      for (let cx = minCX; cx <= maxCX; cx++) {
+        const key = (cz << 10) | cx;
+        if (!this.propsByCell.has(key)) continue;
+        const cellMidX = cx * 16 + 8;
+        const dx = cellMidX - focusX;
+        const distSq = dx * dx + dz * dz;
+        if (
+          useFrustum &&
+          distSq > PROP_CELL_FOCUS_KEEP_SQ &&
+          !isSphereInFrustum2D(f, cellMidX, cellMidZ, cellFrustumSide, cellFrustumBack)
+        ) {
+          continue;
+        }
+        let entry = this.rebuildCellPool[qCount];
+        if (!entry) {
+          entry = { key, distSq };
+          this.rebuildCellPool[qCount] = entry;
+        } else {
+          entry.key = key;
+          entry.distSq = distSq;
+        }
+        this.rebuildCellQueue[qCount++] = entry;
+      }
+    }
+    this.rebuildCellQueue.length = qCount;
+    this.rebuildCellQueue.sort(compareRebuildCells);
+  }
+
+  /**
+   * Advances the ring-sorted prop window rebuild within `budgetMs` (<= 2.5ms during live frames,
+   * Infinity for synchronous forceRebuildWindow), pacing brand-new GLB geometry uploads to
+   * <= maxNewModels/frame so GeometryAtlas never triggers a 1s multi-growth freeze!
+   */
+  private stepIncrementalRebuild(budgetMs: number, maxNewModels: number): void {
+    if (!this.rebuilding) return;
+
+    const startMs = budgetMs < Infinity ? performance.now() : 0;
     const batch = this.propBatch;
     const { data: matData, stride: matStride, offset: matOffset } = batch.matrices;
     const { data: instData, stride: instStride, offset: instOffset, fields: instFields } = batch.instanceData;
     const tintFieldOff = instFields.tint;
     const wantRecv = this.shadowsEnabled;
     const recvByte = wantRecv ? 1 : 0;
+    const focusX = this.rebuildFocusX;
+    const focusZ = this.rebuildFocusZ;
 
-    let cursor = 0;
+    const frameStartCursor = this.rebuildCursor;
+    let cursor = frameStartCursor;
+    let cellsDoneThisFrame = 0;
+    let newModelsAdmitted = 0;
 
-    for (let cz = minCZ; cz <= maxCZ; cz++) {
-      for (let cx = minCX; cx <= maxCX; cx++) {
-        const cellList = this.propsByCell.get((cz << 10) | cx);
-        if (!cellList) continue;
+    while (this.rebuildCellIdx < this.rebuildCellQueue.length) {
+      const cellKey = this.rebuildCellQueue[this.rebuildCellIdx].key;
+      const cellList = this.propsByCell.get(cellKey);
+      let pausedMidCell = false;
 
-        for (let i = 0; i < cellList.length; i++) {
+      if (cellList) {
+        for (let i = this.rebuildSlotIdx; i < cellList.length; i++) {
           const slot = cellList[i];
           if (slot.isAnimatedIndividual || !slot.visible) continue;
 
@@ -1208,19 +1512,61 @@ export class WorldPropRenderer {
           if (dSq > PROP_VIS_RADIUS_SQ) continue;
 
           const modelId = slot.activeModelId;
-          // Smart long-vista LOD (#716): tiny ground clutter & occluded indoor furniture inside distant closed buildings
-          // cull cleanly past 76m while ALL trees, rocks, arches, fountains, banners, windmills & ships render to 115m!
+          const isIconicShadowCaster = isShadowCasterProp(modelId);
+          if (this.rebuildUseFrustum && dSq > PROP_FOCUS_KEEP_RADIUS_SQ) {
+            const sidePad = isIconicShadowCaster ? PROP_FRUSTUM_LARGE_PAD : PROP_FRUSTUM_SMALL_PAD;
+            const backPad = isIconicShadowCaster
+              ? Math.max(this.rebuildFrustum.backPad, PROP_FRUSTUM_LARGE_PAD)
+              : Math.min(this.rebuildFrustum.backPad, PROP_FRUSTUM_SMALL_BACK_PAD);
+            if (!isSphereInFrustum2D(this.rebuildFrustum, slot.x, slot.z, sidePad, backPad)) {
+              continue;
+            }
+          }
+
+          // Cull 100% of unseen interior furniture/decor inside closed/walled buildings the player is outside,
+          // while preserving rooftop/facade exterior mounts (city banners, belltowers, arches, stained windows)!
+          if (
+            !this.hideRoofs &&
+            slot.obj.buildingId > 0 &&
+            slot.obj.buildingId !== this.activeBuildingId &&
+            this.walledBuildingIds.has(slot.obj.buildingId) &&
+            !isBuildingExteriorMount(modelId)
+          ) {
+            continue;
+          }
+          // Smart vista LOD: small clutter & distant indoor props cull past 26m;
+          // ALL iconic trees, arches, fountains, towers, stalls, statues, obelisks & ships render cleanly to 54m!
           if (dSq > PROP_MICRO_VIS_RADIUS_SQ) {
-            if (NO_SHADOW_MODELS.has(modelId) && modelId !== 'hint_arrow') continue;
+            if (!isExteriorVisibleProp(modelId)) continue;
             if (
               slot.obj.buildingId > 0 &&
               slot.obj.buildingId !== this.activeBuildingId &&
-              !TALL_OCCLUDER_MODELS.has(modelId)
+              !isBuildingExteriorMount(modelId)
             ) {
               continue;
             }
           }
-          const asset = this.assets.getWorldModelSync(modelId);
+
+          let asset = this.registeredModelAssets.get(modelId);
+          if (!asset) {
+            asset = this.assets.getWorldModelSync(modelId);
+            if (!asset.isFallback) {
+              this.registeredModelAssets.set(modelId, asset);
+              this.pendingModelIds.delete(modelId);
+            }
+          }
+
+          // Strictly gate brand-new non-fallback GLB admissions into propBatch/GeometryAtlas (<= 2 models/frame)!
+          if (!asset.isFallback && !this.batchAdmittedModels.has(asset)) {
+            if (newModelsAdmitted >= maxNewModels) {
+              this.rebuildSlotIdx = i;
+              pausedMidCell = true;
+              break;
+            }
+            this.batchAdmittedModels.add(asset);
+            newModelsAdmitted++;
+          }
+
           const pCount = asset.parts.length;
           if (pCount === 0 || cursor + pCount > PROP_POOL_SIZE) continue;
 
@@ -1231,7 +1577,7 @@ export class WorldPropRenderer {
           this.activeWindowSlots.push(slot);
 
           const castShadow =
-            this.shadowsEnabled && dSq <= PROP_SHADOW_RADIUS_SQ && !NO_SHADOW_MODELS.has(modelId);
+            this.shadowsEnabled && slot.obj.buildingId === 0 && dSq <= PROP_SHADOW_RADIUS_SQ && isIconicShadowCaster;
           const showSlot = !slot.occludedByCamera;
 
           _pos.set(slot.x, slot.y, slot.z);
@@ -1294,26 +1640,56 @@ export class WorldPropRenderer {
 
             batch.setVisibleAt(idx, showSlot);
           }
+
+          // Check mid-cell time budget every 8 props so dense city cells stay strictly <= 2.5ms/frame!
+          if (
+            budgetMs < Infinity &&
+            (i & 7) === 7 &&
+            i + 1 < cellList.length &&
+            performance.now() - startMs >= budgetMs
+          ) {
+            this.rebuildSlotIdx = i + 1;
+            pausedMidCell = true;
+            break;
+          }
         }
       }
-    }
-
-    if (cursor > 0) {
-      batch.matrices.update(0, cursor);
-      batch.instanceData.update(0, cursor);
-    }
-
-    // Clear unused tail slots from ALL render passes so draw calls & triangles drop immediately on teleport!
-    for (let idx = cursor; idx < prevActive; idx++) {
-      if (this.slotPasses[idx] !== 0) {
-        batch.setPassesAt(idx, 0);
-        this.slotPasses[idx] = 0;
+      if (pausedMidCell) break;
+      this.rebuildCellIdx++;
+      this.rebuildSlotIdx = 0;
+      cellsDoneThisFrame++;
+      if (budgetMs < Infinity && cellsDoneThisFrame >= 1 && performance.now() - startMs >= budgetMs) {
+        break;
       }
-      batch.setVisibleAt(idx, false);
     }
 
-    this.activePartCount = cursor;
-    batch.visible = cursor > 0;
+    this.rebuildCursor = cursor;
+    const writtenCount = cursor - frameStartCursor;
+    if (writtenCount > 0) {
+      batch.matrices.update(frameStartCursor, writtenCount);
+      batch.instanceData.update(frameStartCursor, writtenCount);
+      batch.visible = true;
+    }
+
+    if (this.rebuildCellIdx >= this.rebuildCellQueue.length) {
+      // Final frame of pass: clear any unused tail slots so draw calls & triangles drop immediately!
+      for (let idx = cursor; idx < this.rebuildPrevActive; idx++) {
+        if (this.slotPasses[idx] !== 0) {
+          batch.setPassesAt(idx, 0);
+          this.slotPasses[idx] = 0;
+        }
+        batch.setVisibleAt(idx, false);
+      }
+      this.activePartCount = cursor;
+      batch.visible = cursor > 0;
+      this.rebuilding = false;
+      if (this.pendingWindowRefresh) {
+        this.pendingWindowRefresh = false;
+        this.windowDirty = true;
+      }
+    } else {
+      this.activePartCount = Math.max(this.activePartCount, cursor);
+    }
   }
 
   private swapSlotModel(slot: PropSlot, targetModelId: string): void {
@@ -1324,6 +1700,10 @@ export class WorldPropRenderer {
     }
 
     const asset = this.assets.getWorldModelSync(targetModelId);
+    if (!asset.isFallback) {
+      this.registeredModelAssets.set(targetModelId, asset);
+      this.batchAdmittedModels.add(asset);
+    }
     if (asset.parts.length !== slot.poolParts) {
       this.windowDirty = true;
       return;
@@ -1334,7 +1714,10 @@ export class WorldPropRenderer {
     const dx = slot.x - this.windowCenterX;
     const dz = slot.z - this.windowCenterZ;
     const castShadow =
-      this.shadowsEnabled && dx * dx + dz * dz <= PROP_SHADOW_RADIUS_SQ && !NO_SHADOW_MODELS.has(targetModelId);
+      this.shadowsEnabled &&
+      slot.obj.buildingId === 0 &&
+      dx * dx + dz * dz <= PROP_SHADOW_RADIUS_SQ &&
+      isShadowCasterProp(targetModelId);
     const showSlot = slot.visible && !slot.occludedByCamera;
 
     _pos.set(slot.x, slot.y, slot.z);
@@ -1372,26 +1755,14 @@ export class WorldPropRenderer {
   }
 
   private onModelAssetReady(modelId: string, asset: WorldModelAsset): void {
-    if (this.activeModelIds.has(modelId)) {
-      this.windowDirty = true;
-    }
-
-    for (let i = 0; i < this.animatedProps.length; i++) {
-      const slot = this.animatedProps[i];
-      if (slot.activeModelId === modelId && slot.individualNode) {
-        populateContainerFromAsset(slot.individualNode, asset, this.shadowsEnabled, this.shadowsEnabled);
-      }
-    }
-
-    if (modelId === 'fishing_spot') {
-      for (let i = 0; i < this.rippleNodes.length; i++) {
-        populateContainerFromAsset(this.rippleNodes[i].node, asset, false, false);
-      }
-    }
-
-    if (modelId === 'campfire') {
-      for (const fire of this.dynamicFires.values()) {
-        populateContainerFromAsset(fire.mesh, asset, this.shadowsEnabled, this.shadowsEnabled);
+    // Never slam 60+ GLBs into propBatch/GeometryAtlas synchronously on preload completion!
+    // Queue into pendingModelRegistrations[] (prioritizing active visible models first) and drain <= 2/frame inside update()!
+    if (!this.pendingModelIds.has(modelId)) {
+      this.pendingModelIds.add(modelId);
+      if (this.activeModelIds.has(modelId)) {
+        this.pendingModelRegistrations.unshift({ modelId, asset });
+      } else {
+        this.pendingModelRegistrations.push({ modelId, asset });
       }
     }
   }
@@ -1440,7 +1811,7 @@ export class WorldPropRenderer {
     const wx = tx + 0.5;
     const wz = tz + 0.5;
     const wy = getTileHeight(this.worldMap, plane, wx, wz);
-    const node = buildContainerFromAsset(asset, `Fire_${id}`, this.shadowsEnabled, this.shadowsEnabled);
+    const node = buildContainerFromAsset(asset, `Fire_${id}`, false, this.shadowsEnabled);
     const vis = plane <= this.activePlane;
     node.position.set(wx, wy, wz);
     node.visible = vis;
@@ -1479,12 +1850,20 @@ export class WorldPropRenderer {
     this.lightPool?.removeDynamicEmitter(id);
   }
 
-  public updateVisibility(activePlane: Plane, activeBuildingId: number): void {
-    if (this.activePlane === activePlane && this.activeBuildingId === activeBuildingId) return;
+  public updateVisibility(activePlane: Plane, activeBuildingId: number, hideRoofs = false): void {
+    if (
+      this.activePlane === activePlane &&
+      this.activeBuildingId === activeBuildingId &&
+      this.hideRoofs === hideRoofs
+    ) {
+      return;
+    }
+    const buildingOrRoofChanged = this.activeBuildingId !== activeBuildingId || this.hideRoofs !== hideRoofs;
     this.activePlane = activePlane;
     this.activeBuildingId = activeBuildingId;
+    this.hideRoofs = hideRoofs;
 
-    let changed = false;
+    let changed = buildingOrRoofChanged;
     for (let i = 0; i < this.allProps.length; i++) {
       const slot = this.allProps[i];
       const p = slot.obj.plane;
@@ -1516,21 +1895,50 @@ export class WorldPropRenderer {
     focusX?: number,
     focusZ?: number,
     cameraPos?: PointData3D,
-    focusPoint?: PointData3D
+    focusPoint?: PointData3D,
+    frustum?: CameraFrustum2DLike | null
   ): void {
     const clampedDt = Math.min(dt, 0.1);
     const hasFocus = focusX !== undefined && focusZ !== undefined;
+    const useFrustum = !this.isWebGpu && frustum != null;
 
-    // 1. Rebuild single sliding-window BatchedMesh3D pool ONLY when dirty or player moved >= 12m!
+    // 0. Drain queued async GLB arrivals (<= 2/frame) within shared 2.5ms frame budget
+    const frameBudgetStart = performance.now();
+    this.drainPendingModelRegistrations(
+      MAX_MODEL_REGISTRATIONS_PER_FRAME,
+      PROP_REBUILD_BUDGET_MS * 0.4
+    );
+    const remainingBudgetMs = Math.max(0.5, PROP_REBUILD_BUDGET_MS - (performance.now() - frameBudgetStart));
+
+    // 1. Stream frustum-culled sliding-window BatchedMesh3D pool under strict <= 2.5ms/frame & <= 2 new GLBs/frame!
     if (hasFocus) {
       const moveDx = focusX - this.windowCenterX;
       const moveDz = focusZ - this.windowCenterZ;
-      if (this.windowDirty || moveDx * moveDx + moveDz * moveDz >= WINDOW_REBUILD_MOVE_SQ) {
-        this.rebuildWindow(focusX, focusZ);
+      const moveDistSq = moveDx * moveDx + moveDz * moveDz;
+      const assetDue = this.assetRefreshAtMs > 0 && performance.now() >= this.assetRefreshAtMs;
+      let yawChanged = false;
+      if (useFrustum) {
+        const curYaw = Math.atan2(frustum.fwdX, frustum.fwdZ);
+        yawChanged = !this.hasWindowFrustum || Math.abs(wrapAngleDiff(curYaw - this.windowFwdYaw)) >= WINDOW_REBUILD_YAW_RAD;
+      }
+
+      if (moveDistSq >= WINDOW_TELEPORT_CLEAR_SQ) {
+        // Large teleport: drop stale city props immediately and stream new city closest-first!
+        this.startIncrementalRebuild(focusX, focusZ, true, frustum);
+      } else if (this.rebuilding) {
+        if (this.windowDirty || moveDistSq >= WINDOW_REBUILD_MOVE_SQ || yawChanged) {
+          this.pendingWindowRefresh = true;
+        }
+      } else if (this.windowDirty || assetDue || moveDistSq >= WINDOW_REBUILD_MOVE_SQ || yawChanged) {
+        this.startIncrementalRebuild(focusX, focusZ, false, frustum);
+      }
+
+      if (this.rebuilding) {
+        this.stepIncrementalRebuild(remainingBudgetMs, MAX_MODEL_REGISTRATIONS_PER_FRAME);
       }
     }
 
-    // 2. Animated individual props (Windmill Sails, Spinning Wheel) — attach ONLY within 88m!
+    // 2. Animated individual props (Windmill Sails, Spinning Wheel) — attach ONLY within 54m & frustum!
     for (let i = 0; i < this.animatedProps.length; i++) {
       const slot = this.animatedProps[i];
       const node = slot.individualNode;
@@ -1539,7 +1947,18 @@ export class WorldPropRenderer {
       if (near && hasFocus) {
         const dx = slot.x - focusX;
         const dz = slot.z - focusZ;
-        near = dx * dx + dz * dz <= PROP_VIS_RADIUS_SQ;
+        const dSq = dx * dx + dz * dz;
+        near =
+          dSq <= PROP_VIS_RADIUS_SQ &&
+          (!useFrustum ||
+            dSq <= PROP_FOCUS_KEEP_RADIUS_SQ ||
+            isSphereInFrustum2D(
+              frustum,
+              slot.x,
+              slot.z,
+              PROP_FRUSTUM_LARGE_PAD,
+              Math.max(frustum.backPad, PROP_FRUSTUM_LARGE_PAD)
+            ));
       }
       if (!near) {
         if (node.parent) node.removeFromParent();
@@ -1555,14 +1974,19 @@ export class WorldPropRenderer {
       }
     }
 
-    // 3. Fishing spot pulsing water ripples — attach ONLY within 76m!
+    // 3. Fishing spot pulsing water ripples — attach ONLY within 26m & frustum!
     for (let i = 0; i < this.rippleNodes.length; i++) {
       const r = this.rippleNodes[i];
       let show = r.plane <= this.activePlane;
       if (show && hasFocus) {
         const dx = r.x - focusX;
         const dz = r.z - focusZ;
-        show = dx * dx + dz * dz <= 76 * 76;
+        const dSq = dx * dx + dz * dz;
+        show =
+          dSq <= PROP_RIPPLE_VIS_RADIUS_SQ &&
+          (!useFrustum ||
+            dSq <= PROP_FOCUS_KEEP_RADIUS_SQ ||
+            isSphereInFrustum2D(frustum, r.x, r.z, 4, PROP_FRUSTUM_SMALL_BACK_PAD));
       }
       if (!show) {
         if (r.attached) {
@@ -1731,6 +2155,13 @@ export class WorldPropRenderer {
     this.rippleNodes.length = 0;
     this.treeShadowBatch?.destroy();
     this.treeShadowBatch = null;
+    this.rebuildCellQueue.length = 0;
+    this.rebuildCellPool.length = 0;
+    this.pendingModelRegistrations.length = 0;
+    this.pendingModelIds.clear();
+    this.registeredModelAssets.clear();
+    this.batchAdmittedModels.clear();
+    this.rebuilding = false;
     this.group.destroy({ children: true });
   }
 }

@@ -113,6 +113,10 @@ export class WorldMapModal {
   private keyToggleBtn: HTMLButtonElement | null = null;
 
   private mapSize = WORLD_SIZE;
+  private sourceMap: WorldMapData | null = null;
+  private prebakedRgba: readonly Uint8ClampedArray[] | null = null;
+  private metadataBaked = false;
+  private canvasesBaked = false;
   private planeCanvases: HTMLCanvasElement[] = [];
   private unmaskedCanvas: HTMLCanvasElement | null = null;
   private landmarks: MapLandmark[] = [];
@@ -1212,17 +1216,108 @@ export class WorldMapModal {
     return c;
   }
 
-  setWorldMap(map: WorldMapData): void {
-    this.mapSize = map.size || WORLD_SIZE;
-    this.titleEl.textContent = `World Map of Gielinor (${this.mapSize} × ${this.mapSize})`;
-    this.rebuildMetadata(map);
-    this.renderLandmarkList();
+  private buildCanvasFromPrebakedRgba(
+    srcRgba: Uint8ClampedArray,
+    plane: Plane,
+    maskUnderground: boolean
+  ): HTMLCanvasElement {
+    const size = this.mapSize;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    if (!maskUnderground) {
+      const view = new Uint8ClampedArray(
+        srcRgba.buffer as ArrayBuffer,
+        srcRgba.byteOffset,
+        srcRgba.byteLength
+      );
+      ctx.putImageData(new ImageData(view, size, size), 0, 0);
+      return c;
+    }
+
+    // Copy prebaked plane buffer and mask underground rects in fast Uint32 spans (<1ms per plane!)
+    const copy = new Uint8ClampedArray(srcRgba.length);
+    copy.set(srcRgba);
+    const px32 = new Uint32Array(copy.buffer);
+    const oceanHex = OVERLAY_COLORS[TileOverlay.WATER_OCEAN] ?? '#2E6FA3';
+    const bgAbgr = plane === 0 ? hexToAbgr32(oceanHex) : hexToAbgr32('#0B0A08');
+
+    const fillMaskedRect = (minX: number, maxX: number, minZ: number, maxZ: number) => {
+      const x0 = Math.max(0, Math.min(size - 1, minX | 0));
+      const x1 = Math.max(0, Math.min(size - 1, maxX | 0));
+      const z0 = Math.max(0, Math.min(size - 1, minZ | 0));
+      const z1 = Math.max(0, Math.min(size - 1, maxZ | 0));
+      if (x1 < x0 || z1 < z0) return;
+      for (let z = z0; z <= z1; z++) {
+        const row = z * size;
+        px32.fill(bgAbgr, row + x0, row + x1 + 1);
+      }
+    };
+
+    fillMaskedRect(CAVERN_REGION_BOUNDS.minX, size - 1, 0, size - 1);
+    for (let i = 0; i < this.undergroundMaskRects.length; i++) {
+      const r = this.undergroundMaskRects[i];
+      fillMaskedRect(r.minX, r.maxX, r.minZ, r.maxZ);
+    }
+
+    ctx.putImageData(new ImageData(copy, size, size), 0, 0);
+    return c;
+  }
+
+  private ensureBaked(): void {
+    const map = this.sourceMap;
+    if (!map) return;
+
+    if (!this.metadataBaked) {
+      this.rebuildMetadata(map);
+      this.renderLandmarkList();
+      this.metadataBaked = true;
+    }
+
+    if (this.canvasesBaked) return;
+
+    const expectedBytes = this.mapSize * this.mapSize * 4;
+    const canUsePrebaked =
+      this.prebakedRgba !== null &&
+      this.prebakedRgba.length >= PLANES &&
+      this.prebakedRgba[0]?.byteLength === expectedBytes &&
+      this.prebakedRgba[1]?.byteLength === expectedBytes &&
+      this.prebakedRgba[2]?.byteLength === expectedBytes;
 
     this.planeCanvases = [];
-    for (let p = 0; p < PLANES; p++) {
-      this.planeCanvases.push(this.bakePlaneCanvas(map, p as Plane, true));
+    if (canUsePrebaked && this.prebakedRgba) {
+      for (let p = 0; p < PLANES; p++) {
+        this.planeCanvases.push(
+          this.buildCanvasFromPrebakedRgba(this.prebakedRgba[p], p as Plane, true)
+        );
+      }
+      this.unmaskedCanvas = this.buildCanvasFromPrebakedRgba(this.prebakedRgba[0], 0, false);
+    } else {
+      for (let p = 0; p < PLANES; p++) {
+        this.planeCanvases.push(this.bakePlaneCanvas(map, p as Plane, true));
+      }
+      this.unmaskedCanvas = this.bakePlaneCanvas(map, 0, false);
     }
-    this.unmaskedCanvas = this.bakePlaneCanvas(map, 0, false);
+    this.canvasesBaked = true;
+  }
+
+  setWorldMap(map: WorldMapData, prebakedRgba?: readonly Uint8ClampedArray[]): void {
+    this.sourceMap = map;
+    this.prebakedRgba = prebakedRgba ?? null;
+    this.mapSize = map.size || WORLD_SIZE;
+    this.titleEl.textContent = `World Map of Gielinor (${this.mapSize} × ${this.mapSize})`;
+    this.metadataBaked = false;
+    this.canvasesBaked = false;
+    this.planeCanvases = [];
+    this.unmaskedCanvas = null;
+
+    // Lazy baking: ONLY bake immediately if the user already has the World Map modal open!
+    if (this.visible) {
+      this.ensureBaked();
+    }
   }
 
   setPlayerPosition(x: number, z: number): void {
@@ -1231,6 +1326,7 @@ export class WorldMapModal {
   }
 
   open(): void {
+    this.ensureBaked();
     this.visible = true;
     this.root.classList.remove('hidden');
     if (isMobileMode() && window.innerWidth <= 640 && this.showSidebar) {

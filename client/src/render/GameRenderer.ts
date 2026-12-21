@@ -822,7 +822,6 @@ export class GameRenderer {
     const focusZ = selfPlayer ? selfPlayer.worldZ : this.selfTileZ + 0.5;
 
     this.characters.update(dt, elapsedSec, focusX, focusZ);
-    this.npcs.update(dt, focusX, focusZ);
 
     const updatedSelf = this.characters.getSelfPlayer();
     if (updatedSelf) {
@@ -846,10 +845,28 @@ export class GameRenderer {
 
     const fx = this.sceneManager.focusTarget.x;
     const fz = this.sceneManager.focusTarget.z;
-    this.terrain.update(elapsedSec, fx, fz);
-    this.architecture.update(dt, fx, fz, this.sceneManager.camera.position, this.sceneManager.focusTarget);
-    this.props.update(elapsedSec, dt, fx, fz, this.sceneManager.camera.position, this.sceneManager.focusTarget);
-    this.scatter.update(elapsedSec, fx, fz);
+    const frustum = this.sceneManager.getFrustum2D();
+    this.npcs.update(dt, fx, fz, frustum);
+    this.terrain.update(elapsedSec, fx, fz, false, frustum);
+    this.architecture.update(
+      dt,
+      fx,
+      fz,
+      this.sceneManager.camera.position,
+      this.sceneManager.focusTarget,
+      false,
+      frustum
+    );
+    this.props.update(
+      elapsedSec,
+      dt,
+      fx,
+      fz,
+      this.sceneManager.camera.position,
+      this.sceneManager.focusTarget,
+      frustum
+    );
+    this.scatter.update(elapsedSec, fx, fz, false, frustum);
     this.vfx.update(
       dt,
       elapsedSec,
@@ -1165,14 +1182,33 @@ export class GameRenderer {
     const elapsedSec = (performance.now() - this.startTimeMs) / 1000;
     const fx = this.sceneManager.focusTarget.x;
     const fz = this.sceneManager.focusTarget.z;
+    const frustum = this.sceneManager.getFrustum2D();
     const fog = this.sceneManager.getFogState();
+    this.textures.flushPendingUploads();
     this.terrain.setAtmosphere(fog.skyRgb);
     this.terrain.setUnderground(fog.isUnderground);
-    this.terrain.update(elapsedSec, fx, fz, true);
-    this.architecture.update(0.016, fx, fz, this.sceneManager.camera.position, this.sceneManager.focusTarget);
+    this.npcs.update(0.016, fx, fz, frustum);
+    this.terrain.update(elapsedSec, fx, fz, true, frustum);
+    this.architecture.update(
+      0.016,
+      fx,
+      fz,
+      this.sceneManager.camera.position,
+      this.sceneManager.focusTarget,
+      true,
+      frustum
+    );
     this.props.forceRebuildWindow(fx, fz);
-    this.props.update(elapsedSec, 0.016, fx, fz, this.sceneManager.camera.position, this.sceneManager.focusTarget);
-    this.scatter.update(elapsedSec, fx, fz);
+    this.props.update(
+      elapsedSec,
+      0.016,
+      fx,
+      fz,
+      this.sceneManager.camera.position,
+      this.sceneManager.focusTarget,
+      frustum
+    );
+    this.scatter.update(elapsedSec, fx, fz, true, frustum);
     this.sceneManager.render();
   }
 

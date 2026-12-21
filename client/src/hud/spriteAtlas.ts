@@ -112,39 +112,477 @@ export type MapFacilityKind =
   | 'water'
   | 'quest';
 
-const FACILITY_STYLE: Record<MapFacilityKind, { bg: string; fg: string; ring: string; glyph: string }> = {
-  bank: { bg: '#E6B81A', fg: '#1A1200', ring: '#FFF6D0', glyph: '$' },
-  ge: { bg: '#D49818', fg: '#1A1200', ring: '#FFE890', glyph: '⚖' },
-  altar: { bg: '#E8ECEF', fg: '#1E3C78', ring: '#FFFFFF', glyph: '✚' },
-  furnace: { bg: '#C84214', fg: '#FFE060', ring: '#FFD6B0', glyph: '♨' },
-  anvil: { bg: '#58606A', fg: '#FFFFFF', ring: '#DCE4EC', glyph: '⚒' },
-  mining: { bg: '#8B6F47', fg: '#FFFFFF', ring: '#E6D6B8', glyph: '⛏' },
-  fishing: { bg: '#2B88D8', fg: '#FFFFFF', ring: '#C8EAFF', glyph: '≈' },
-  cooking: { bg: '#A44820', fg: '#FFF0B0', ring: '#F4D8B0', glyph: '🔥' },
-  spinning: { bg: '#7D5E3A', fg: '#FFF4D8', ring: '#E8D8B8', glyph: '☸' },
-  pottery: { bg: '#9C5B36', fg: '#F8E6CC', ring: '#E8C8A8', glyph: '⚱' },
-  windmill: { bg: '#C9A84C', fg: '#2C1E0A', ring: '#FFF4D0', glyph: '❖' },
-  shop_general: { bg: '#9C6C34', fg: '#FFF2B8', ring: '#EED6A8', glyph: '🏺' },
-  shop_sword: { bg: '#7A828C', fg: '#FFFFFF', ring: '#E0E6EC', glyph: '⚔' },
-  shop_shield: { bg: '#5C6C84', fg: '#FFFFFF', ring: '#D8E2F0', glyph: '🛡' },
-  shop_magic: { bg: '#3054B8', fg: '#FFE850', ring: '#B8D4FF', glyph: '✦' },
-  shop_archery: { bg: '#387A2C', fg: '#FFF4C8', ring: '#C8F0BE', glyph: '🏹' },
-  shop_gem: { bg: '#1E90A8', fg: '#FFFFFF', ring: '#B8F4FF', glyph: '◆' },
-  shop_pub: { bg: '#965A1E', fg: '#FFE880', ring: '#F0D4A0', glyph: '🍺' },
-  hairdresser: { bg: '#C83232', fg: '#FFFFFF', ring: '#FFD0D0', glyph: '✂' },
-  makeover: { bg: '#8234A8', fg: '#FFE8FF', ring: '#E4B8FF', glyph: '☺' },
-  tanner: { bg: '#7D542E', fg: '#F5E4C0', ring: '#E0C8A0', glyph: 'T' },
-  agility: { bg: '#288C34', fg: '#FFFFFF', ring: '#C0F4C0', glyph: '⚡' },
-  dungeon: { bg: '#B81C1C', fg: '#FFFF00', ring: '#FFD4D4', glyph: '!' },
-  ship: { bg: '#34587A', fg: '#FFF4D0', ring: '#C8E0F4', glyph: '⚓' },
-  canoe: { bg: '#6E4C24', fg: '#90E070', ring: '#E4D4B0', glyph: '⛵' },
-  rc_altar: { bg: '#6C32B8', fg: '#E0C0FF', ring: '#DCC4FF', glyph: '◈' },
-  water: { bg: '#2A7CD0', fg: '#FFFFFF', ring: '#B8E0FF', glyph: '💧' },
-  quest: { bg: '#266CE0', fg: '#FFFFFF', ring: '#CBE2FF', glyph: '★' },
+interface FacilityPalette {
+  bg: string;
+  fg: string;
+  ring: string;
+  accent?: string;
+}
+
+const FACILITY_PALETTE: Record<MapFacilityKind, FacilityPalette> = {
+  bank: { bg: '#E6B81A', fg: '#1A1200', ring: '#FFF6D0' },
+  ge: { bg: '#D49818', fg: '#1A1200', ring: '#FFE890' },
+  altar: { bg: '#E8ECEF', fg: '#1E3C78', ring: '#FFFFFF' },
+  furnace: { bg: '#C84214', fg: '#FFE060', ring: '#FFD6B0', accent: '#FFF6B0' },
+  anvil: { bg: '#58606A', fg: '#FFFFFF', ring: '#DCE4EC' },
+  mining: { bg: '#8B6F47', fg: '#FFFFFF', ring: '#E6D6B8', accent: '#C8A878' },
+  fishing: { bg: '#2B88D8', fg: '#FFFFFF', ring: '#C8EAFF' },
+  cooking: { bg: '#A44820', fg: '#FFE050', ring: '#F4D8B0', accent: '#FFF8D0' },
+  spinning: { bg: '#7D5E3A', fg: '#FFF4D8', ring: '#E8D8B8' },
+  pottery: { bg: '#9C5B36', fg: '#F8E6CC', ring: '#E8C8A8' },
+  windmill: { bg: '#C9A84C', fg: '#2C1E0A', ring: '#FFF4D0' },
+  shop_general: { bg: '#9C6C34', fg: '#FFF2B8', ring: '#EED6A8' },
+  shop_sword: { bg: '#7A828C', fg: '#FFFFFF', ring: '#E0E6EC', accent: '#E6C24C' },
+  shop_shield: { bg: '#5C6C84', fg: '#FFFFFF', ring: '#D8E2F0', accent: '#9CB4D4' },
+  shop_magic: { bg: '#3054B8', fg: '#FFE850', ring: '#B8D4FF' },
+  shop_archery: { bg: '#387A2C', fg: '#FFF4C8', ring: '#C8F0BE' },
+  shop_gem: { bg: '#1E90A8', fg: '#FFFFFF', ring: '#B8F4FF', accent: '#98F4FF' },
+  shop_pub: { bg: '#965A1E', fg: '#FFE880', ring: '#F0D4A0', accent: '#FFFFFF' },
+  hairdresser: { bg: '#C83232', fg: '#FFFFFF', ring: '#FFD0D0' },
+  makeover: { bg: '#8234A8', fg: '#FFE8FF', ring: '#E4B8FF' },
+  tanner: { bg: '#7D542E', fg: '#F5E4C0', ring: '#E0C8A0' },
+  agility: { bg: '#288C34', fg: '#FFF460', ring: '#C0F4C0' },
+  dungeon: { bg: '#B81C1C', fg: '#FFFF00', ring: '#FFD4D4' },
+  ship: { bg: '#34587A', fg: '#FFF4D0', ring: '#C8E0F4' },
+  canoe: { bg: '#6E4C24', fg: '#E8F6D8', ring: '#E4D4B0', accent: '#90E070' },
+  rc_altar: { bg: '#6C32B8', fg: '#E8D0FF', ring: '#DCC4FF' },
+  water: { bg: '#2A7CD0', fg: '#FFFFFF', ring: '#B8E0FF' },
+  quest: { bg: '#266CE0', fg: '#FFFFFF', ring: '#CBE2FF' },
 };
 
+interface CachedFacilityBadge {
+  canvas: HTMLCanvasElement;
+  half: number;
+}
+
+const FACILITY_BADGE_CACHE = new Map<string, CachedFacilityBadge>();
+
 /**
- * Draws a crisp circular white-rimmed OSRS facility icon on any 2D canvas (Minimap or World Map).
+ * Pure Canvas 2D vector artwork for every map facility icon (ZERO Unicode emojis, ZERO fillText!).
+ * Rendered once per (kind, radius) into an offscreen badge canvas and blitted via drawImage (<0.005ms).
+ */
+function drawFacilityVectorGlyph(
+  ctx: CanvasRenderingContext2D,
+  kind: MapFacilityKind,
+  cx: number,
+  cy: number,
+  s: number,
+  st: FacilityPalette
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = st.fg;
+  ctx.strokeStyle = st.fg;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const lw = Math.max(1, s * 0.28);
+  ctx.lineWidth = lw;
+
+  switch (kind) {
+    case 'bank': {
+      // Crisp vector '$' coin glyph (zero font rasterization)
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.92);
+      ctx.lineTo(0, s * 0.92);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(s * 0.48, -s * 0.45);
+      ctx.quadraticCurveTo(s * 0.35, -s * 0.72, 0, -s * 0.68);
+      ctx.quadraticCurveTo(-s * 0.5, -s * 0.65, -s * 0.46, -s * 0.25);
+      ctx.quadraticCurveTo(-s * 0.42, 0, 0, s * 0.04);
+      ctx.quadraticCurveTo(s * 0.5, s * 0.08, s * 0.46, s * 0.42);
+      ctx.quadraticCurveTo(s * 0.42, s * 0.72, 0, s * 0.68);
+      ctx.quadraticCurveTo(-s * 0.38, s * 0.66, -s * 0.48, s * 0.42);
+      ctx.stroke();
+      break;
+    }
+    case 'ge': {
+      // Balance scales
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.72);
+      ctx.lineTo(0, s * 0.72);
+      ctx.moveTo(-s * 0.42, s * 0.72);
+      ctx.lineTo(s * 0.42, s * 0.72);
+      ctx.moveTo(-s * 0.72, -s * 0.36);
+      ctx.lineTo(s * 0.72, -s * 0.36);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-s * 0.62, s * 0.16, s * 0.26, 0, Math.PI);
+      ctx.arc(s * 0.62, s * 0.16, s * 0.26, 0, Math.PI);
+      ctx.fill();
+      break;
+    }
+    case 'altar': {
+      // Classic cathedral cross
+      const t = Math.max(1.2, s * 0.42);
+      ctx.fillRect(-t * 0.5, -s * 0.85, t, s * 1.7);
+      ctx.fillRect(-s * 0.68, -s * 0.32, s * 1.36, t);
+      break;
+    }
+    case 'furnace':
+    case 'cooking': {
+      // Pure vector double-layered flame
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.92);
+      ctx.quadraticCurveTo(s * 0.72, -s * 0.12, s * 0.52, s * 0.52);
+      ctx.quadraticCurveTo(0, s * 0.98, -s * 0.52, s * 0.52);
+      ctx.quadraticCurveTo(-s * 0.72, -s * 0.12, 0, -s * 0.92);
+      ctx.closePath();
+      ctx.fill();
+      if (st.accent) {
+        ctx.fillStyle = st.accent;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.25);
+        ctx.quadraticCurveTo(s * 0.28, s * 0.18, 0, s * 0.56);
+        ctx.quadraticCurveTo(-s * 0.28, s * 0.18, 0, -s * 0.25);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'anvil': {
+      // Blacksmith anvil silhouette
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.88, -s * 0.36);
+      ctx.lineTo(s * 0.72, -s * 0.36);
+      ctx.lineTo(s * 0.72, -s * 0.02);
+      ctx.lineTo(s * 0.36, s * 0.16);
+      ctx.lineTo(s * 0.58, s * 0.64);
+      ctx.lineTo(-s * 0.58, s * 0.64);
+      ctx.lineTo(-s * 0.36, s * 0.16);
+      ctx.lineTo(-s * 0.54, -s * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'mining': {
+      // Pickaxe handle + curved head
+      ctx.strokeStyle = st.accent ?? st.fg;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.68, s * 0.68);
+      ctx.lineTo(s * 0.38, -s * 0.38);
+      ctx.stroke();
+      ctx.strokeStyle = st.fg;
+      ctx.lineWidth = Math.max(1.2, s * 0.34);
+      ctx.beginPath();
+      ctx.arc(s * 0.18, -s * 0.18, s * 0.62, -Math.PI * 0.85, Math.PI * 0.12);
+      ctx.stroke();
+      break;
+    }
+    case 'fishing': {
+      // Crisp fish silhouette
+      ctx.beginPath();
+      ctx.ellipse(-s * 0.12, 0, s * 0.56, s * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(s * 0.32, 0);
+      ctx.lineTo(s * 0.82, -s * 0.42);
+      ctx.lineTo(s * 0.82, s * 0.42);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'spinning': {
+      // Spinning wheel + 4 spokes
+      ctx.lineWidth = Math.max(1, s * 0.24);
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.7, 0);
+      ctx.lineTo(s * 0.7, 0);
+      ctx.moveTo(0, -s * 0.7);
+      ctx.lineTo(0, s * 0.7);
+      ctx.stroke();
+      break;
+    }
+    case 'pottery':
+    case 'shop_general': {
+      // Classic general-store / pottery pot silhouette
+      ctx.fillRect(-s * 0.36, -s * 0.78, s * 0.72, s * 0.24);
+      ctx.beginPath();
+      ctx.ellipse(0, s * 0.14, s * 0.56, s * 0.58, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (kind === 'shop_general') {
+        ctx.lineWidth = Math.max(1, s * 0.22);
+        ctx.beginPath();
+        ctx.arc(s * 0.48, s * 0.08, s * 0.26, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'windmill': {
+      // 4 angled windmill sails
+      ctx.lineWidth = Math.max(1.2, s * 0.3);
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.68, -s * 0.68);
+      ctx.lineTo(s * 0.68, s * 0.68);
+      ctx.moveTo(s * 0.68, -s * 0.68);
+      ctx.lineTo(-s * 0.68, s * 0.68);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'shop_sword': {
+      // Crossed swords
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.68, s * 0.68);
+      ctx.lineTo(s * 0.68, -s * 0.68);
+      ctx.moveTo(s * 0.68, s * 0.68);
+      ctx.lineTo(-s * 0.68, -s * 0.68);
+      ctx.stroke();
+      ctx.fillStyle = st.accent ?? st.fg;
+      ctx.fillRect(-s * 0.62, s * 0.26, s * 0.34, s * 0.22);
+      ctx.fillRect(s * 0.28, s * 0.26, s * 0.34, s * 0.22);
+      break;
+    }
+    case 'shop_shield': {
+      // Heater shield
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.62, -s * 0.72);
+      ctx.lineTo(s * 0.62, -s * 0.72);
+      ctx.lineTo(s * 0.56, s * 0.14);
+      ctx.lineTo(0, s * 0.82);
+      ctx.lineTo(-s * 0.56, s * 0.14);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'shop_magic': {
+      // 4-point arcane star
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.88);
+      ctx.lineTo(s * 0.26, -s * 0.26);
+      ctx.lineTo(s * 0.88, 0);
+      ctx.lineTo(s * 0.26, s * 0.26);
+      ctx.lineTo(0, s * 0.88);
+      ctx.lineTo(-s * 0.26, s * 0.26);
+      ctx.lineTo(-s * 0.88, 0);
+      ctx.lineTo(-s * 0.26, -s * 0.26);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'shop_archery': {
+      // Bow + string + arrow
+      ctx.beginPath();
+      ctx.arc(-s * 0.18, 0, s * 0.72, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(0.8, s * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.68);
+      ctx.lineTo(0, s * 0.68);
+      ctx.moveTo(-s * 0.58, 0);
+      ctx.lineTo(s * 0.78, 0);
+      ctx.stroke();
+      break;
+    }
+    case 'shop_gem': {
+      // Cut diamond gem
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.82);
+      ctx.lineTo(s * 0.68, 0);
+      ctx.lineTo(0, s * 0.82);
+      ctx.lineTo(-s * 0.68, 0);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'shop_pub': {
+      // Frothy tavern mug
+      ctx.fillRect(-s * 0.54, -s * 0.28, s * 0.82, s * 0.94);
+      ctx.lineWidth = Math.max(1, s * 0.22);
+      ctx.beginPath();
+      ctx.arc(s * 0.34, s * 0.16, s * 0.28, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      ctx.fillStyle = st.accent ?? '#FFFFFF';
+      ctx.fillRect(-s * 0.58, -s * 0.62, s * 0.9, s * 0.36);
+      break;
+    }
+    case 'hairdresser': {
+      // Crossed scissor blades + handle loops
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.46, s * 0.46);
+      ctx.lineTo(s * 0.66, -s * 0.66);
+      ctx.moveTo(s * 0.46, s * 0.46);
+      ctx.lineTo(-s * 0.66, -s * 0.66);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-s * 0.52, s * 0.52, s * 0.24, 0, Math.PI * 2);
+      ctx.arc(s * 0.52, s * 0.52, s * 0.24, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'makeover': {
+      // Smiling face
+      ctx.beginPath();
+      ctx.arc(-s * 0.28, -s * 0.22, Math.max(0.8, s * 0.16), 0, Math.PI * 2);
+      ctx.arc(s * 0.28, -s * 0.22, Math.max(0.8, s * 0.16), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, s * 0.04, s * 0.46, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+      break;
+    }
+    case 'tanner': {
+      // Stretched leather hide pelt
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.68, -s * 0.64);
+      ctx.lineTo(0, -s * 0.42);
+      ctx.lineTo(s * 0.68, -s * 0.64);
+      ctx.lineTo(s * 0.44, 0);
+      ctx.lineTo(s * 0.68, s * 0.64);
+      ctx.lineTo(0, s * 0.42);
+      ctx.lineTo(-s * 0.68, s * 0.64);
+      ctx.lineTo(-s * 0.44, 0);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'agility': {
+      // Lightning bolt
+      ctx.beginPath();
+      ctx.moveTo(s * 0.18, -s * 0.86);
+      ctx.lineTo(-s * 0.52, s * 0.08);
+      ctx.lineTo(0, s * 0.08);
+      ctx.lineTo(-s * 0.18, s * 0.86);
+      ctx.lineTo(s * 0.52, -s * 0.08);
+      ctx.lineTo(0, -s * 0.08);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'dungeon': {
+      // Bold vector '!' dungeon danger marker
+      const w = Math.max(1.4, s * 0.44);
+      ctx.fillRect(-w * 0.5, -s * 0.82, w, s * 1.02);
+      ctx.fillRect(-w * 0.5, s * 0.42, w, w);
+      break;
+    }
+    case 'ship': {
+      // Maritime anchor
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.68);
+      ctx.lineTo(0, s * 0.68);
+      ctx.moveTo(-s * 0.46, -s * 0.34);
+      ctx.lineTo(s * 0.46, -s * 0.34);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, s * 0.12, s * 0.58, 0.25, Math.PI - 0.25);
+      ctx.stroke();
+      break;
+    }
+    case 'canoe': {
+      // Canoe hull + triangular sail
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.12, -s * 0.78);
+      ctx.lineTo(s * 0.56, s * 0.14);
+      ctx.lineTo(-s * 0.12, s * 0.14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = st.accent ?? st.fg;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.76, s * 0.32);
+      ctx.lineTo(s * 0.76, s * 0.32);
+      ctx.lineTo(s * 0.48, s * 0.72);
+      ctx.lineTo(-s * 0.48, s * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'rc_altar': {
+      // Concentric mystic diamond rune
+      ctx.lineWidth = Math.max(1, s * 0.24);
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.8);
+      ctx.lineTo(s * 0.76, 0);
+      ctx.lineTo(0, s * 0.8);
+      ctx.lineTo(-s * 0.76, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'water': {
+      // Crisp water droplet
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.84);
+      ctx.quadraticCurveTo(s * 0.68, s * 0.04, s * 0.48, s * 0.5);
+      ctx.arc(0, s * 0.34, s * 0.48, 0.25, Math.PI - 0.25);
+      ctx.quadraticCurveTo(-s * 0.68, s * 0.04, 0, -s * 0.84);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'quest':
+    default: {
+      // Classic 5-point Quest Star
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? s * 0.88 : s * 0.38;
+        const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
+function getOrBuildFacilityBadge(kind: MapFacilityKind, radius: number): CachedFacilityBadge {
+  // Quantize to 0.5px increments so cache stays tiny (~28 entries per radius tier)
+  const qRadius = Math.max(3, Math.round(radius * 2) / 2);
+  const cacheKey = `${kind}|${qRadius}`;
+  const existing = FACILITY_BADGE_CACHE.get(cacheKey);
+  if (existing) return existing;
+
+  const st = FACILITY_PALETTE[kind] ?? FACILITY_PALETTE.shop_general;
+  const half = Math.ceil(qRadius + 2);
+  const size = half * 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+
+  // Outer 1px black pixel rim
+  ctx.fillStyle = '#000000';
+  ctx.beginPath();
+  ctx.arc(half, half, qRadius + 1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright inner OSRS ring
+  ctx.fillStyle = st.ring;
+  ctx.beginPath();
+  ctx.arc(half, half, qRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Colored badge disc
+  ctx.fillStyle = st.bg;
+  ctx.beginPath();
+  ctx.arc(half, half, Math.max(2, qRadius - 1.2), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp pure-vector glyph (ZERO Unicode emojis, ZERO fillText!)
+  drawFacilityVectorGlyph(ctx, kind, half, half, Math.max(2.5, (qRadius - 1.4) * 0.85), st);
+
+  const badge: CachedFacilityBadge = { canvas, half };
+  FACILITY_BADGE_CACHE.set(cacheKey, badge);
+  return badge;
+}
+
+/**
+ * Draws a crisp circular white-rimmed facility icon on any 2D canvas (Minimap or World Map).
+ * Uses a pre-rendered pure-vector offscreen badge cache (<0.005ms per blit, ZERO emoji fillText!).
  */
 export function drawMapFacilityIcon(
   ctx: CanvasRenderingContext2D,
@@ -153,34 +591,8 @@ export function drawMapFacilityIcon(
   y: number,
   radius = 7
 ): void {
-  const st = FACILITY_STYLE[kind] ?? FACILITY_STYLE.shop_general;
-  const rx = Math.round(x);
-  const ry = Math.round(y);
-
-  // Outer 1px black pixel rim
-  ctx.fillStyle = '#000000';
-  ctx.beginPath();
-  ctx.arc(rx, ry, radius + 1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Bright inner OSRS ring
-  ctx.fillStyle = st.ring;
-  ctx.beginPath();
-  ctx.arc(rx, ry, radius, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Colored badge disc
-  ctx.fillStyle = st.bg;
-  ctx.beginPath();
-  ctx.arc(rx, ry, Math.max(2, radius - 1.2), 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crisp glyph
-  ctx.fillStyle = st.fg;
-  ctx.font = `bold ${Math.max(8, Math.round(radius * 1.35))}px monospace`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(st.glyph, rx, ry + 0.5);
+  const badge = getOrBuildFacilityBadge(kind, radius);
+  ctx.drawImage(badge.canvas, Math.round(x) - badge.half, Math.round(y) - badge.half);
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -247,11 +659,16 @@ function drawFallbackBankNoteBg(ctx: CanvasRenderingContext2D): void {
   applyOutline1px(ctx, 36, 32);
 }
 
-function drawFallbackItemCanvas(itemId: string, qty = 1): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
+function drawFallbackItemCanvas(
+  itemId: string,
+  qty = 1,
+  targetCanvas?: HTMLCanvasElement
+): HTMLCanvasElement {
+  const canvas = targetCanvas ?? document.createElement('canvas');
   canvas.width = 36;
   canvas.height = 32;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.clearRect(0, 0, 36, 32);
   ctx.imageSmoothingEnabled = false;
 
   const def: ItemDef | undefined = getItem(itemId);
@@ -407,11 +824,14 @@ function drawFallbackItemCanvas(itemId: string, qty = 1): HTMLCanvasElement {
   return canvas;
 }
 
-function drawFallbackUiCanvas(key: string): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = 28;
-  canvas.height = 28;
-  const ctx = canvas.getContext('2d')!;
+function drawFallbackUiCanvas(key: string, targetCanvas?: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = targetCanvas ?? document.createElement('canvas');
+  if (canvas.width !== 28 || canvas.height !== 28) {
+    canvas.width = 28;
+    canvas.height = 28;
+  }
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.clearRect(0, 0, 28, 28);
   ctx.imageSmoothingEnabled = false;
 
   const drawDiamond = (color: string, inner?: string) => {
@@ -505,7 +925,11 @@ function drawFallbackUiCanvas(key: string): HTMLCanvasElement {
     ctx.fillRect(8, 16, 14, 5);
   } else if (key === 'orb_xp') {
     ctx.fillStyle = '#383028'; ctx.fillRect(3, 3, 22, 22);
-    ctx.fillStyle = '#66E866'; ctx.font = 'bold 11px monospace'; ctx.fillText('XP', 6, 18);
+    ctx.strokeStyle = '#66E866'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(6, 9); ctx.lineTo(13, 19); ctx.moveTo(13, 9); ctx.lineTo(6, 19);
+    ctx.moveTo(16, 19); ctx.lineTo(16, 9); ctx.lineTo(21, 9); ctx.lineTo(21, 14); ctx.lineTo(16, 14);
+    ctx.stroke();
   } else if (key === 'orb_worldmap') {
     ctx.fillStyle = '#2474C4';
     ctx.beginPath(); ctx.arc(14, 14, 10, 0, Math.PI * 2); ctx.fill();
@@ -537,7 +961,10 @@ function drawFallbackUiCanvas(key: string): HTMLCanvasElement {
     ctx.fillStyle = '#8A6030';
     ctx.beginPath(); ctx.arc(14, 16, 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillRect(10, 5, 8, 5);
-    ctx.fillStyle = '#FFE040'; ctx.font = 'bold 12px monospace'; ctx.fillText('$', 10, 20);
+    ctx.strokeStyle = '#FFE040'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(14, 10); ctx.lineTo(14, 22); ctx.stroke();
+    ctx.beginPath(); ctx.arc(14, 14, 2.5, Math.PI * 0.5, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(14, 18, 2.5, -Math.PI * 0.5, Math.PI); ctx.stroke();
   } else if (key === 'btn_kept_on_death') {
     ctx.fillStyle = '#7A522C'; ctx.fillRect(5, 8, 18, 15);
     ctx.fillStyle = '#F0ECE0'; ctx.beginPath(); ctx.arc(14, 14, 5, 0, Math.PI * 2); ctx.fill();
@@ -612,19 +1039,17 @@ function drawFallbackUiCanvas(key: string): HTMLCanvasElement {
   } else if (key.startsWith('prayer_')) {
     drawDiamond('#C8B468', '#FFF2B8');
   } else {
-    // Skill fallback colored badge with 2-letter code
+    // Skill fallback colored badge (pure vector diamond, zero font rasterization)
     let hash = 0;
     for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) | 0;
     const hue = Math.abs(hash) % 360;
-    ctx.fillStyle = `hsl(${hue}, 48%, 48%)`;
-    ctx.fillRect(4, 4, 20, 20);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 10px monospace';
-    const label = key.replace(/^(skill_|prayer_|spell_|tab_)/, '').slice(0, 2).toUpperCase();
-    ctx.fillText(label, 7, 18);
+    drawDiamond(`hsl(${hue}, 48%, 48%)`, `hsl(${hue}, 62%, 72%)`);
   }
 
-  applyOutline1px(ctx, 28, 28);
+  // Crisp subtle border without GPU->CPU getImageData readback stall
+  ctx.strokeStyle = '#0e0c09';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, 27, 27);
   return canvas;
 }
 
@@ -633,6 +1058,14 @@ class OsrsSpriteAtlas {
   private itemsMeta: AtlasMetadata | null = null;
   private uiImg: HTMLImageElement | null = null;
   private uiMeta: AtlasMetadata | null = null;
+
+  // Persistent CPU-backed scratch canvases (willReadFrequently: true eliminates GPU->CPU readback stalls on toDataURL!)
+  private itemScratchCanvas: HTMLCanvasElement | null = null;
+  private itemScratchCtx: CanvasRenderingContext2D | null = null;
+  private noteScratchCanvas: HTMLCanvasElement | null = null;
+  private noteScratchCtx: CanvasRenderingContext2D | null = null;
+  private uiScratchCanvas: HTMLCanvasElement | null = null;
+  private uiScratchCtx: CanvasRenderingContext2D | null = null;
 
   private itemUrlCache = new Map<string, string>();
   private uiUrlCache = new Map<string, string>();
@@ -706,19 +1139,53 @@ class OsrsSpriteAtlas {
     return 'coins';
   }
 
+  private getItemScratch(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+    if (!this.itemScratchCanvas || !this.itemScratchCtx) {
+      this.itemScratchCanvas = document.createElement('canvas');
+      this.itemScratchCanvas.width = 36;
+      this.itemScratchCanvas.height = 32;
+      this.itemScratchCtx = this.itemScratchCanvas.getContext('2d', { willReadFrequently: true })!;
+      this.itemScratchCtx.imageSmoothingEnabled = false;
+    }
+    return { canvas: this.itemScratchCanvas, ctx: this.itemScratchCtx };
+  }
+
+  private getNoteScratch(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+    if (!this.noteScratchCanvas || !this.noteScratchCtx) {
+      this.noteScratchCanvas = document.createElement('canvas');
+      this.noteScratchCanvas.width = 36;
+      this.noteScratchCanvas.height = 32;
+      this.noteScratchCtx = this.noteScratchCanvas.getContext('2d', { willReadFrequently: true })!;
+      this.noteScratchCtx.imageSmoothingEnabled = false;
+    }
+    return { canvas: this.noteScratchCanvas, ctx: this.noteScratchCtx };
+  }
+
+  private getUiScratch(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+    if (!this.uiScratchCanvas || !this.uiScratchCtx) {
+      this.uiScratchCanvas = document.createElement('canvas');
+      this.uiScratchCanvas.width = w;
+      this.uiScratchCanvas.height = h;
+      this.uiScratchCtx = this.uiScratchCanvas.getContext('2d', { willReadFrequently: true })!;
+      this.uiScratchCtx.imageSmoothingEnabled = false;
+    } else if (this.uiScratchCanvas.width !== w || this.uiScratchCanvas.height !== h) {
+      this.uiScratchCanvas.width = w;
+      this.uiScratchCanvas.height = h;
+      this.uiScratchCtx.imageSmoothingEnabled = false;
+    }
+    return { canvas: this.uiScratchCanvas, ctx: this.uiScratchCtx };
+  }
+
   private extractItemCanvas(itemId: string, qty: number): HTMLCanvasElement {
+    const { canvas, ctx } = this.getItemScratch();
     const key = itemId === 'coins' ? this.resolveCoinKey(qty) : itemId;
     const frame = this.itemsMeta?.frames[key] ?? this.itemsMeta?.frames[itemId];
     if (this.itemsImg && frame) {
-      const c = document.createElement('canvas');
-      c.width = 36;
-      c.height = 32;
-      const ctx = c.getContext('2d')!;
-      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, 36, 32);
       ctx.drawImage(this.itemsImg, frame.x, frame.y, frame.w, frame.h, 0, 0, 36, 32);
-      return c;
+      return canvas;
     }
-    return drawFallbackItemCanvas(itemId, qty);
+    return drawFallbackItemCanvas(itemId, qty, canvas);
   }
 
   /**
@@ -737,11 +1204,8 @@ class OsrsSpriteAtlas {
     let finalCanvas = itemCanvas;
 
     if (noted) {
-      const noteCanvas = document.createElement('canvas');
-      noteCanvas.width = 36;
-      noteCanvas.height = 32;
-      const ctx = noteCanvas.getContext('2d')!;
-      ctx.imageSmoothingEnabled = false;
+      const { canvas: noteCanvas, ctx } = this.getNoteScratch();
+      ctx.clearRect(0, 0, 36, 32);
 
       const noteKey = this.itemsMeta?.bankNoteTemplate ?? 'bank_note_bg';
       const bgFrame = this.itemsMeta?.frames[noteKey];
@@ -773,14 +1237,13 @@ class OsrsSpriteAtlas {
     const frame = this.uiMeta?.frames[key];
     let canvas: HTMLCanvasElement;
     if (this.uiImg && frame) {
-      canvas = document.createElement('canvas');
-      canvas.width = frame.w;
-      canvas.height = frame.h;
-      const ctx = canvas.getContext('2d')!;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(this.uiImg, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+      const scratch = this.getUiScratch(frame.w, frame.h);
+      scratch.ctx.clearRect(0, 0, frame.w, frame.h);
+      scratch.ctx.drawImage(this.uiImg, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+      canvas = scratch.canvas;
     } else {
-      canvas = drawFallbackUiCanvas(key);
+      const scratch = this.getUiScratch(28, 28);
+      canvas = drawFallbackUiCanvas(key, scratch.canvas);
     }
 
     const url = canvas.toDataURL('image/png');

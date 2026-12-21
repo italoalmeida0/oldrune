@@ -155,6 +155,12 @@ export class MinimapHud {
 
   private telemetry: TelemetrySnapshot = { onlineCount: 1, fps: 60, tickMs: 0 };
   private lastCompassYaw = Number.NaN;
+  private lastDrawnX = Number.NaN;
+  private lastDrawnZ = Number.NaN;
+  private lastDrawnPlane = -1;
+  private lastDrawnYaw = Number.NaN;
+  private lastHintPulse = -1;
+  private minimapDirty = true;
   private lastWildernessLevel = -1;
   private lastWildernessCombat = -1;
   private lastSkulled = false;
@@ -530,10 +536,136 @@ export class MinimapHud {
     this.pkSkullImg.src = spriteAtlas.getUiIconUrl('status_pk_skull');
   }
 
-  setWorldMap(map: WorldMapData): void {
-    this.bakeAllPlanes(map);
+  setWorldMap(map: WorldMapData, prebakedRgba?: readonly Uint8ClampedArray[]): void {
+    const size = map.size || WORLD_SIZE;
+    const expectedBytes = size * size * 4;
+    const canIngestPrebaked =
+      Array.isArray(prebakedRgba) &&
+      prebakedRgba.length >= PLANES &&
+      prebakedRgba[0]?.byteLength === expectedBytes &&
+      prebakedRgba[1]?.byteLength === expectedBytes &&
+      prebakedRgba[2]?.byteLength === expectedBytes;
+
+    if (canIngestPrebaked && prebakedRgba) {
+      this.ingestPrebakedPlanes(map, prebakedRgba);
+    } else {
+      this.bakeAllPlanes(map);
+    }
+    this.minimapDirty = true;
     this.renderMinimap();
     this.renderTelemetry();
+  }
+
+  private ingestPrebakedPlanes(
+    map: WorldMapData,
+    prebakedRgba: readonly Uint8ClampedArray[]
+  ): void {
+    this.planeCanvases = [];
+    this.planeFacilities = [];
+    this.mapSize = map.size || WORLD_SIZE;
+    this.bakeScale = 1;
+    const size = this.mapSize;
+
+    // 1. Zero-stall putImageData upload for all 3 planes (<2ms total on main thread!)
+    for (let p = 0; p < PLANES; p++) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      const src = prebakedRgba[p];
+      const clamped = new Uint8ClampedArray(
+        src.buffer as ArrayBuffer,
+        src.byteOffset,
+        src.byteLength
+      );
+      ctx.putImageData(new ImageData(clamped, size, size), 0, 0);
+      this.planeCanvases.push(c);
+      this.planeFacilities.push([]);
+    }
+
+    // 2. Single-pass lightweight facility icon index (no canvas draws)
+    const seenPerPlane: Set<string>[] = Array.from({ length: PLANES }, () => new Set<string>());
+    const addFac = (plane: number, kind: MapFacilityKind, fx: number, fz: number, cellSpan = 8) => {
+      if (plane < 0 || plane >= PLANES) return;
+      const key = `${kind}:${Math.floor(fx / cellSpan)}:${Math.floor(fz / cellSpan)}`;
+      const seen = seenPerPlane[plane];
+      if (seen.has(key)) return;
+      seen.add(key);
+      this.planeFacilities[plane].push({ kind, x: fx, z: fz });
+    };
+
+    for (let i = 0; i < map.objects.length; i++) {
+      const obj = map.objects[i];
+      const p = obj.plane;
+      if (p < 0 || p >= PLANES) continue;
+      const fx = obj.x + obj.width * 0.5;
+      const fz = obj.z + obj.depth * 0.5;
+      const cat = String(obj.category);
+      const nm = (obj.name || '').toLowerCase();
+      const mod = (obj.modelId || '').toLowerCase();
+
+      if (cat === 'stairs' || cat === 'ladder' || cat === 'trapdoor') {
+        if (cat === 'trapdoor' || nm.includes('dungeon') || nm.includes('cave') || nm.includes('hole')) {
+          addFac(p, 'dungeon', fx, fz, 10);
+        }
+      } else if (cat === 'rock') {
+        addFac(p, 'mining', fx, fz, 18);
+      } else if (cat === 'bank_booth' || cat === 'bank_chest') {
+        addFac(p, 'bank', fx, fz, 12);
+      } else if (cat === 'ge_booth') {
+        addFac(p, 'ge', fx, fz, 16);
+      } else if (cat === 'altar' || cat === 'godsword_altar') {
+        addFac(p, nm.includes('rune') || mod.includes('rune') ? 'rc_altar' : 'altar', fx, fz, 10);
+      } else if (cat === 'furnace') {
+        addFac(p, 'furnace', fx, fz, 10);
+      } else if (cat === 'anvil') {
+        addFac(p, 'anvil', fx, fz, 10);
+      } else if (cat === 'range' || nm.includes('range') || nm.includes('stove')) {
+        addFac(p, 'cooking', fx, fz, 10);
+      } else if (cat === 'fishing_spot' || nm.includes('fishing spot')) {
+        addFac(p, 'fishing', fx, fz, 14);
+      } else if (nm.includes('spinning wheel')) {
+        addFac(p, 'spinning', fx, fz, 10);
+      } else if (nm.includes('pottery')) {
+        addFac(p, 'pottery', fx, fz, 10);
+      } else if (nm.includes('windmill') || nm.includes('hopper')) {
+        addFac(p, 'windmill', fx, fz, 14);
+      } else if (nm.includes('canoe')) {
+        addFac(p, 'canoe', fx, fz, 12);
+      } else if (nm.includes('mysterious ruins') || nm.includes('runecraft') || cat === 'fairy_ring') {
+        addFac(p, 'rc_altar', fx, fz, 12);
+      } else if (cat === 'sarcophagus' || cat === 'mole_hill' || cat === 'slayer_pillar') {
+        addFac(p, 'dungeon', fx, fz, cat === 'slayer_pillar' ? 16 : 10);
+      } else if (cat === 'tzhaar_vent') {
+        const isEntrance = nm.includes('entrance') || nm.includes('cave') || nm.includes('exit');
+        addFac(p, isEntrance ? 'dungeon' : 'furnace', fx, fz, isEntrance ? 10 : 14);
+      } else if (cat === 'barrows_chest') {
+        addFac(p, 'ge', fx, fz, 12);
+      }
+    }
+
+    const questStartNpcIds = new Set(QUESTS.map((q) => q.startNpcId.toLowerCase()));
+    for (let i = 0; i < NPC_SPAWNS.length; i++) {
+      const npc = NPC_SPAWNS[i];
+      const p = npc.plane;
+      if (p < 0 || p >= PLANES) continue;
+      const type = npc.typeId.toLowerCase();
+      const fx = npc.x + 0.5;
+      const fz = npc.z + 0.5;
+      if (type.includes('tanner') || type.includes('ellis')) addFac(p, 'tanner', fx, fz, 10);
+      else if (type.includes('hairdresser')) addFac(p, 'hairdresser', fx, fz, 10);
+      else if (type.includes('thessalia') || type.includes('makeover')) addFac(p, 'makeover', fx, fz, 10);
+      else if (type.includes('seaman') || type.includes('captain') || type.includes('customs')) addFac(p, 'ship', fx, fz, 12);
+      else if (type.includes('shop') || type.includes('store') || type.includes('merchant')) addFac(p, 'shop_general', fx, fz, 12);
+      else if (type.includes('magic') && type.includes('shop')) addFac(p, 'shop_magic', fx, fz, 12);
+      else if (type.includes('aubury') || type.includes('betty')) addFac(p, 'shop_magic', fx, fz, 12);
+      else if (type.includes('sword') || type.includes('horvik') || type.includes('scavvo') || type.includes('lowe')) addFac(p, 'shop_sword', fx, fz, 12);
+      else if (type.includes('bartender') || type.includes('barmaid')) addFac(p, 'shop_pub', fx, fz, 12);
+      if (questStartNpcIds.has(type)) {
+        addFac(p, 'quest', fx, fz, 10);
+      }
+    }
   }
 
   private bakeAllPlanes(map: WorldMapData): void {
@@ -876,15 +1008,20 @@ export class MinimapHud {
 
   setWalkFlag(x: number, z: number, plane: Plane): void {
     this.walkFlag = { x, z, plane };
+    this.minimapDirty = true;
     this.renderMinimap();
   }
 
   clearWalkFlag(): void {
-    this.walkFlag = null;
+    if (this.walkFlag !== null) {
+      this.walkFlag = null;
+      this.minimapDirty = true;
+    }
   }
 
   setHintArrow(hint: HintArrowState | null): void {
     this.hintArrow = hint;
+    this.minimapDirty = true;
     this.renderMinimap();
   }
 
@@ -938,6 +1075,7 @@ export class MinimapHud {
     if (snap.multiCombat !== undefined) this.setMultiCombat(snap.multiCombat);
     if (snap.skulled !== undefined) this.setPkSkulled(snap.skulled);
 
+    this.minimapDirty = true;
     this.drawCompass(this.snapshot.cameraYawRad);
     this.renderMinimap();
     this.renderTelemetry(true);
@@ -950,6 +1088,7 @@ export class MinimapHud {
     this.snapshot.selfZ = selfZ;
     this.snapshot.plane = plane;
     this.snapshot.cameraYawRad = cameraYawRad;
+    let flagCleared = false;
     if (
       this.walkFlag &&
       (this.walkFlag.plane !== plane ||
@@ -957,9 +1096,29 @@ export class MinimapHud {
           Math.abs(this.walkFlag.z + 0.5 - selfZ) <= 0.65))
     ) {
       this.walkFlag = null;
+      flagCleared = true;
     }
     this.drawCompass(cameraYawRad);
-    this.renderMinimap();
+
+    // Dirty-check: skip redundant 60-FPS minimap canvas redraws when completely stationary!
+    const hasActiveHint =
+      this.hintArrow !== null &&
+      this.hintArrow.type !== 'none' &&
+      this.hintArrow.x !== undefined &&
+      this.hintArrow.z !== undefined;
+    const hintPulse = hasActiveHint ? (Math.floor(performance.now() / 320) & 1) : -1;
+    const moved =
+      this.minimapDirty ||
+      flagCleared ||
+      plane !== this.lastDrawnPlane ||
+      Math.abs(selfX - this.lastDrawnX) > 0.015 ||
+      Math.abs(selfZ - this.lastDrawnZ) > 0.015 ||
+      Math.abs(cameraYawRad - this.lastDrawnYaw) > 0.0025 ||
+      (hasActiveHint && hintPulse !== this.lastHintPulse);
+
+    if (moved) {
+      this.renderMinimap();
+    }
   }
 
   setWildernessLevel(level: number, combatLevel?: number, skulled?: boolean): void {
@@ -1064,6 +1223,7 @@ export class MinimapHud {
     const tz = Math.max(0, Math.min(this.mapSize - 1, Math.floor(this.snapshot.selfZ + rz / PX_PER_TILE)));
 
     this.walkFlag = { x: tx, z: tz, plane: this.snapshot.plane };
+    this.minimapDirty = true;
     this.cb.onSfx?.('ui_click');
     this.cb.onWalkTile(tx, tz);
     this.renderMinimap();
@@ -1146,13 +1306,15 @@ export class MinimapHud {
     wz: number,
     selfX: number,
     selfZ: number,
+    cosYaw: number,
+    sinYaw: number,
     color: string
   ): boolean {
     const dx = (wx + 0.5 - selfX) * PX_PER_TILE;
     const dz = (wz + 0.5 - selfZ) * PX_PER_TILE;
     if (dx * dx + dz * dz > MINIMAP_MAX_DIST_SQ) return false;
-    const rx = Math.round(dx);
-    const rz = Math.round(dz);
+    const rx = Math.round(MINIMAP_HALF + dx * cosYaw - dz * sinYaw);
+    const rz = Math.round(MINIMAP_HALF + dx * sinYaw + dz * cosYaw);
     ctx.fillStyle = '#000000';
     ctx.fillRect(rx - 1, rz - 1, 4, 4);
     ctx.fillStyle = color;
@@ -1163,6 +1325,14 @@ export class MinimapHud {
   private renderMinimap(): void {
     const ctx = this.mapCtx;
     if (!ctx) return;
+
+    const { selfX, selfZ, plane, cameraYawRad, selfId, targetPlayerId, friendNames } = this.snapshot;
+    this.lastDrawnX = selfX;
+    this.lastDrawnZ = selfZ;
+    this.lastDrawnPlane = plane;
+    this.lastDrawnYaw = cameraYawRad;
+    this.minimapDirty = false;
+
     ctx.imageSmoothingEnabled = false;
 
     ctx.save();
@@ -1172,44 +1342,55 @@ export class MinimapHud {
     ctx.clip();
 
     ctx.fillStyle =
-      this.snapshot.plane === 0
+      plane === 0
         ? OVERLAY_COLORS[TileOverlay.WATER_OCEAN] ?? '#2E6FA3'
         : '#000000';
     ctx.fillRect(0, 0, MINIMAP_DIA, MINIMAP_DIA);
 
-    const { selfX, selfZ, plane, cameraYawRad, selfId, targetPlayerId, friendNames } = this.snapshot;
     const planeCanvas = this.planeCanvases[plane];
 
-    ctx.save();
-    ctx.translate(MINIMAP_HALF, MINIMAP_HALF);
-    ctx.rotate(cameraYawRad);
-
-    // Draw prebaked terrain + thin walls + doors + stairs for active plane
+    // Draw ONLY the cropped ~42x42-tile visible window around the player (590x fewer source pixels than 1024x1024!)
     if (planeCanvas) {
-      const mapScale = PX_PER_TILE / this.bakeScale;
-      ctx.drawImage(
-        planeCanvas,
-        -selfX * PX_PER_TILE,
-        -selfZ * PX_PER_TILE,
-        this.mapSize * this.bakeScale * mapScale,
-        this.mapSize * this.bakeScale * mapScale
-      );
+      const marginTiles = 21;
+      const srcScale = this.bakeScale;
+      const sx0 = Math.max(0, Math.floor(selfX - marginTiles) * srcScale);
+      const sz0 = Math.max(0, Math.floor(selfZ - marginTiles) * srcScale);
+      const sx1 = Math.min(planeCanvas.width, Math.ceil(selfX + marginTiles) * srcScale);
+      const sz1 = Math.min(planeCanvas.height, Math.ceil(selfZ + marginTiles) * srcScale);
+      const sw = sx1 - sx0;
+      const sh = sz1 - sz0;
+      if (sw > 0 && sh > 0) {
+        const dx0 = (sx0 / srcScale - selfX) * PX_PER_TILE;
+        const dz0 = (sz0 / srcScale - selfZ) * PX_PER_TILE;
+        const dw = (sw / srcScale) * PX_PER_TILE;
+        const dh = (sh / srcScale) * PX_PER_TILE;
+        ctx.save();
+        ctx.translate(MINIMAP_HALF, MINIMAP_HALF);
+        ctx.rotate(cameraYawRad);
+        ctx.drawImage(planeCanvas, sx0, sz0, sw, sh, dx0, dz0, dw, dh);
+        ctx.restore();
+      }
     }
 
-    // Upright circular OSRS facility icons (Bank $, Quest Star, Altar, Furnace, Anvil, Shop, etc.)
+    const cosYaw = Math.cos(cameraYawRad);
+    const sinYaw = Math.sin(cameraYawRad);
+
+    // Upright cached pure-vector facility badges (ZERO save/rotate/restore per icon, ZERO emoji fillText!)
     const facilities = this.planeFacilities[plane];
     if (facilities) {
       const facMaxSq = (MINIMAP_HALF - 3) * (MINIMAP_HALF - 3);
       for (let i = 0; i < facilities.length; i++) {
         const f = facilities[i];
-        const dx = (f.x - selfX) * PX_PER_TILE;
-        const dz = (f.z - selfZ) * PX_PER_TILE;
+        const rawDx = f.x - selfX;
+        if (rawDx > 20 || rawDx < -20) continue;
+        const rawDz = f.z - selfZ;
+        if (rawDz > 20 || rawDz < -20) continue;
+        const dx = rawDx * PX_PER_TILE;
+        const dz = rawDz * PX_PER_TILE;
         if (dx * dx + dz * dz > facMaxSq) continue;
-        ctx.save();
-        ctx.translate(Math.round(dx), Math.round(dz));
-        ctx.rotate(-cameraYawRad);
-        drawMapFacilityIcon(ctx, f.kind, 0, 0, 5.5);
-        ctx.restore();
+        const sx = MINIMAP_HALF + dx * cosYaw - dz * sinYaw;
+        const sy = MINIMAP_HALF + dx * sinYaw + dz * cosYaw;
+        drawMapFacilityIcon(ctx, f.kind, sx, sy, 5.5);
       }
     }
 
@@ -1219,7 +1400,7 @@ export class MinimapHud {
     for (let i = 0; i < groundItems.length && drawn < MAX_MINIMAP_GROUND; i++) {
       const g = groundItems[i];
       if (g.plane !== plane) continue;
-      if (this.drawMinimapDot(ctx, g.x, g.z, selfX, selfZ, '#FF0000')) drawn++;
+      if (this.drawMinimapDot(ctx, g.x, g.z, selfX, selfZ, cosYaw, sinYaw, '#FF0000')) drawn++;
     }
 
     // 2. NPCs (Yellow, hard-capped, zero allocs)
@@ -1228,7 +1409,7 @@ export class MinimapHud {
     for (let i = 0; i < npcs.length && drawn < MAX_MINIMAP_NPCS; i++) {
       const n = npcs[i];
       if (n.plane !== plane || n.dead) continue;
-      if (this.drawMinimapDot(ctx, n.x, n.z, selfX, selfZ, '#FFFF00')) drawn++;
+      if (this.drawMinimapDot(ctx, n.x, n.z, selfX, selfZ, cosYaw, sinYaw, '#FFFF00')) drawn++;
     }
 
     // 3a. Other Players (White, hard-capped <= 96; defer friends & target to pass 3b on top!)
@@ -1241,10 +1422,10 @@ export class MinimapHud {
       if (selfId !== undefined && p.id === selfId) continue;
       if (targetPlayerId !== undefined && p.id === targetPlayerId) continue;
       if (hasFriends && p.name && friendNames.has(p.name.toLowerCase())) continue;
-      if (this.drawMinimapDot(ctx, p.x, p.z, selfX, selfZ, '#FFFFFF')) drawn++;
+      if (this.drawMinimapDot(ctx, p.x, p.z, selfX, selfZ, cosYaw, sinYaw, '#FFFFFF')) drawn++;
     }
 
-    // 3b. Priority overlay pass: Friends (Green) & Combat Target (Cyan/White) ALWAYS drawn on top!
+    // 3b. Priority overlay pass: Friends (Green) & Combat Target (White) ALWAYS drawn on top!
     if (hasFriends || targetPlayerId !== undefined) {
       let prioDrawn = 0;
       for (let i = 0; i < players.length && prioDrawn < MAX_MINIMAP_PRIORITY_PLAYERS; i++) {
@@ -1254,32 +1435,41 @@ export class MinimapHud {
         const isTarget = targetPlayerId !== undefined && p.id === targetPlayerId;
         const isFriend = hasFriends && !!p.name && friendNames.has(p.name.toLowerCase());
         if (!isTarget && !isFriend) continue;
-        if (this.drawMinimapDot(ctx, p.x, p.z, selfX, selfZ, isFriend ? '#00FF00' : '#FFFFFF')) {
+        if (
+          this.drawMinimapDot(
+            ctx,
+            p.x,
+            p.z,
+            selfX,
+            selfZ,
+            cosYaw,
+            sinYaw,
+            isFriend ? '#00FF00' : '#FFFFFF'
+          )
+        ) {
           prioDrawn++;
         }
       }
     }
 
-    // Red Walking Flag (centered on tile!)
+    // Red Walking Flag (centered on tile, upright in screen space!)
     if (this.walkFlag && this.walkFlag.plane === plane) {
-      const fx = Math.round((this.walkFlag.x + 0.5 - selfX) * PX_PER_TILE);
-      const fz = Math.round((this.walkFlag.z + 0.5 - selfZ) * PX_PER_TILE);
-      ctx.save();
-      ctx.translate(fx, fz);
-      ctx.rotate(-cameraYawRad); // Keep flag upright!
+      const dx = (this.walkFlag.x + 0.5 - selfX) * PX_PER_TILE;
+      const dz = (this.walkFlag.z + 0.5 - selfZ) * PX_PER_TILE;
+      const fx = Math.round(MINIMAP_HALF + dx * cosYaw - dz * sinYaw);
+      const fy = Math.round(MINIMAP_HALF + dx * sinYaw + dz * cosYaw);
       ctx.fillStyle = '#C8C8C8';
-      ctx.fillRect(0, -10, 1, 10);
+      ctx.fillRect(fx, fy - 10, 1, 10);
       ctx.fillStyle = '#E81A1A';
       ctx.beginPath();
-      ctx.moveTo(1, -10);
-      ctx.lineTo(8, -7);
-      ctx.lineTo(1, -4);
+      ctx.moveTo(fx + 1, fy - 10);
+      ctx.lineTo(fx + 8, fy - 7);
+      ctx.lineTo(fx + 1, fy - 4);
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
     }
 
-    // Yellow Tutorial Hint Arrow (on target tile or clamped to circular rim)
+    // Yellow Tutorial Hint Arrow (on target tile or clamped to circular rim, upright!)
     if (
       this.hintArrow &&
       this.hintArrow.type !== 'none' &&
@@ -1287,32 +1477,33 @@ export class MinimapHud {
       this.hintArrow.z !== undefined &&
       (this.hintArrow.plane === undefined || this.hintArrow.plane === plane)
     ) {
-      let hx = (this.hintArrow.x + 0.5 - selfX) * PX_PER_TILE;
-      let hz = (this.hintArrow.z + 0.5 - selfZ) * PX_PER_TILE;
-      const dist = Math.hypot(hx, hz);
+      const dx = (this.hintArrow.x + 0.5 - selfX) * PX_PER_TILE;
+      const dz = (this.hintArrow.z + 0.5 - selfZ) * PX_PER_TILE;
+      let hx = dx * cosYaw - dz * sinYaw;
+      let hy = dx * sinYaw + dz * cosYaw;
+      const dist = Math.hypot(hx, hy);
       const maxR = MINIMAP_HALF - 10;
       if (dist > maxR && dist > 0.01) {
         hx = (hx / dist) * maxR;
-        hz = (hz / dist) * maxR;
+        hy = (hy / dist) * maxR;
       }
-      const pulse = Math.floor(performance.now() / 320) % 2 === 0;
-      ctx.save();
-      ctx.translate(hx, hz);
-      ctx.rotate(-cameraYawRad); // Keep arrow upright!
-      ctx.fillStyle = pulse ? '#FFE600' : '#FFAA00';
+      const ax = Math.round(MINIMAP_HALF + hx);
+      const ay = Math.round(MINIMAP_HALF + hy);
+      const pulse = Math.floor(performance.now() / 320) & 1;
+      this.lastHintPulse = pulse;
+      ctx.fillStyle = pulse === 0 ? '#FFE600' : '#FFAA00';
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-5, -9);
-      ctx.lineTo(5, -9);
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - 5, ay - 9);
+      ctx.lineTo(ax + 5, ay - 9);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.restore();
+    } else {
+      this.lastHintPulse = -1;
     }
-
-    ctx.restore();
 
     // Self White Dot dead-center
     ctx.fillStyle = '#000000';

@@ -387,7 +387,8 @@ export class OverlayCanvas {
         (p.state.inCombat || p.state.hp < p.state.maxHp || now - p.lastCombatMs < HP_BAR_LINGER_MS);
       const wantsPrayer = p.state.overheadPrayer > 0 && !p.state.dead;
       const wantsSkull = Boolean(p.state.skulled) && !p.state.dead;
-      const wantsAdmin = Boolean(p.state.isAdmin) && !p.state.dead;
+      const adminName = p.state.name ? p.state.name.trim() : '';
+      const wantsAdmin = Boolean(p.state.isAdmin) && adminName.length > 0 && !p.state.dead;
       const showHp = wantsHp && hpBarsDrawn < MAX_DRAWN_HP_BARS;
       const showPrayer = wantsPrayer && prayersDrawn < MAX_DRAWN_PRAYER_ICONS;
       const showSkull = wantsSkull && skullsDrawn < MAX_DRAWN_SKULLS;
@@ -414,7 +415,7 @@ export class OverlayCanvas {
         topY -= 18;
       }
       if (showAdmin) {
-        this.drawAdminNameplate(ctx, head.x, topY - 6, p.state.name || 'Admin');
+        this.drawAdminNameplate(ctx, head.x, topY - 6, adminName);
         adminBadgesDrawn++;
       }
     };

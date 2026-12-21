@@ -740,8 +740,11 @@ export const faladorRegion: RegionModule = {
     wb.addProp({ modelId: 'potted_plant', name: 'Courtyard urn', examine: 'Limestone planter.', x: 188, z: 691 });
     wb.addProp({ modelId: 'barrel', name: 'Courtyard water cask', examine: 'Fresh spring water for passing knights.', x: 194, z: 693 });
     wb.addProp({ modelId: 'crate', name: 'Supply crate', examine: 'Deliveries for the castle kitchen.', x: 193, z: 695 });
-    wb.addProp({ modelId: 'statue_knight', name: 'White Knight statue', examine: 'Carved marble champion flanking the bridge.', x: 174, z: 675, rotation: 2 });
-    wb.addProp({ modelId: 'statue_knight', name: 'White Knight statue', examine: 'Carved marble champion flanking the bridge.', x: 179, z: 675, rotation: 2 });
+    // Twin White Knight statues on symmetrical dry white-limestone plinths flanking the north approach to White Knights' Castle Bridge!
+    wb.fillRect(0, 174, 669, 175, 670, TileUnderlay.GRASS_LUMBRIDGE, TileOverlay.WHITE_LIMESTONE, false);
+    wb.fillRect(0, 181, 669, 182, 670, TileUnderlay.GRASS_LUMBRIDGE, TileOverlay.WHITE_LIMESTONE, false);
+    wb.addProp({ modelId: 'statue_knight', name: 'White Knight statue', examine: 'Carved marble champion flanking the bridge.', x: 174, z: 669, rotation: 2 });
+    wb.addProp({ modelId: 'statue_knight', name: 'White Knight statue', examine: 'Carved marble champion flanking the bridge.', x: 181, z: 669, rotation: 2 });
     // Block solid footing tiles under exterior Castle North-Gate turrets (174.5,681) & (180.5,681) so ZERO NPCs/players clip inside!
     for (const [tx, tz] of [[174, 681], [175, 681], [180, 681], [181, 681]]) {
       wb.collision[tz * WORLD_SIZE + tx] |= CollisionFlag.OBJECT_SOLID | CollisionFlag.PROJECTILE_BLOCK;

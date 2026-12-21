@@ -2,16 +2,19 @@
 // Hinged Swinging Multi-Part Doors/Gates + Proud Dark-Oak Door Frames, Scalloped/Thatch/Slate Roofs,
 // Castle Corner Turrets, Arched Bridge Parapets, Per-Building Interior Roof Hiding & Camera-Sightline Roof Occlusion!
 
-import { Box, Container3D, Geometry3D, Mesh3D, Quaternion, Ray, Vector3 } from '@pixi/3d';
+import { BatchedMesh3D, Box, Container3D, Geometry3D, Matrix4, Mesh3D, Quaternion, Ray, RenderPassBit, Vector3 } from '@pixi/3d';
+import type { BaseMaterial3D, PointData3D } from '@pixi/3d';
 import {
   BridgeSpanDef,
   BuildingMeta,
   BuildingRoofPart,
   BuildingTowerDef,
   CollisionFlag,
+  LUMBRIDGE_SPAWN,
   OVERLAY_COLORS,
   ObjectDeltaEvent,
   ObjectDeltaState,
+  ObjectDeltaStateCode,
   Plane,
   TileOverlay,
   TileOverlayId,
@@ -26,10 +29,21 @@ import {
 import { AssetLoader, WorldModelAsset } from './AssetLoader.js';
 import { HdosTextureId, HdosTextureLibrary } from './hdosTextures.js';
 import { GraphicsQuality, hexToLinearTuple } from './materials.js';
+import { CameraFrustum2D, isBoxInFrustum2D, isSphereInFrustum2D } from './SceneManager.js';
 
 const WALL_THICKNESS = 0.14;
 const WALL_HEIGHT = 2.66;
 const DOOR_HEIGHT = 2.08;
+const ARCH_SECTOR_SIZE = 32; // Merge static P0 walls/quoins/towers/bridges per 32x32 sector x texId (4x tighter shadows!)
+const ARCH_STREAM_RADIUS = 2; // Build +/-2 sectors (>=64-96m buffer) cleanly covering 58m cull radius
+const ARCH_CULL_DIST = 58;
+const ARCH_SHADOW_DIST = 22;
+const DOOR_SHADOW_DIST = 18;
+const DOOR_BATCH_CAPACITY = 480; // Active nearby doors/gates within 58m x up to 3 parts -> <= 6 draw calls total!
+
+function archSectorKey(sx: number, sz: number): number {
+  return (sz << 8) | sx;
+}
 
 interface GeometryBuilder {
   positions: number[];
@@ -49,6 +63,31 @@ const tmpRayDir = new Vector3();
 const tmpPartPos = new Vector3();
 const tmpPartRot = new Quaternion();
 const tmpPartScl = new Vector3();
+const tmpDoorPos = new Vector3();
+const tmpDoorQuat = new Quaternion();
+const tmpDoorScale = new Vector3(1, 1, 1);
+const tmpDoorMat = new Matrix4();
+const tmpDoorSlotMat = new Matrix4();
+const UP_AXIS: PointData3D = { x: 0, y: 1, z: 0 };
+
+type P0BucketGetter = (texId: HdosTextureId, doubleSided?: boolean) => GeometryBuilder;
+
+const BOX_FACE_NX = [0, 0, 1, -1, 0, 0] as const;
+const BOX_FACE_NY = [0, 0, 0, 0, 1, -1] as const;
+const BOX_FACE_NZ = [1, -1, 0, 0, 0, 0] as const;
+const BOX_FACE_LIFT = [1.0, 0.94, 0.97, 0.95, 1.06, 0.78] as const;
+const BOX_FACE_UV_MODE = [0, 0, 1, 1, 2, 2] as const;
+const BOX_CORNER_SIGNS: readonly (readonly [number, number, number])[][] = [
+  [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]],
+  [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]],
+  [[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]],
+  [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]],
+  [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]],
+  [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]],
+];
+const BOX_UV_U = [0, 1, 1, 0] as const;
+const BOX_UV_V = [0, 0, 1, 1] as const;
+const BOX_TRI_IDX = [0, 1, 2, 0, 2, 3] as const;
 
 function pushBox(
   b: GeometryBuilder,
@@ -64,80 +103,52 @@ function pushBox(
   uvScale = 0.48
 ): void {
   hexToLinearTuple(hex, tmpLin);
+  const linR = tmpLin[0];
+  const linG = tmpLin[1];
+  const linB = tmpLin[2];
   const cos = Math.cos(rotY);
   const sin = Math.sin(rotY);
   const hx = sx * 0.5;
   const hy = sy * 0.5;
   const hz = sz * 0.5;
+  const usx = sx * uvScale;
+  const usy = sy * uvScale;
+  const usz = sz * uvScale;
 
-  const faces: {
-    n: [number, number, number];
-    verts: [[number, number, number], [number, number, number], [number, number, number], [number, number, number]];
-    uvs: [[number, number], [number, number], [number, number], [number, number]];
-    lift: number;
-  }[] = [
-    {
-      n: [0, 0, 1],
-      verts: [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]],
-      uvs: [[0, 0], [sx * uvScale, 0], [sx * uvScale, sy * uvScale], [0, sy * uvScale]],
-      lift: 1.0,
-    },
-    {
-      n: [0, 0, -1],
-      verts: [[hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz]],
-      uvs: [[0, 0], [sx * uvScale, 0], [sx * uvScale, sy * uvScale], [0, sy * uvScale]],
-      lift: 0.94,
-    },
-    {
-      n: [1, 0, 0],
-      verts: [[hx, -hy, hz], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz]],
-      uvs: [[0, 0], [sz * uvScale, 0], [sz * uvScale, sy * uvScale], [0, sy * uvScale]],
-      lift: 0.97,
-    },
-    {
-      n: [-1, 0, 0],
-      verts: [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz]],
-      uvs: [[0, 0], [sz * uvScale, 0], [sz * uvScale, sy * uvScale], [0, sy * uvScale]],
-      lift: 0.95,
-    },
-    {
-      n: [0, 1, 0],
-      verts: [[-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz], [-hx, hy, -hz]],
-      uvs: [[0, 0], [sx * uvScale, 0], [sx * uvScale, sz * uvScale], [0, sz * uvScale]],
-      lift: 1.06,
-    },
-    {
-      n: [0, -1, 0],
-      verts: [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]],
-      uvs: [[0, 0], [sx * uvScale, 0], [sx * uvScale, sz * uvScale], [0, sz * uvScale]],
-      lift: 0.78,
-    },
-  ];
+  const pos = b.positions;
+  const norm = b.normals;
+  const uvs = b.uvs;
+  const col = b.colors;
 
-  const indices = [0, 1, 2, 0, 2, 3];
-
-  for (let f = 0; f < faces.length; f++) {
-    const face = faces[f];
-    const nx = face.n[0] * cos + face.n[2] * sin;
-    const ny = face.n[1];
-    const nz = -face.n[0] * sin + face.n[2] * cos;
+  for (let f = 0; f < 6; f++) {
+    const fnx = BOX_FACE_NX[f];
+    const fny = BOX_FACE_NY[f];
+    const fnz = BOX_FACE_NZ[f];
+    const nx = fnx * cos + fnz * sin;
+    const nz = -fnx * sin + fnz * cos;
+    const liftShade = BOX_FACE_LIFT[f] * shadeMult;
+    const uvMode = BOX_FACE_UV_MODE[f];
+    const uSpan = uvMode === 1 ? usz : usx;
+    const vSpan = uvMode === 2 ? usz : usy;
+    const corners = BOX_CORNER_SIGNS[f];
 
     for (let k = 0; k < 6; k++) {
-      const vi = indices[k];
-      const v = face.verts[vi];
-      const uv = face.uvs[vi];
-      const vx = v[0] * cos + v[2] * sin + cx;
-      const vy = v[1] + cy;
-      const vz = -v[0] * sin + v[2] * cos + cz;
-      const vGrad = v[1] > 0 ? 1.03 : 0.93;
-      const m = face.lift * vGrad * shadeMult;
-      b.positions.push(vx, vy, vz);
-      b.normals.push(nx, ny, nz);
-      b.uvs.push(uv[0], uv[1]);
-      b.colors.push(
-        Math.min(1, tmpLin[0] * m),
-        Math.min(1, tmpLin[1] * m),
-        Math.min(1, tmpLin[2] * m),
+      const vi = BOX_TRI_IDX[k];
+      const sgn = corners[vi];
+      const lx = sgn[0] * hx;
+      const ly = sgn[1] * hy;
+      const lz = sgn[2] * hz;
+      const vx = lx * cos + lz * sin + cx;
+      const vy = ly + cy;
+      const vz = -lx * sin + lz * cos + cz;
+      const m = (ly > 0 ? 1.03 : 0.93) * liftShade;
+      pos.push(vx, vy, vz);
+      norm.push(nx, fny, nz);
+      uvs.push(BOX_UV_U[vi] * uSpan, BOX_UV_V[vi] * vSpan);
+      col.push(
+        linR * m > 1 ? 1 : linR * m,
+        linG * m > 1 ? 1 : linG * m,
+        linB * m > 1 ? 1 : linB * m,
         1
       );
     }
@@ -294,26 +305,50 @@ export interface InteractiveDoorVisual {
   targetYaw: number;
   isOpen: boolean;
   worldCenter: Vector3;
+  hingeX: number;
+  hingeY: number;
+  hingeZ: number;
+  batchStart: number;
+  batchParts: number;
 }
 
 interface BuildingLayerGroup {
   building: BuildingMeta;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
   centerX: number;
   centerZ: number;
   radius: number;
   roofBounds: Box | null;
   planeGroups: [Container3D, Container3D, Container3D];
+  /** P1 & P2 interior floor slabs: hidden when outdoors on P0 under a closed roof to cut draw calls & tris! */
+  upperFloorGroups: [Container3D, Container3D];
+  hasOpenUpperDeck: boolean;
   roofGroup: Container3D;
-  shadowMeshes: Mesh3D[];
-  lastShadowActive: boolean;
+  lastOccludesCamera: boolean;
 }
 
 interface ExteriorWallChunk {
   mesh: Mesh3D;
   plane: Plane;
-  centerX: number;
-  centerZ: number;
-  radius: number;
+  /** True only for opaque structural masonry/timber walls & towers (excludes recessed window glass / flat bridge decks / spires). */
+  canCastShadow: boolean;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+interface SectorRoofGroup {
+  sectorKey: number;
+  buildingIds: number[];
+  meshes: Mesh3D[];
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
 }
 
 interface TollArchVisual {
@@ -331,11 +366,38 @@ export class ArchitectureRenderer {
   private readonly buildings = new Map<number, BuildingLayerGroup>();
   private readonly exteriorPlaneGroups: [Container3D, Container3D, Container3D];
   private readonly exteriorWallChunks: ExteriorWallChunk[] = [];
+  private readonly sectorRoofGroups: SectorRoofGroup[] = [];
   private readonly doorsById = new Map<number, InteractiveDoorVisual>();
   private readonly doorsByCell = new Map<number, InteractiveDoorVisual[]>();
   private readonly doorsByEdgeKey = new Map<string, InteractiveDoorVisual>();
   private readonly tollArches: TollArchVisual[] = [];
   private readonly allPbrMeshes: { mesh: Mesh3D; texId: HdosTextureId; doubleSided: boolean }[] = [];
+
+  // 64x64 Spatial Sector Index for instant (< 25ms) boot + <= 1 sector/frame lazy streaming!
+  private readonly buildingsBySector = new Map<number, BuildingMeta[]>();
+  private readonly bldgWallsById = new Map<number, WallEdgeDef[]>();
+  private readonly extWallsBySector = new Map<number, WallEdgeDef[]>();
+  private readonly bridgesBySector = new Map<number, BridgeSpanDef[]>();
+  private readonly builtSectors = new Set<number>();
+  private readonly wallById = new Map<number, WallEdgeDef>();
+  private readonly pendingDoorDeltas = new Map<number, ObjectDeltaStateCode>();
+  private readonly placedTollCenters = new Set<string>();
+  private readonly activeAnimatingDoors = new Set<InteractiveDoorVisual>();
+  private readonly nearDoorScratch: InteractiveDoorVisual[] = [];
+  // GPU-instanced BatchedMesh3D for ALL active nearby doors & gates (collapses 150-210 door draw calls -> <= 6!)
+  private readonly doorBatch: BatchedMesh3D;
+  private readonly doorSlotGeo: (Geometry3D | null)[] = new Array(DOOR_BATCH_CAPACITY).fill(null);
+  private readonly doorSlotMat: (BaseMaterial3D | null)[] = new Array(DOOR_BATCH_CAPACITY).fill(null);
+  private readonly doorSlotPasses = new Uint8Array(DOOR_BATCH_CAPACITY);
+  private readonly doorSlotRecvShadow = new Uint8Array(DOOR_BATCH_CAPACITY);
+  private readonly activeBatchDoors: InteractiveDoorVisual[] = [];
+  private activeDoorSlots = 0;
+  private doorBatchDirty = true;
+  private lastDoorCullX = -9999;
+  private lastDoorCullZ = -9999;
+  private lastDoorFwdX = 0;
+  private lastDoorFwdZ = -1;
+  private lastDoorCullSectorCount = -1;
 
   private activePlane: Plane = 0;
   private activeBuildingId = 0;
@@ -343,7 +405,13 @@ export class ArchitectureRenderer {
   private graphicsQuality: GraphicsQuality = 'hdos_ultra';
   private unsubAssets: (() => void) | null = null;
 
-  constructor(worldMap: WorldMapData, assets: AssetLoader, textures: HdosTextureLibrary) {
+  constructor(
+    worldMap: WorldMapData,
+    assets: AssetLoader,
+    textures: HdosTextureLibrary,
+    initialFocusX = LUMBRIDGE_SPAWN.x + 0.5,
+    initialFocusZ = LUMBRIDGE_SPAWN.z + 0.5
+  ) {
     this.worldMap = worldMap;
     this.assets = assets;
     this.textures = textures;
@@ -355,17 +423,215 @@ export class ArchitectureRenderer {
     ];
     this.group.addChild(this.exteriorPlaneGroups[0], this.exteriorPlaneGroups[1], this.exteriorPlaneGroups[2]);
 
-    this.initBuildingGroups();
-    this.buildUpperInteriorFloors();
-    this.buildAllWallsAndDoors();
-    this.buildCastleTowersAndBridgeParapets();
-    this.buildAllRoofs();
+    this.doorBatch = new BatchedMesh3D({
+      label: 'HDOS_DoorsBatch',
+      size: DOOR_BATCH_CAPACITY,
+      cull: 'off',
+      visible: false,
+      instanceData: { tint: { value: [1, 1, 1, 1], type: 'vec4<f32>' } },
+      parent: this.group,
+    });
+    for (let i = 0; i < DOOR_BATCH_CAPACITY; i++) {
+      this.doorBatch.setPassesAt(i, 0);
+      this.doorBatch.setVisibleAt(i, false);
+      this.doorSlotRecvShadow[i] = 1;
+    }
+
+    // O(N) spatial indexing (~3ms across all 253 buildings & 24,594 walls) — ZERO full-continent build stall!
+    this.indexWorldSectors();
+    // Build ONLY the immediate center 32x32 sector (< 20ms!); surrounding sectors stream strictly <= 1/frame!
+    this.ensureSectorsAround(initialFocusX, initialFocusZ, 0, true);
 
     this.unsubAssets = this.assets.onWorldModelLoaded((modelId, asset) => {
       this.onWorldModelLoaded(modelId, asset);
     });
 
     this.updateVisibility(0, 0, false);
+  }
+
+  private resolveMaterial(texId: HdosTextureId, doubleSided: boolean) {
+    return this.graphicsQuality === 'classic_2007'
+      ? this.textures.getClassicTexturedMaterial(texId, { vertexColors: true, doubleSided })
+      : this.textures.getPbrMaterial(texId, { vertexColors: true, doubleSided });
+  }
+
+  private indexWorldSectors(): void {
+    const buildings = this.worldMap.buildings;
+    for (let i = 0; i < buildings.length; i++) {
+      const meta = buildings[i];
+      const cx = (meta.minX + meta.maxX + 1) * 0.5;
+      const cz = (meta.minZ + meta.maxZ + 1) * 0.5;
+      const sk = archSectorKey(Math.max(0, Math.floor(cx / ARCH_SECTOR_SIZE)), Math.max(0, Math.floor(cz / ARCH_SECTOR_SIZE)));
+      let list = this.buildingsBySector.get(sk);
+      if (!list) {
+        list = [];
+        this.buildingsBySector.set(sk, list);
+      }
+      list.push(meta);
+    }
+
+    const walls = this.worldMap.walls;
+    for (let i = 0; i < walls.length; i++) {
+      const wall = walls[i];
+      this.wallById.set(wall.id, wall);
+      if (wall.buildingId > 0) {
+        let list = this.bldgWallsById.get(wall.buildingId);
+        if (!list) {
+          list = [];
+          this.bldgWallsById.set(wall.buildingId, list);
+        }
+        list.push(wall);
+      } else {
+        const sk = archSectorKey(
+          Math.max(0, Math.floor(wall.x / ARCH_SECTOR_SIZE)),
+          Math.max(0, Math.floor(wall.z / ARCH_SECTOR_SIZE))
+        );
+        let list = this.extWallsBySector.get(sk);
+        if (!list) {
+          list = [];
+          this.extWallsBySector.set(sk, list);
+        }
+        list.push(wall);
+      }
+    }
+
+    const bridges = this.worldMap.bridges;
+    if (bridges) {
+      for (let i = 0; i < bridges.length; i++) {
+        const sp = bridges[i];
+        const midX = (sp.minX + sp.maxX + 1) * 0.5;
+        const midZ = (sp.minZ + sp.maxZ + 1) * 0.5;
+        const sk = archSectorKey(
+          Math.max(0, Math.floor(midX / ARCH_SECTOR_SIZE)),
+          Math.max(0, Math.floor(midZ / ARCH_SECTOR_SIZE))
+        );
+        let list = this.bridgesBySector.get(sk);
+        if (!list) {
+          list = [];
+          this.bridgesBySector.set(sk, list);
+        }
+        list.push(sp);
+      }
+    }
+  }
+
+  private buildSector(sx: number, sz: number): boolean {
+    const sk = archSectorKey(sx, sz);
+    if (this.builtSectors.has(sk)) return false;
+    this.builtSectors.add(sk);
+
+    const sectorBuildings = this.buildingsBySector.get(sk);
+    const sectorExtWalls = this.extWallsBySector.get(sk);
+    const sectorBridges = this.bridgesBySector.get(sk);
+    if (
+      (!sectorBuildings || sectorBuildings.length === 0) &&
+      (!sectorExtWalls || sectorExtWalls.length === 0) &&
+      (!sectorBridges || sectorBridges.length === 0)
+    ) {
+      return false;
+    }
+
+    const bList = sectorBuildings ?? [];
+    const eList = sectorExtWalls ?? [];
+    const brList = sectorBridges ?? [];
+
+    // Shared 64x64 sector P0 bucket map: merges static P0 building walls, corner quoins, exterior walls,
+    // non-hiding towers, and arched bridges per textureId with exact AABB culling (~140-180 fewer draw calls in cities!).
+    const p0Buckets = new Map<
+      string,
+      { texId: HdosTextureId; doubleSided: boolean; builder: GeometryBuilder }
+    >();
+    const getP0Bucket: P0BucketGetter = (texId, doubleSided = false) => {
+      const key = `${doubleSided ? 'ds' : 'op'}:${texId}`;
+      let entry = p0Buckets.get(key);
+      if (!entry) {
+        entry = { texId, doubleSided, builder: createBuilder() };
+        p0Buckets.set(key, entry);
+      }
+      return entry.builder;
+    };
+
+    if (bList.length > 0) {
+      this.initBuildingGroupsFor(bList);
+      this.buildUpperInteriorFloorsFor(bList);
+    }
+    if (bList.length > 0 || eList.length > 0) {
+      this.buildWallsAndDoorsFor(bList, eList, sx, sz, getP0Bucket);
+    }
+    if (bList.length > 0) {
+      this.buildTowersFor(bList, getP0Bucket);
+      this.buildRoofsFor(bList, sk);
+    }
+    if (brList.length > 0) {
+      this.buildArchedBridgesFor(brList, getP0Bucket);
+    }
+
+    for (const [key, entry] of p0Buckets) {
+      const geo = finalizeBuilder(entry.builder);
+      if (!geo) continue;
+      const mat = this.resolveMaterial(entry.texId, entry.doubleSided);
+      const mesh = new Mesh3D({ label: `P0Arch_${sx}_${sz}_${key}`, geometry: geo, material: mat });
+      this.registerMesh(mesh, entry.texId, entry.doubleSided);
+      this.exteriorPlaneGroups[0].addChild(mesh);
+      const bb = geo.bounds3D;
+      const hasBB = Boolean(bb && !bb.isEmpty());
+      // Only solid structural P0 masonry/timber walls cast shadows (recessed window glass, thin trim/plank, flat bridge decks & spire caps skip SHADOW pass!)
+      const canCastShadow =
+        !entry.doubleSided &&
+        entry.texId !== 'floor_checker' &&
+        entry.texId !== 'floor_plank' &&
+        entry.texId !== 'road_cobble' &&
+        entry.texId !== 'roof_slate' &&
+        entry.texId !== 'roof_thatch';
+      this.exteriorWallChunks.push({
+        mesh,
+        plane: 0,
+        canCastShadow,
+        minX: hasBB ? bb!.min.x : sx * ARCH_SECTOR_SIZE,
+        maxX: hasBB ? bb!.max.x : (sx + 1) * ARCH_SECTOR_SIZE,
+        minZ: hasBB ? bb!.min.z : sz * ARCH_SECTOR_SIZE,
+        maxZ: hasBB ? bb!.max.z : (sz + 1) * ARCH_SECTOR_SIZE,
+      });
+    }
+
+    this.doorBatchDirty = true;
+    return true;
+  }
+
+  public ensureSectorsAround(
+    focusX: number,
+    focusZ: number,
+    radius = ARCH_STREAM_RADIUS,
+    buildAllImmediate = false
+  ): void {
+    const maxS = Math.ceil((this.worldMap.size || 1024) / ARCH_SECTOR_SIZE) - 1;
+    const csx = Math.max(0, Math.min(maxS, Math.floor(focusX / ARCH_SECTOR_SIZE)));
+    const csz = Math.max(0, Math.min(maxS, Math.floor(focusZ / ARCH_SECTOR_SIZE)));
+
+    for (let ring = 0; ring <= radius; ring++) {
+      for (let dz = -ring; dz <= ring; dz++) {
+        for (let dx = -ring; dx <= ring; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
+          const sx = csx + dx;
+          const sz = csz + dz;
+          if (sx < 0 || sz < 0 || sx > maxS || sz > maxS) continue;
+          const didBuild = this.buildSector(sx, sz);
+          if (didBuild && !buildAllImmediate) {
+            return; // Strictly <= 1 sector built per frame (including ring 0 on teleports -> zero >50ms stall!)
+          }
+        }
+      }
+    }
+  }
+
+  /** Build all sectors across the entire world (used only by full-world headless verification scripts). */
+  public buildAllSectorsSync(): void {
+    const maxS = Math.ceil((this.worldMap.size || 1024) / ARCH_SECTOR_SIZE) - 1;
+    for (let sz = 0; sz <= maxS; sz++) {
+      for (let sx = 0; sx <= maxS; sx++) {
+        this.buildSector(sx, sz);
+      }
+    }
   }
 
   public setGraphicsQuality(q: GraphicsQuality): void {
@@ -375,21 +641,14 @@ export class ArchitectureRenderer {
     for (let i = 0; i < this.allPbrMeshes.length; i++) {
       const entry = this.allPbrMeshes[i];
       entry.mesh.material = isClassic
-        ? this.textures.getClassicMatteMaterial(entry.doubleSided)
+        ? this.textures.getClassicTexturedMaterial(entry.texId, { vertexColors: true, doubleSided: entry.doubleSided })
         : this.textures.getPbrMaterial(entry.texId, { vertexColors: true, doubleSided: entry.doubleSided });
       // Reset castShadow to false; update() enables SHADOW pass ONLY for nearby architecture <= 42m!
       entry.mesh.castShadow = false;
       entry.mesh.receiveShadow = !isClassic;
     }
-    for (const door of this.doorsById.values()) {
-      for (let i = 0; i < door.leafMeshes.length; i++) {
-        door.leafMeshes[i].castShadow = false;
-        door.leafMeshes[i].receiveShadow = !isClassic;
-      }
-    }
-    for (const layer of this.buildings.values()) {
-      layer.lastShadowActive = false;
-    }
+    this.doorBatchDirty = true;
+    this.lastDoorCullSectorCount = -1;
   }
 
   private registerMesh(mesh: Mesh3D, texId: HdosTextureId, doubleSided = false): void {
@@ -400,36 +659,75 @@ export class ArchitectureRenderer {
     this.allPbrMeshes.push({ mesh, texId, doubleSided });
   }
 
-  private initBuildingGroups(): void {
-    for (const meta of this.worldMap.buildings) {
+  private initBuildingGroupsFor(metas: readonly BuildingMeta[]): void {
+    for (let i = 0; i < metas.length; i++) {
+      const meta = metas[i];
+      if (this.buildings.has(meta.id)) continue;
+      const isInside = this.activeBuildingId !== 0 && meta.id === this.activeBuildingId;
       const planeGroups: [Container3D, Container3D, Container3D] = [
-        new Container3D({ label: `Bldg_${meta.id}_P0` }),
-        new Container3D({ label: `Bldg_${meta.id}_P1` }),
-        new Container3D({ label: `Bldg_${meta.id}_P2` }),
+        new Container3D({ label: `Bldg_${meta.id}_P0`, visible: isInside ? 0 <= this.activePlane : true }),
+        new Container3D({ label: `Bldg_${meta.id}_P1`, visible: isInside ? 1 <= this.activePlane : true }),
+        new Container3D({ label: `Bldg_${meta.id}_P2`, visible: isInside ? 2 <= this.activePlane : true }),
       ];
-      const roofGroup = new Container3D({ label: `Bldg_${meta.id}_Roof` });
-      this.group.addChild(planeGroups[0], planeGroups[1], planeGroups[2], roofGroup);
+      const hasOpenUpperDeck =
+        meta.roofStyle === 'none' ||
+        meta.roofStyle === 'battlement' ||
+        Boolean(meta.roofParts?.some((rp) => rp.roofStyle === 'none' || rp.roofStyle === 'battlement'));
+      const upperFloorGroups: [Container3D, Container3D] = [
+        new Container3D({
+          label: `Bldg_${meta.id}_FloorP1`,
+          visible: isInside
+            ? 1 <= this.activePlane
+            : this.hideAllRoofs || this.activePlane >= 1 || hasOpenUpperDeck,
+        }),
+        new Container3D({
+          label: `Bldg_${meta.id}_FloorP2`,
+          visible: isInside
+            ? 2 <= this.activePlane
+            : this.hideAllRoofs || this.activePlane >= 2 || hasOpenUpperDeck,
+        }),
+      ];
+      const roofGroup = new Container3D({
+        label: `Bldg_${meta.id}_Roof`,
+        visible: !this.hideAllRoofs && !isInside,
+      });
+      this.group.addChild(
+        planeGroups[0],
+        planeGroups[1],
+        planeGroups[2],
+        upperFloorGroups[0],
+        upperFloorGroups[1],
+        roofGroup
+      );
 
       const cx = (meta.minX + meta.maxX + 1) * 0.5;
       const cz = (meta.minZ + meta.maxZ + 1) * 0.5;
       const rad = Math.hypot((meta.maxX - meta.minX + 1) * 0.5, (meta.maxZ - meta.minZ + 1) * 0.5);
       this.buildings.set(meta.id, {
         building: meta,
+        minX: meta.minX,
+        maxX: meta.maxX + 1,
+        minZ: meta.minZ,
+        maxZ: meta.maxZ + 1,
         centerX: cx,
         centerZ: cz,
         radius: rad,
         roofBounds: null,
         planeGroups,
+        upperFloorGroups,
+        hasOpenUpperDeck,
         roofGroup,
-        shadowMeshes: [],
-        lastShadowActive: false,
+        lastOccludesCamera: false,
       });
     }
   }
 
-  private buildUpperInteriorFloors(): void {
-    for (const [bId, layer] of this.buildings) {
-      const meta = layer.building;
+  private buildUpperInteriorFloorsFor(metas: readonly BuildingMeta[]): void {
+    for (let mi = 0; mi < metas.length; mi++) {
+      const meta = metas[mi];
+      const bId = meta.id;
+      const layer = this.buildings.get(bId);
+      if (!layer) continue;
       const bCenterZone = getZoneAt(
         Math.floor((meta.minX + meta.maxX) * 0.5),
         Math.floor((meta.minZ + meta.maxZ) * 0.5)
@@ -487,14 +785,14 @@ export class ArchitectureRenderer {
         for (const [texId, builder] of byTex) {
           const geo = finalizeBuilder(builder);
           if (!geo) continue;
-          const mat = this.textures.getPbrMaterial(texId, { vertexColors: true, doubleSided: false });
+          const mat = this.resolveMaterial(texId, false);
           const mesh = new Mesh3D({
             label: `Bldg_${bId}_Floor_P${p}_${texId}`,
             geometry: geo,
             material: mat,
           });
           this.registerMesh(mesh, texId, false);
-          layer.planeGroups[p].addChild(mesh);
+          layer.upperFloorGroups[p - 1].addChild(mesh);
         }
       }
     }
@@ -931,17 +1229,27 @@ export class ArchitectureRenderer {
     }
   }
 
-  private buildAllWallsAndDoors(): void {
+  private buildWallsAndDoorsFor(
+    sectorBuildings: readonly BuildingMeta[],
+    sectorExtWalls: readonly WallEdgeDef[],
+    sectorX: number,
+    sectorZ: number,
+    getP0Bucket: P0BucketGetter
+  ): void {
     const buckets = new Map<
       string,
       { buildingId: number; plane: Plane; texId: HdosTextureId; builder: GeometryBuilder }
     >();
 
     const getBucketForWall = (buildingId: number, plane: Plane, x: number, z: number) => (texId: HdosTextureId) => {
+      // Plane-0 walls/quoins are NEVER hidden by roof or sightline occlusion -> merge 1 mesh per sector x texId!
+      if (plane === 0) {
+        return getP0Bucket(texId, false);
+      }
       const key =
         buildingId > 0
           ? `b:${buildingId}:${plane}:${texId}`
-          : `e:${plane}:${Math.floor(x / 64)}:${Math.floor(z / 64)}:${texId}`;
+          : `e:${plane}:${Math.floor(x / ARCH_SECTOR_SIZE)}:${Math.floor(z / ARCH_SECTOR_SIZE)}:${texId}`;
       let entry = buckets.get(key);
       if (!entry) {
         entry = { buildingId, plane, texId, builder: createBuilder() };
@@ -950,7 +1258,6 @@ export class ArchitectureRenderer {
       return entry.builder;
     };
 
-    const placedTollCenters = new Set<string>();
     const isClassic = this.graphicsQuality === 'classic_2007';
     const worldCols = this.worldMap.collision;
     const mapSize = this.worldMap.size;
@@ -959,17 +1266,92 @@ export class ArchitectureRenderer {
       string,
       { buildingId: number; plane: Plane; vx: number; vz: number; hasH: boolean; hasV: boolean; texId: HdosTextureId; isWood: boolean }
     >();
-    // Track exterior Plane-0 masonry wall edges (bitmask: 1=N, 2=S, 4=W, 8=E) to cap hollow carved dungeon rock massifs!
-    const extWallMask = new Uint8Array(mapSize * mapSize);
+
+    // Compact sector-local 80x80 exterior wall mask (6.4 KB instead of 1 MB!) for carved dungeon massif caps!
+    const pad = 8;
+    const winX0 = Math.max(0, sectorX * ARCH_SECTOR_SIZE - pad);
+    const winZ0 = Math.max(0, sectorZ * ARCH_SECTOR_SIZE - pad);
+    const winX1 = Math.min(mapSize, (sectorX + 1) * ARCH_SECTOR_SIZE + pad);
+    const winZ1 = Math.min(mapSize, (sectorZ + 1) * ARCH_SECTOR_SIZE + pad);
+    const winW = winX1 - winX0;
+    const winH = winZ1 - winZ0;
+    const extWallMask = new Uint8Array(winW * winH);
     const dungeonSeedTiles: number[] = [];
     const dungeonSeedTex = new Map<number, HdosTextureId>();
+    const markMask = (tx: number, tz: number, bit: number) => {
+      if (tx < winX0 || tx >= winX1 || tz < winZ0 || tz >= winZ1) return;
+      extWallMask[(tz - winZ0) * winW + (tx - winX0)] |= bit;
+    };
+
+    // Include adjacent rim exterior walls in the local mask so dungeon rock massifs straddling sector seams seal cleanly
+    const maxS = Math.ceil(mapSize / ARCH_SECTOR_SIZE) - 1;
+    for (let dz = -1; dz <= 1; dz++) {
+      const nsz = sectorZ + dz;
+      if (nsz < 0 || nsz > maxS) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dz === 0) continue;
+        const nsx = sectorX + dx;
+        if (nsx < 0 || nsx > maxS) continue;
+        const rimWalls = this.extWallsBySector.get(archSectorKey(nsx, nsz));
+        if (!rimWalls) continue;
+        for (let r = 0; r < rimWalls.length; r++) {
+          const rw = rimWalls[r];
+          if (
+            rw.plane !== 0 ||
+            rw.x < winX0 ||
+            rw.x >= winX1 ||
+            rw.z < winZ0 ||
+            rw.z >= winZ1 ||
+            (rw.edge !== 'N' && rw.edge !== 'S' && rw.edge !== 'E' && rw.edge !== 'W')
+          ) {
+            continue;
+          }
+          if (
+            rw.kind === 'wall_stone' ||
+            rw.kind === 'wall_cavern' ||
+            rw.kind === 'wall_castle' ||
+            rw.kind === 'wall_gothic' ||
+            rw.kind === 'wall_black_knight' ||
+            rw.kind === 'wall_sandstone'
+          ) {
+            if (rw.edge === 'N') {
+              markMask(rw.x, rw.z, 1);
+              markMask(rw.x, rw.z - 1, 2);
+            } else if (rw.edge === 'S') {
+              markMask(rw.x, rw.z, 2);
+              markMask(rw.x, rw.z + 1, 1);
+            } else if (rw.edge === 'W') {
+              markMask(rw.x, rw.z, 4);
+              markMask(rw.x - 1, rw.z, 8);
+            } else if (rw.edge === 'E') {
+              markMask(rw.x, rw.z, 8);
+              markMask(rw.x + 1, rw.z, 4);
+            }
+          }
+        }
+      }
+    }
+
     // Collect orthogonal wall_archway tiles so contiguous 2..5-tile runs merge into ONE wide open archway! (#826)
     const archwayGroups = new Map<
       string,
       { isH: boolean; lineCoord: number; walls: WallEdgeDef[] }
     >();
 
-    for (const wall of this.worldMap.walls) {
+    // Gather all walls belonging to this sector's buildings + this sector's exterior walls
+    const sectorWalls: WallEdgeDef[] = [];
+    for (let bi = 0; bi < sectorBuildings.length; bi++) {
+      const bw = this.bldgWallsById.get(sectorBuildings[bi].id);
+      if (bw) {
+        for (let wi = 0; wi < bw.length; wi++) sectorWalls.push(bw[wi]);
+      }
+    }
+    for (let ei = 0; ei < sectorExtWalls.length; ei++) {
+      sectorWalls.push(sectorExtWalls[ei]);
+    }
+
+    for (let wi = 0; wi < sectorWalls.length; wi++) {
+      const wall = sectorWalls[wi];
       // Belt-and-suspenders guard: NEVER emit exterior non-building wall stubs submerged directly in WATER!
       if (
         wall.buildingId === 0 &&
@@ -1004,17 +1386,17 @@ export class ArchitectureRenderer {
         const ti = wall.z * mapSize + wall.x;
         const capTex = wallKindToTexId(wall.kind);
         if (wall.edge === 'N') {
-          extWallMask[ti] |= 1;
-          if (wall.z > 0) extWallMask[(wall.z - 1) * mapSize + wall.x] |= 2;
+          markMask(wall.x, wall.z, 1);
+          markMask(wall.x, wall.z - 1, 2);
         } else if (wall.edge === 'S') {
-          extWallMask[ti] |= 2;
-          if (wall.z + 1 < mapSize) extWallMask[(wall.z + 1) * mapSize + wall.x] |= 1;
+          markMask(wall.x, wall.z, 2);
+          markMask(wall.x, wall.z + 1, 1);
         } else if (wall.edge === 'W') {
-          extWallMask[ti] |= 4;
-          if (wall.x > 0) extWallMask[wall.z * mapSize + (wall.x - 1)] |= 8;
+          markMask(wall.x, wall.z, 4);
+          markMask(wall.x - 1, wall.z, 8);
         } else if (wall.edge === 'E') {
-          extWallMask[ti] |= 8;
-          if (wall.x + 1 < mapSize) extWallMask[wall.z * mapSize + (wall.x + 1)] |= 4;
+          markMask(wall.x, wall.z, 8);
+          markMask(wall.x + 1, wall.z, 4);
         }
         if (
           this.worldMap.underlays[ti] === TileUnderlay.VOID_BLACK &&
@@ -1088,29 +1470,27 @@ export class ArchitectureRenderer {
               ? 'gate_wood'
               : 'door_wood';
 
-        const modelAsset = this.assets.getWorldModelSync(modelId);
+        // Keep lightweight unattached handles for API compatibility; actual rendering is GPU-instanced in this.doorBatch!
         const pivot = new Container3D({ label: `DoorPivot_${wall.id}` });
         pivot.position.set(hingeX, baseY, hingeZ);
         const closedYaw = rotY;
         const openYaw = rotY + Math.PI * 0.5;
-        const isOpen = Boolean(wall.openByDefault);
+        const pendingDelta = this.pendingDoorDeltas.get(wall.id);
+        const isOpen =
+          pendingDelta === ObjectDeltaState.OPEN
+            ? true
+            : pendingDelta === ObjectDeltaState.CLOSED || pendingDelta === ObjectDeltaState.NORMAL
+              ? false
+              : Boolean(wall.openByDefault);
         const initYaw = isOpen ? openYaw : closedYaw;
         pivot.rotation.y = initYaw;
 
-        const leafGroup = new Container3D({ label: `DoorLeaf_${wall.id}`, parent: pivot });
-        const leafMeshes = populateAssetIntoContainer(leafGroup, modelAsset, !isClassic, !isClassic);
-
-        const parentGroup =
-          wall.buildingId > 0
-            ? this.buildings.get(wall.buildingId)?.planeGroups[wall.plane] ?? this.exteriorPlaneGroups[wall.plane]
-            : this.exteriorPlaneGroups[wall.plane];
-        parentGroup.addChild(pivot);
-
+        const leafGroup = new Container3D({ label: `DoorLeaf_${wall.id}` });
         const doorVis: InteractiveDoorVisual = {
           wall,
           pivot,
           leafGroup,
-          leafMeshes,
+          leafMeshes: [],
           modelId,
           closedYaw,
           openYaw,
@@ -1118,6 +1498,11 @@ export class ArchitectureRenderer {
           targetYaw: initYaw,
           isOpen,
           worldCenter: new Vector3(cx, baseY + 1.0, cz),
+          hingeX,
+          hingeY: baseY,
+          hingeZ,
+          batchStart: -1,
+          batchParts: 0,
         };
         this.doorsById.set(wall.id, doorVis);
 
@@ -1132,8 +1517,8 @@ export class ArchitectureRenderer {
 
         if (wall.kind === 'toll_gate') {
           const clusterKey = `${Math.floor(wall.x / 4)}:${Math.floor(wall.z / 4)}`;
-          if (!placedTollCenters.has(clusterKey)) {
-            placedTollCenters.add(clusterKey);
+          if (!this.placedTollCenters.has(clusterKey)) {
+            this.placedTollCenters.add(clusterKey);
             const archAsset = this.assets.getWorldModelSync('toll_gate');
             const archContainer = new Container3D({ label: 'AlKharid_TollArch' });
             archContainer.position.set(wall.x + 1, baseY, wall.z + 1.0);
@@ -1252,73 +1637,85 @@ export class ArchitectureRenderer {
       pushBox(b, c.vx, by + WALL_HEIGHT + 0.02 - quoinH * 0.5, c.vz, w, quoinH, w, 0, col, 1.0, 0.5);
     }
 
-    // Cap sealed carved subterranean dungeon rock-massif wall enclosures with solid dark carved stone slabs (#591 P1-2)!
+    // Cap sealed carved subterranean dungeon rock-massif wall enclosures within compact 80x80 sector window (#591 P1-2)!
     if (dungeonSeedTiles.length > 0) {
-      const visited = new Uint8Array(mapSize * mapSize);
+      const visited = new Uint8Array(winW * winH);
       const queue: number[] = [];
       const underlays = this.worldMap.underlays;
       const bIds = this.worldMap.buildingIds;
       for (let s = 0; s < dungeonSeedTiles.length; s++) {
-        const start = dungeonSeedTiles[s];
-        if (visited[start]) continue;
-        visited[start] = 1;
+        const startWorld = dungeonSeedTiles[s];
+        const sx0 = startWorld % mapSize;
+        const sz0 = (startWorld - sx0) / mapSize;
+        if (sx0 < winX0 || sx0 >= winX1 || sz0 < winZ0 || sz0 >= winZ1) continue;
+        const startLocal = (sz0 - winZ0) * winW + (sx0 - winX0);
+        if (visited[startLocal]) continue;
+        visited[startLocal] = 1;
         queue.length = 0;
-        queue.push(start);
+        queue.push(startLocal);
         let head = 0;
         let touchesBorder = false;
         let overflow = false;
-        const capTex = dungeonSeedTex.get(start) ?? 'cavern_rock';
+        const capTex = dungeonSeedTex.get(startWorld) ?? 'cavern_rock';
 
         while (head < queue.length) {
-          const cur = queue[head++];
-          const cx = cur % mapSize;
-          const cz = (cur - cx) / mapSize;
-          if (cx <= 0 || cz <= 0 || cx >= mapSize - 1 || cz >= mapSize - 1) {
+          const curLocal = queue[head++];
+          const lx = curLocal % winW;
+          const lz = (curLocal - lx) / winW;
+          const cx = winX0 + lx;
+          const cz = winZ0 + lz;
+          if (cx <= 0 || cz <= 0 || cx >= mapSize - 1 || cz >= mapSize - 1 || lx === 0 || lz === 0 || lx === winW - 1 || lz === winH - 1) {
             touchesBorder = true;
           }
           if (queue.length > 420) {
             overflow = true;
             break;
           }
-          const mask = extWallMask[cur];
-          // Expand into adjacent unwalkable VOID_BLACK tiles ONLY when NOT separated by an exterior wall edge!
-          if ((mask & 1) === 0 && cz > 0) {
-            const ni = cur - mapSize;
-            if (!visited[ni] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
-              visited[ni] = 1;
-              queue.push(ni);
+          const mask = extWallMask[curLocal];
+          if ((mask & 1) === 0 && lz > 0) {
+            const nLocal = curLocal - winW;
+            const ni = (cz - 1) * mapSize + cx;
+            if (!visited[nLocal] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
+              visited[nLocal] = 1;
+              queue.push(nLocal);
             }
           }
-          if ((mask & 2) === 0 && cz + 1 < mapSize) {
-            const ni = cur + mapSize;
-            if (!visited[ni] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
-              visited[ni] = 1;
-              queue.push(ni);
+          if ((mask & 2) === 0 && lz + 1 < winH) {
+            const nLocal = curLocal + winW;
+            const ni = (cz + 1) * mapSize + cx;
+            if (!visited[nLocal] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
+              visited[nLocal] = 1;
+              queue.push(nLocal);
             }
           }
-          if ((mask & 4) === 0 && cx > 0) {
-            const ni = cur - 1;
-            if (!visited[ni] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
-              visited[ni] = 1;
-              queue.push(ni);
+          if ((mask & 4) === 0 && lx > 0) {
+            const nLocal = curLocal - 1;
+            const ni = cz * mapSize + (cx - 1);
+            if (!visited[nLocal] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
+              visited[nLocal] = 1;
+              queue.push(nLocal);
             }
           }
-          if ((mask & 8) === 0 && cx + 1 < mapSize) {
-            const ni = cur + 1;
-            if (!visited[ni] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
-              visited[ni] = 1;
-              queue.push(ni);
+          if ((mask & 8) === 0 && lx + 1 < winW) {
+            const nLocal = curLocal + 1;
+            const ni = cz * mapSize + (cx + 1);
+            if (!visited[nLocal] && underlays[ni] === TileUnderlay.VOID_BLACK && (worldCols[ni] & CollisionFlag.UNWALKABLE) !== 0 && bIds[ni] === 0) {
+              visited[nLocal] = 1;
+              queue.push(nLocal);
             }
           }
         }
 
         if (touchesBorder || overflow || queue.length < 2) continue;
-        // Solid carved stone cap flush atop WALL_HEIGHT (merged into existing 64x64 spatial wall chunks -> 0 extra draw calls!)
         const capTint = capTex === 'cavern_rock' ? '#666A74' : capTex === 'stucco_desert' ? '#9C8C70' : '#585D66';
         for (let k = 0; k < queue.length; k++) {
-          const ti = queue[k];
-          const tx = ti % mapSize;
-          const tz = (ti - tx) / mapSize;
+          const loc = queue[k];
+          const lx = loc % winW;
+          const lz = (loc - lx) / winW;
+          const tx = winX0 + lx;
+          const tz = winZ0 + lz;
+          // Emit caps strictly for tiles owned by THIS 32x32 sector so zero duplicate slabs occur across sector seams!
+          if (Math.floor(tx / ARCH_SECTOR_SIZE) !== sectorX || Math.floor(tz / ARCH_SECTOR_SIZE) !== sectorZ) continue;
           const by = getTileHeight(this.worldMap, 0, tx + 0.5, tz + 0.5);
           const jitter = 0.94 + (((tx * 19 + tz * 31) & 7) / 7) * 0.1;
           pushBox(
@@ -1341,27 +1738,27 @@ export class ArchitectureRenderer {
     for (const [key, entry] of buckets) {
       const geo = finalizeBuilder(entry.builder);
       if (!geo) continue;
-      const mat = this.textures.getPbrMaterial(entry.texId, { vertexColors: true, doubleSided: false });
+      const mat = this.resolveMaterial(entry.texId, false);
       const mesh = new Mesh3D({ label: `Walls_${key}`, geometry: geo, material: mat });
       this.registerMesh(mesh, entry.texId, false);
       if (entry.buildingId > 0) {
         const layer = this.buildings.get(entry.buildingId);
         if (layer) {
+          // P1/P2 walls stay castShadow = false (ONLY P0 sector walls + doorBatch cast shadows!)
           layer.planeGroups[entry.plane].addChild(mesh);
-          layer.shadowMeshes.push(mesh);
         }
       } else {
         this.exteriorPlaneGroups[entry.plane].addChild(mesh);
         const bb = geo.bounds3D;
-        const cx = bb && !bb.isEmpty() ? (bb.min.x + bb.max.x) * 0.5 : 128;
-        const cz = bb && !bb.isEmpty() ? (bb.min.z + bb.max.z) * 0.5 : 128;
-        const rad = bb && !bb.isEmpty() ? Math.hypot((bb.max.x - bb.min.x) * 0.5, (bb.max.z - bb.min.z) * 0.5) : 32;
+        const hasBB = Boolean(bb && !bb.isEmpty());
         this.exteriorWallChunks.push({
           mesh,
           plane: entry.plane,
-          centerX: cx,
-          centerZ: cz,
-          radius: rad,
+          canCastShadow: false,
+          minX: hasBB ? bb!.min.x : sectorX * ARCH_SECTOR_SIZE,
+          maxX: hasBB ? bb!.max.x : (sectorX + 1) * ARCH_SECTOR_SIZE,
+          minZ: hasBB ? bb!.min.z : sectorZ * ARCH_SECTOR_SIZE,
+          maxZ: hasBB ? bb!.max.z : (sectorZ + 1) * ARCH_SECTOR_SIZE,
         });
       }
     }
@@ -1546,29 +1943,21 @@ export class ArchitectureRenderer {
     }
   }
 
-  private buildCastleTowersAndBridgeParapets(): void {
-    for (const layer of this.buildings.values()) {
-      const m = layer.building;
+  private buildTowersFor(sectorBuildings: readonly BuildingMeta[], getP0Bucket: P0BucketGetter): void {
+    for (let bi = 0; bi < sectorBuildings.length; bi++) {
+      const m = sectorBuildings[bi];
+      const layer = this.buildings.get(m.id);
+      if (!layer) continue;
       const hasExplicitTowers = m.towers !== undefined;
 
       if (hasExplicitTowers) {
         const towers: readonly BuildingTowerDef[] = m.towers!;
         if (towers.length === 0) continue;
 
-        const byTex = new Map<HdosTextureId, GeometryBuilder>();
-        const getTB = (tid: HdosTextureId) => {
-          let b = byTex.get(tid);
-          if (!b) {
-            b = createBuilder();
-            byTex.set(tid, b);
-          }
-          return b;
-        };
-
         for (let tIdx = 0; tIdx < towers.length; tIdx++) {
           const t = towers[tIdx];
           const wallTex = buildingStyleToWallTex(t.wallStyle ?? m.buildingStyle);
-          const wallB = getTB(wallTex);
+          const wallB = getP0Bucket(wallTex, false);
           const baseY = getTileHeight(this.worldMap, 0, t.x, t.z);
           const towerSkirt = this.computeRingSkirtDepth(t.x, t.z, baseY, t.radius + 0.85, 0.55);
           const totalH = Math.max(2.2, t.heightPlanes * 2.8);
@@ -1637,22 +2026,11 @@ export class ArchitectureRenderer {
           } else if (t.capStyle === 'conical_slate' || t.capStyle === 'conical_shingle') {
             const capTex: HdosTextureId = t.capStyle === 'conical_slate' ? 'roof_slate' : 'roof_thatch';
             const capTint = t.capColor ?? (t.capStyle === 'conical_slate' ? '#8CB4E0' : '#FFFFFF');
-            this.emitConicalSpire(getTB(capTex), t.x, collarTopY - 0.08, t.z, t.radius + 0.35, Math.max(2.0, t.radius * 1.45), t.shape === 'octagon' ? 8 : 10, capTint);
+            this.emitConicalSpire(getP0Bucket(capTex, true), t.x, collarTopY - 0.08, t.z, t.radius + 0.35, Math.max(2.0, t.radius * 1.45), t.shape === 'octagon' ? 8 : 10, capTint);
           } else if (t.capStyle === 'dome_teal' || t.capStyle === 'dome_gold') {
             const domeTint = t.capColor ?? (t.capStyle === 'dome_teal' ? '#2B9494' : '#E2B23A');
-            this.emitDomeRoof(getTB('roof_slate'), t.x, collarTopY - 0.1, t.z, t.radius * 0.96, Math.max(1.5, t.radius * 1.05), domeTint);
+            this.emitDomeRoof(getP0Bucket('roof_slate', true), t.x, collarTopY - 0.1, t.z, t.radius * 0.96, Math.max(1.5, t.radius * 1.05), domeTint);
           }
-        }
-
-        for (const [texId, builder] of byTex) {
-          const geo = finalizeBuilder(builder);
-          if (!geo) continue;
-          const isRoofCap = texId === 'roof_slate' || texId === 'roof_thatch';
-          const mat = this.textures.getPbrMaterial(texId, { vertexColors: true, doubleSided: isRoofCap });
-          const mesh = new Mesh3D({ label: `Tower_${m.id}_${texId}`, geometry: geo, material: mat });
-          this.registerMesh(mesh, texId, isRoofCap);
-          layer.planeGroups[0].addChild(mesh);
-          layer.shadowMeshes.push(mesh);
         }
         continue;
       }
@@ -1664,7 +2042,6 @@ export class ArchitectureRenderer {
       if (!isCastle) continue;
 
       const texId = buildingStyleToWallTex(m.buildingStyle);
-      const b = createBuilder();
       const baseY = getTileHeight(this.worldMap, 0, m.minX + 0.5, m.minZ + 0.5);
       const totalH = (m.maxPlane + 1) * 2.8 + 0.5;
       const corners: [number, number][] = [
@@ -1675,6 +2052,7 @@ export class ArchitectureRenderer {
       ];
 
       for (const [tx, tz] of corners) {
+        const b = getP0Bucket(texId, false);
         const legSkirt = this.computeRingSkirtDepth(tx, tz, baseY, 1.5, 0.55);
         const legH = totalH + legSkirt;
         pushBox(b, tx, baseY - legSkirt + legH * 0.5, tz, 2.2, legH, 2.2, 0, '#FFFFFF', 1.0, 0.42);
@@ -1690,38 +2068,11 @@ export class ArchitectureRenderer {
         pushBox(b, tx - 0.95, mY, tz, 0.42, 0.48, 0.52, 0, '#FFFFFF', 1.04, 0.42);
         pushBox(b, tx + 0.95, mY, tz, 0.42, 0.48, 0.52, 0, '#FFFFFF', 1.04, 0.42);
       }
-
-      const geo = finalizeBuilder(b);
-      if (geo) {
-        const mat = this.textures.getPbrMaterial(texId, { vertexColors: true, doubleSided: false });
-        const mesh = new Mesh3D({ label: `CastleTurrets_${m.id}`, geometry: geo, material: mat });
-        this.registerMesh(mesh, texId, false);
-        layer.planeGroups[0].addChild(mesh);
-        layer.shadowMeshes.push(mesh);
-      }
     }
-
-    // Build genuine 3D sculpted arched stone & timber bridges from canonical WorldMapData.bridges!
-    // Replaces the legacy per-tile cobble parapet hack that created 1x1 brick stubs inside rivers (#555/#563)!
-    this.buildArchedBridges();
   }
 
-  private buildArchedBridges(): void {
-    const bridges: readonly BridgeSpanDef[] = this.worldMap.bridges;
+  private buildArchedBridgesFor(bridges: readonly BridgeSpanDef[], getP0Bucket: P0BucketGetter): void {
     if (!bridges || bridges.length === 0) return;
-
-    const stoneDeckChunks = new Map<string, GeometryBuilder>();
-    const stoneTrimChunks = new Map<string, GeometryBuilder>();
-    const woodChunks = new Map<string, GeometryBuilder>();
-    const getChunk = (mapRef: Map<string, GeometryBuilder>, x: number, z: number) => {
-      const key = `${Math.floor(x / 64)}:${Math.floor(z / 64)}`;
-      let b = mapRef.get(key);
-      if (!b) {
-        b = createBuilder();
-        mapRef.set(key, b);
-      }
-      return b;
-    };
 
     const pushSlopedQuad = (
       b: GeometryBuilder,
@@ -1751,10 +2102,8 @@ export class ArchitectureRenderer {
       const trimTint = isWhite ? '#F2EFE6' : isSand ? '#EBD8AE' : '#DCD8CE';
       const deckTint = isWhite ? '#EAE6DC' : isSand ? '#DFC696' : '#CFCBC2';
 
-      const midX = (sp.minX + sp.maxX + 1) * 0.5;
-      const midZ = (sp.minZ + sp.maxZ + 1) * 0.5;
-      const deckB = getChunk(isWood ? woodChunks : stoneDeckChunks, midX, midZ);
-      const trimB = getChunk(isWood ? woodChunks : stoneTrimChunks, midX, midZ);
+      const deckB = getP0Bucket(isWood ? 'floor_plank' : 'road_cobble', false);
+      const trimB = getP0Bucket(isWood ? 'floor_plank' : 'stone_castle', false);
 
       const tStart = alongX ? sp.minX : sp.minZ;
       const tEnd = alongX ? sp.maxX : sp.maxZ;
@@ -1999,42 +2348,13 @@ export class ArchitectureRenderer {
         }
       }
     }
-
-    const flushBridgeChunks = (mapRef: Map<string, GeometryBuilder>, texId: HdosTextureId, labelPrefix: string) => {
-      for (const [k, b] of mapRef) {
-        const geo = finalizeBuilder(b);
-        if (!geo) continue;
-        const mat = this.textures.getPbrMaterial(texId, { vertexColors: true, doubleSided: false });
-        const mesh = new Mesh3D({ label: `${labelPrefix}_${texId}_${k}`, geometry: geo, material: mat });
-        this.registerMesh(mesh, texId, false);
-        this.exteriorPlaneGroups[0].addChild(mesh);
-        const bb = geo.bounds3D;
-        const cx = bb && !bb.isEmpty() ? (bb.min.x + bb.max.x) * 0.5 : 128;
-        const cz = bb && !bb.isEmpty() ? (bb.min.z + bb.max.z) * 0.5 : 128;
-        const rad = bb && !bb.isEmpty() ? Math.hypot((bb.max.x - bb.min.x) * 0.5, (bb.max.z - bb.min.z) * 0.5) : 32;
-        this.exteriorWallChunks.push({
-          mesh,
-          plane: 0,
-          centerX: cx,
-          centerZ: cz,
-          radius: rad,
-        });
-      }
-    };
-    flushBridgeChunks(stoneDeckChunks, 'road_cobble', 'ArchedBridgeDeck');
-    flushBridgeChunks(stoneTrimChunks, 'stone_castle', 'ArchedBridgeStone');
-    flushBridgeChunks(woodChunks, 'floor_plank', 'ArchedBridgeWood');
   }
 
   private onWorldModelLoaded(modelId: string, asset: WorldModelAsset): void {
     const allowShadows = this.graphicsQuality !== 'classic_2007';
-    for (const door of this.doorsById.values()) {
-      if (door.modelId !== modelId) continue;
-      for (let i = 0; i < door.leafMeshes.length; i++) {
-        door.leafGroup.removeChild(door.leafMeshes[i]);
-        door.leafMeshes[i].destroy();
-      }
-      door.leafMeshes = populateAssetIntoContainer(door.leafGroup, asset, allowShadows, allowShadows);
+    if (modelId === 'door_wood' || modelId === 'gate_wood' || modelId === 'gate_iron') {
+      this.doorBatchDirty = true;
+      return;
     }
     if (modelId === 'toll_gate') {
       for (let t = 0; t < this.tollArches.length; t++) {
@@ -2056,9 +2376,24 @@ export class ArchitectureRenderer {
     return 'roof_slate';
   }
 
-  private buildAllRoofs(): void {
-    for (const layer of this.buildings.values()) {
-      const m = layer.building;
+  private buildRoofsFor(sectorBuildings: readonly BuildingMeta[], sectorKey: number): void {
+    // Also accumulate merged sector-level roof builders for multi-building sectors so when all buildings in a
+    // 32x32 sector show their roofs (95%+ of visible sectors!), 8-16 individual Roof_* meshes draw in 2-3 calls!
+    const sectorRoofByTex = new Map<HdosTextureId, GeometryBuilder>();
+    const sectorRoofBldgIds: number[] = [];
+    const sectorBounds = new Box();
+
+    const mergeInto = (dst: GeometryBuilder, src: GeometryBuilder) => {
+      for (let i = 0; i < src.positions.length; i++) dst.positions.push(src.positions[i]);
+      for (let i = 0; i < src.normals.length; i++) dst.normals.push(src.normals[i]);
+      for (let i = 0; i < src.uvs.length; i++) dst.uvs.push(src.uvs[i]);
+      for (let i = 0; i < src.colors.length; i++) dst.colors.push(src.colors[i]);
+    };
+
+    for (let bi = 0; bi < sectorBuildings.length; bi++) {
+      const m = sectorBuildings[bi];
+      const layer = this.buildings.get(m.id);
+      if (!layer) continue;
       const parts: readonly BuildingRoofPart[] =
         m.roofParts && m.roofParts.length > 0
           ? m.roofParts
@@ -2183,13 +2518,20 @@ export class ArchitectureRenderer {
 
       const roofBounds = new Box();
       for (const [texId, builder] of byTex) {
+        if (builder.positions.length === 0) continue;
+        let sb = sectorRoofByTex.get(texId);
+        if (!sb) {
+          sb = createBuilder();
+          sectorRoofByTex.set(texId, sb);
+        }
+        mergeInto(sb, builder);
+
         const geo = finalizeBuilder(builder);
         if (!geo) continue;
-        const mat = this.textures.getPbrMaterial(texId, { vertexColors: true, doubleSided: true });
+        const mat = this.resolveMaterial(texId, true);
         const mesh = new Mesh3D({ label: `Roof_${m.id}_${texId}`, geometry: geo, material: mat });
         this.registerMesh(mesh, texId, true);
         layer.roofGroup.addChild(mesh);
-        layer.shadowMeshes.push(mesh);
         if (geo.bounds3D && !geo.bounds3D.isEmpty()) {
           roofBounds.union(geo.bounds3D);
         }
@@ -2203,6 +2545,41 @@ export class ArchitectureRenderer {
         roofBounds.max.y += 0.1;
         roofBounds.max.z += 0.05;
         layer.roofBounds = roofBounds;
+        sectorRoofBldgIds.push(m.id);
+        sectorBounds.union(roofBounds);
+      } else {
+        layer.hasOpenUpperDeck = true;
+      }
+    }
+
+    // Emit merged sector roof meshes ONLY when >= 2 buildings in this 32x32 sector share roofs!
+    if (sectorRoofBldgIds.length >= 2 && !sectorBounds.isEmpty()) {
+      const mergedMeshes: Mesh3D[] = [];
+      for (const [texId, builder] of sectorRoofByTex) {
+        const geo = finalizeBuilder(builder);
+        if (!geo) continue;
+        const mat = this.resolveMaterial(texId, true);
+        const mesh = new Mesh3D({
+          label: `SectorRoof_${sectorKey}_${texId}`,
+          geometry: geo,
+          material: mat,
+          visible: false,
+        });
+        this.registerMesh(mesh, texId, true);
+        this.group.addChild(mesh);
+        mergedMeshes.push(mesh);
+      }
+      if (mergedMeshes.length > 0) {
+        const groupRec: SectorRoofGroup = {
+          sectorKey,
+          buildingIds: sectorRoofBldgIds,
+          meshes: mergedMeshes,
+          minX: sectorBounds.min.x,
+          maxX: sectorBounds.max.x,
+          minZ: sectorBounds.min.z,
+          maxZ: sectorBounds.max.z,
+        };
+        this.sectorRoofGroups.push(groupRec);
       }
     }
   }
@@ -2297,16 +2674,207 @@ export class ArchitectureRenderer {
   public applyObjectDeltas(deltas: readonly ObjectDeltaEvent[]): void {
     for (let i = 0; i < deltas.length; i++) {
       const d = deltas[i];
+      if (
+        d.state === ObjectDeltaState.OPEN ||
+        d.state === ObjectDeltaState.CLOSED ||
+        d.state === ObjectDeltaState.NORMAL
+      ) {
+        this.pendingDoorDeltas.set(d.objectId, d.state);
+      }
       const door = this.doorsById.get(d.objectId);
       if (!door) continue;
       if (d.state === ObjectDeltaState.OPEN) {
         door.isOpen = true;
         door.targetYaw = door.openYaw;
+        this.activeAnimatingDoors.add(door);
       } else if (d.state === ObjectDeltaState.CLOSED || d.state === ObjectDeltaState.NORMAL) {
         door.isOpen = false;
         door.targetYaw = door.closedYaw;
+        this.activeAnimatingDoors.add(door);
       }
     }
+  }
+
+  private writeDoorSlots(
+    door: InteractiveDoorVisual,
+    asset: WorldModelAsset,
+    slotStart: number,
+    wantShadow: boolean,
+    wantRecv: boolean
+  ): void {
+    const batch = this.doorBatch;
+    const { data: matData, stride: matStride, offset: matOffset } = batch.matrices;
+    const recvByte = wantRecv ? 1 : 0;
+
+    tmpDoorPos.set(door.hingeX, door.hingeY, door.hingeZ);
+    tmpDoorQuat.setFromAxisAngle(UP_AXIS, door.currentYaw);
+    tmpDoorMat.compose(tmpDoorPos, tmpDoorQuat, tmpDoorScale);
+
+    const parts = asset.parts;
+    for (let p = 0; p < parts.length; p++) {
+      const idx = slotStart + p;
+      const part = parts[p];
+      // Only part 0 (main door/gate slab) casts shadows; sub-parts (hinges/handles) stay OPAQUE-only (-2 shadow DC!)
+      const partShadow = wantShadow && p === 0;
+      const passBits =
+        part.material.alphaMode === 'blend'
+          ? RenderPassBit.TRANSPARENT
+          : partShadow
+            ? RenderPassBit.OPAQUE | RenderPassBit.SHADOW
+            : RenderPassBit.OPAQUE;
+
+      if (this.doorSlotGeo[idx] !== part.geometry) {
+        batch.setGeometryAt(idx, part.geometry);
+        this.doorSlotGeo[idx] = part.geometry;
+      }
+      if (this.doorSlotMat[idx] !== part.material) {
+        batch.setMaterialAt(idx, part.material);
+        this.doorSlotMat[idx] = part.material;
+      }
+      if (this.doorSlotPasses[idx] !== passBits) {
+        batch.setPassesAt(idx, passBits);
+        this.doorSlotPasses[idx] = passBits;
+      }
+      if (this.doorSlotRecvShadow[idx] !== recvByte) {
+        batch.items[idx].receiveShadow = wantRecv;
+        batch.invalidate(idx);
+        this.doorSlotRecvShadow[idx] = recvByte;
+      }
+
+      tmpDoorMat.multiply(part.localMatrix, tmpDoorSlotMat);
+      const m = tmpDoorSlotMat.elements;
+      const o = matOffset + idx * matStride;
+      matData[o] = m[0];
+      matData[o + 1] = m[1];
+      matData[o + 2] = m[2];
+      matData[o + 3] = m[3];
+      matData[o + 4] = m[4];
+      matData[o + 5] = m[5];
+      matData[o + 6] = m[6];
+      matData[o + 7] = m[7];
+      matData[o + 8] = m[8];
+      matData[o + 9] = m[9];
+      matData[o + 10] = m[10];
+      matData[o + 11] = m[11];
+      matData[o + 12] = m[12];
+      matData[o + 13] = m[13];
+      matData[o + 14] = m[14];
+      matData[o + 15] = m[15];
+
+      batch.setVisibleAt(idx, true);
+    }
+  }
+
+  private updateAnimatingDoorMatrices(door: InteractiveDoorVisual): void {
+    if (door.batchStart < 0 || door.batchParts <= 0) return;
+    const asset = this.assets.getWorldModelSync(door.modelId);
+    if (asset.parts.length !== door.batchParts) {
+      this.doorBatchDirty = true;
+      return;
+    }
+    const batch = this.doorBatch;
+    const { data: matData, stride: matStride, offset: matOffset } = batch.matrices;
+
+    tmpDoorPos.set(door.hingeX, door.hingeY, door.hingeZ);
+    tmpDoorQuat.setFromAxisAngle(UP_AXIS, door.currentYaw);
+    tmpDoorMat.compose(tmpDoorPos, tmpDoorQuat, tmpDoorScale);
+
+    const parts = asset.parts;
+    for (let p = 0; p < parts.length; p++) {
+      const idx = door.batchStart + p;
+      tmpDoorMat.multiply(parts[p].localMatrix, tmpDoorSlotMat);
+      const m = tmpDoorSlotMat.elements;
+      const o = matOffset + idx * matStride;
+      matData[o] = m[0];
+      matData[o + 1] = m[1];
+      matData[o + 2] = m[2];
+      matData[o + 3] = m[3];
+      matData[o + 4] = m[4];
+      matData[o + 5] = m[5];
+      matData[o + 6] = m[6];
+      matData[o + 7] = m[7];
+      matData[o + 8] = m[8];
+      matData[o + 9] = m[9];
+      matData[o + 10] = m[10];
+      matData[o + 11] = m[11];
+      matData[o + 12] = m[12];
+      matData[o + 13] = m[13];
+      matData[o + 14] = m[14];
+      matData[o + 15] = m[15];
+    }
+    batch.matrices.update(door.batchStart, door.batchParts);
+  }
+
+  private rebuildDoorBatch(
+    focusX: number,
+    focusZ: number,
+    allowShadows: boolean,
+    frustum?: CameraFrustum2D
+  ): void {
+    const cullDistSq = ARCH_CULL_DIST * ARCH_CULL_DIST;
+    const doorShadowDistSq = DOOR_SHADOW_DIST * DOOR_SHADOW_DIST;
+    const prevSlots = this.activeDoorSlots;
+
+    for (let i = 0; i < this.activeBatchDoors.length; i++) {
+      const prev = this.activeBatchDoors[i];
+      prev.batchStart = -1;
+      prev.batchParts = 0;
+    }
+    this.activeBatchDoors.length = 0;
+
+    const nearDoors = this.getDoorVisualsNear(focusX, focusZ, ARCH_CULL_DIST + 16, this.nearDoorScratch);
+    let cursor = 0;
+    for (let d = 0; d < nearDoors.length; d++) {
+      const door = nearDoors[d];
+      const dx = door.worldCenter.x - focusX;
+      const dz = door.worldCenter.z - focusZ;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > cullDistSq) continue;
+
+      const wantShadow = allowShadows && dSq <= doorShadowDistSq;
+      if (
+        frustum &&
+        !wantShadow &&
+        !isSphereInFrustum2D(frustum, door.worldCenter.x, door.worldCenter.z, 2.5)
+      ) {
+        continue;
+      }
+
+      const plane = door.wall.plane;
+      if (plane > 0) {
+        if (door.wall.buildingId > 0) {
+          const layer = this.buildings.get(door.wall.buildingId);
+          if (layer && !layer.planeGroups[plane].visible) continue;
+        } else if (!this.exteriorPlaneGroups[plane].visible) {
+          continue;
+        }
+      }
+
+      const asset = this.assets.getWorldModelSync(door.modelId);
+      const pCount = asset.parts.length;
+      if (pCount === 0 || cursor + pCount > DOOR_BATCH_CAPACITY) continue;
+
+      door.batchStart = cursor;
+      door.batchParts = pCount;
+      this.writeDoorSlots(door, asset, cursor, wantShadow, allowShadows);
+      this.activeBatchDoors.push(door);
+      cursor += pCount;
+    }
+
+    const batch = this.doorBatch;
+    for (let i = cursor; i < prevSlots; i++) {
+      if (this.doorSlotPasses[i] !== 0) {
+        batch.setPassesAt(i, 0);
+        this.doorSlotPasses[i] = 0;
+      }
+      batch.setVisibleAt(i, false);
+    }
+    this.activeDoorSlots = cursor;
+    if (cursor > 0) {
+      batch.matrices.update(0, cursor);
+    }
+    batch.visible = cursor > 0;
+    this.doorBatchDirty = false;
   }
 
   public updateVisibility(activePlane: Plane, activeBuildingId: number, hideAllRoofs: boolean): void {
@@ -2324,7 +2892,25 @@ export class ArchitectureRenderer {
       for (let p = 0; p < 3; p++) {
         layer.planeGroups[p].visible = isInside ? p <= activePlane : true;
       }
+      for (let p = 1; p <= 2; p++) {
+        layer.upperFloorGroups[p - 1].visible = isInside
+          ? p <= activePlane
+          : hideAllRoofs || activePlane >= p || layer.hasOpenUpperDeck;
+      }
     }
+    for (let i = 0; i < this.sectorRoofGroups.length; i++) {
+      const sr = this.sectorRoofGroups[i];
+      const hasInside = activeBuildingId !== 0 && sr.buildingIds.includes(activeBuildingId);
+      const useMerged = !hideAllRoofs && !hasInside;
+      for (let m = 0; m < sr.meshes.length; m++) sr.meshes[m].visible = useMerged;
+      if (useMerged) {
+        for (let b = 0; b < sr.buildingIds.length; b++) {
+          const l = this.buildings.get(sr.buildingIds[b]);
+          if (l) l.roofGroup.visible = false;
+        }
+      }
+    }
+    this.doorBatchDirty = true;
   }
 
   public update(
@@ -2332,48 +2918,61 @@ export class ArchitectureRenderer {
     focusX?: number,
     focusZ?: number,
     cameraPos?: Vector3,
-    focusPoint?: Vector3
+    focusPoint?: Vector3,
+    buildAllImmediate = false,
+    frustum?: CameraFrustum2D
   ): void {
     const rate = 1 - Math.exp(-15 * Math.min(dt, 0.1));
-    const cullDist = 132;
+    const cullDist = ARCH_CULL_DIST;
+    const shadowDist = ARCH_SHADOW_DIST;
     const hasFocus = focusX !== undefined && focusZ !== undefined;
     const allowShadows = this.graphicsQuality !== 'classic_2007';
 
-    for (const door of this.doorsById.values()) {
-      const diff = door.targetYaw - door.currentYaw;
-      if (Math.abs(diff) > 0.002) {
-        door.currentYaw += diff * rate;
-        door.pivot.rotation.y = door.currentYaw;
-      } else if (door.currentYaw !== door.targetYaw) {
-        door.currentYaw = door.targetYaw;
-        door.pivot.rotation.y = door.currentYaw;
-      }
-      if (hasFocus) {
-        const dx = door.worldCenter.x - focusX;
-        const dz = door.worldCenter.z - focusZ;
-        const dSq = dx * dx + dz * dz;
-        const doorVis = dSq <= cullDist * cullDist;
-        door.pivot.visible = doorVis;
-        const wantDoorShadow = doorVis && allowShadows && dSq <= 42 * 42;
-        for (let i = 0; i < door.leafMeshes.length; i++) {
-          door.leafMeshes[i].castShadow = wantDoorShadow;
+    // 1. Lazily stream nearby 32x32 architecture sectors (<= 1 sector/frame; QA overrides instant!)
+    if (hasFocus) {
+      this.ensureSectorsAround(focusX, focusZ, ARCH_STREAM_RADIUS, buildAllImmediate);
+    }
+
+    // 2. Animate ONLY actively swinging doors (updates <= 3 matrix slots in doorBatch!)
+    if (this.activeAnimatingDoors.size > 0) {
+      for (const door of this.activeAnimatingDoors) {
+        const diff = door.targetYaw - door.currentYaw;
+        if (Math.abs(diff) > 0.002) {
+          door.currentYaw += diff * rate;
+          door.pivot.rotation.y = door.currentYaw;
+        } else {
+          door.currentYaw = door.targetYaw;
+          door.pivot.rotation.y = door.currentYaw;
+          this.activeAnimatingDoors.delete(door);
         }
+        this.updateAnimatingDoorMatrices(door);
       }
     }
 
     if (hasFocus) {
+      // 3. Exact AABB + 2D frustum cull & shadow-gate for merged 32x32 P0 sector chunks (ONLY structural P0 casts shadows!)
+      const cullDistSq = cullDist * cullDist;
+      const shadowDistSq = shadowDist * shadowDist;
       for (let i = 0; i < this.exteriorWallChunks.length; i++) {
         const ch = this.exteriorWallChunks[i];
-        const dx = ch.centerX - focusX;
-        const dz = ch.centerZ - focusZ;
+        const dx = focusX < ch.minX ? ch.minX - focusX : focusX > ch.maxX ? focusX - ch.maxX : 0;
+        const dz = focusZ < ch.minZ ? ch.minZ - focusZ : focusZ > ch.maxZ ? focusZ - ch.maxZ : 0;
         const dSq = dx * dx + dz * dz;
-        const visLim = cullDist + ch.radius;
-        const vis = dSq <= visLim * visLim;
-        ch.mesh.visible = vis;
-        const shLim = 42 + ch.radius;
-        ch.mesh.castShadow = vis && allowShadows && dSq <= shLim * shLim;
+        if (dSq > cullDistSq) {
+          ch.mesh.visible = false;
+          ch.mesh.castShadow = false;
+          continue;
+        }
+        const wantShadow = allowShadows && ch.canCastShadow && dSq <= shadowDistSq;
+        // 2.66m walls cast ~2.15m shadows -> backPad(10m) + pad(5m) already covers all visible-screen shadow casters!
+        const inFrustum =
+          !frustum || isBoxInFrustum2D(frustum, ch.minX, ch.maxX, ch.minZ, ch.maxZ, wantShadow ? 5 : 4);
+        ch.mesh.visible = inFrustum;
+        ch.mesh.castShadow = inFrustum && wantShadow;
       }
 
+      // 4. Per-building 2D frustum culling, roof sightline occlusion, P1/P2 visibility & hidden upper floor slabs
+      // (roofs, upperFloorGroups & P1/P2 walls stay castShadow = false -> slashes ~40 shadow draw calls!)
       let checkSightline = false;
       let camToPlayerDist = 0;
       if (cameraPos && focusPoint) {
@@ -2397,20 +2996,18 @@ export class ArchitectureRenderer {
         const dz = layer.centerZ - focusZ;
         const dSq = dx * dx + dz * dz;
         const visLim = cullDist + layer.radius;
-        const inRange = dSq <= visLim * visLim;
         const isInside = this.activeBuildingId !== 0 && bId === this.activeBuildingId;
-
-        const shLim = 42 + layer.radius;
-        const wantShadow = allowShadows && inRange && dSq <= shLim * shLim;
-        if (wantShadow !== layer.lastShadowActive) {
-          layer.lastShadowActive = wantShadow;
-          for (let i = 0; i < layer.shadowMeshes.length; i++) {
-            layer.shadowMeshes[i].castShadow = wantShadow;
-          }
-        }
+        const inRange = dSq <= visLim * visLim;
+        const nearLim = 6 + Math.min(8, layer.radius * 0.45);
+        const inView =
+          inRange &&
+          (!frustum ||
+            isInside ||
+            dSq <= nearLim * nearLim ||
+            isBoxInFrustum2D(frustum, layer.minX, layer.maxX, layer.minZ, layer.maxZ, 4));
 
         let occludesCamera = false;
-        if (inRange && !this.hideAllRoofs && !isInside && checkSightline && layer.roofBounds) {
+        if (inView && !this.hideAllRoofs && !isInside && checkSightline && layer.roofBounds) {
           if (layer.roofBounds.containsPoint(cameraPos!)) {
             occludesCamera = true;
           } else {
@@ -2420,17 +3017,93 @@ export class ArchitectureRenderer {
             }
           }
         }
-
-        layer.roofGroup.visible = inRange && !this.hideAllRoofs && !isInside && !occludesCamera;
-        for (let p = 0; p < 3; p++) {
-          layer.planeGroups[p].visible = inRange && (isInside || occludesCamera ? p <= this.activePlane : true);
+        if (occludesCamera !== layer.lastOccludesCamera) {
+          layer.lastOccludesCamera = occludesCamera;
+          this.doorBatchDirty = true;
         }
+
+        layer.roofGroup.visible = inView && !this.hideAllRoofs && !isInside && !occludesCamera;
+        for (let p = 0; p < 3; p++) {
+          layer.planeGroups[p].visible = inView && (isInside || occludesCamera ? p <= this.activePlane : true);
+        }
+        for (let p = 1; p <= 2; p++) {
+          layer.upperFloorGroups[p - 1].visible =
+            inView &&
+            (isInside || occludesCamera
+              ? p <= this.activePlane
+              : this.hideAllRoofs || this.activePlane >= p || layer.hasOpenUpperDeck);
+        }
+      }
+
+      // 4b. Activate merged 32x32 sector roof meshes whenever no building in the sector is active/sightline-occluded!
+      for (let i = 0; i < this.sectorRoofGroups.length; i++) {
+        const sr = this.sectorRoofGroups[i];
+        if (this.hideAllRoofs) {
+          for (let m = 0; m < sr.meshes.length; m++) sr.meshes[m].visible = false;
+          continue;
+        }
+        const sdx = focusX < sr.minX ? sr.minX - focusX : focusX > sr.maxX ? focusX - sr.maxX : 0;
+        const sdz = focusZ < sr.minZ ? sr.minZ - focusZ : focusZ > sr.maxZ ? focusZ - sr.maxZ : 0;
+        const inRange = sdx * sdx + sdz * sdz <= cullDistSq;
+        const inFrustum =
+          inRange && (!frustum || isBoxInFrustum2D(frustum, sr.minX, sr.maxX, sr.minZ, sr.maxZ, 4));
+        if (!inFrustum) {
+          for (let m = 0; m < sr.meshes.length; m++) sr.meshes[m].visible = false;
+          continue;
+        }
+        let blockedByOverride = false;
+        let anyRoofShown = false;
+        for (let b = 0; b < sr.buildingIds.length; b++) {
+          const bid = sr.buildingIds[b];
+          const layer = this.buildings.get(bid);
+          if (!layer) continue;
+          if (bid === this.activeBuildingId || layer.lastOccludesCamera) {
+            blockedByOverride = true;
+            break;
+          }
+          if (layer.roofGroup.visible) anyRoofShown = true;
+        }
+        const useMerged = !blockedByOverride && anyRoofShown;
+        for (let m = 0; m < sr.meshes.length; m++) sr.meshes[m].visible = useMerged;
+        if (useMerged) {
+          for (let b = 0; b < sr.buildingIds.length; b++) {
+            const layer = this.buildings.get(sr.buildingIds[b]);
+            if (layer) layer.roofGroup.visible = false;
+          }
+        }
+      }
+
+      // 5. Rebuild GPU-instanced door batch on move >= 3m, camera turn >= 16 deg, sector load, or visibility flip
+      const moveDoorSq = (focusX - this.lastDoorCullX) ** 2 + (focusZ - this.lastDoorCullZ) ** 2;
+      const turnedCamera = frustum
+        ? frustum.fwdX * this.lastDoorFwdX + frustum.fwdZ * this.lastDoorFwdZ < 0.96
+        : false;
+      if (
+        this.doorBatchDirty ||
+        moveDoorSq >= 9 ||
+        turnedCamera ||
+        this.builtSectors.size !== this.lastDoorCullSectorCount ||
+        buildAllImmediate
+      ) {
+        this.lastDoorCullX = focusX;
+        this.lastDoorCullZ = focusZ;
+        if (frustum) {
+          this.lastDoorFwdX = frustum.fwdX;
+          this.lastDoorFwdZ = frustum.fwdZ;
+        }
+        this.lastDoorCullSectorCount = this.builtSectors.size;
+        this.rebuildDoorBatch(focusX, focusZ, allowShadows, frustum);
       }
     }
   }
 
   public isDoorOpen(wallId: number): boolean {
-    return this.doorsById.get(wallId)?.isOpen ?? false;
+    const built = this.doorsById.get(wallId);
+    if (built) return built.isOpen;
+    const delta = this.pendingDoorDeltas.get(wallId);
+    if (delta === ObjectDeltaState.OPEN) return true;
+    if (delta === ObjectDeltaState.CLOSED || delta === ObjectDeltaState.NORMAL) return false;
+    return Boolean(this.wallById.get(wallId)?.openByDefault);
   }
 
   public getDoorVisuals(): IterableIterator<InteractiveDoorVisual> {
@@ -2465,6 +3138,20 @@ export class ArchitectureRenderer {
 
   public dispose(): void {
     this.unsubAssets?.();
+    this.activeAnimatingDoors.clear();
+    this.activeBatchDoors.length = 0;
+    this.doorSlotGeo.fill(null);
+    this.doorSlotMat.fill(null);
+    this.nearDoorScratch.length = 0;
+    this.builtSectors.clear();
+    this.sectorRoofGroups.length = 0;
+    this.buildingsBySector.clear();
+    this.bldgWallsById.clear();
+    this.extWallsBySector.clear();
+    this.bridgesBySector.clear();
+    this.wallById.clear();
+    this.pendingDoorDeltas.clear();
+    this.placedTollCenters.clear();
     for (let i = 0; i < this.allPbrMeshes.length; i++) {
       this.allPbrMeshes[i].mesh.destroy({ geometry: true });
     }
