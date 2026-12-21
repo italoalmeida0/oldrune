@@ -77,7 +77,21 @@
   <body>
     <div id="wiki-app">
       <div class="wiki-boot-loading">
-        <div class="wiki-boot-crest">✦</div>
+        <div class="wiki-boot-crest" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="52" height="52" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="bootCrestGold" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f7df9d" />
+                <stop offset="55%" stop-color="#d8ad4c" />
+                <stop offset="100%" stop-color="#8c5f18" />
+              </linearGradient>
+            </defs>
+            <path d="M32 4L56 14V34C56 48 45 57 32 61C19 57 8 48 8 34V14L32 4Z" fill="#18120c" stroke="url(#bootCrestGold)" stroke-width="3.5" />
+            <path d="M32 13L45 26L32 51L19 26L32 13Z" fill="url(#bootCrestGold)" opacity="0.92" />
+            <path d="M32 21L38.5 27.5L32 41.5L25.5 27.5L32 21Z" fill="#18120c" />
+            <circle cx="32" cy="27.5" r="2.2" fill="#f7df9d" />
+          </svg>
+        </div>
         <h1>Open OldRune Wiki</h1>
         <p>Unrolling the ancient scrolls of Open OldRune…</p>
       </div>

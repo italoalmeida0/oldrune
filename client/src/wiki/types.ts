@@ -78,6 +78,7 @@ export interface WikiItem {
   droppedBy: {
     npcId: string;
     name: string;
+    portrait: string;
     combatLevel: number;
     chance: number;
     minQty: number;
@@ -94,6 +95,8 @@ export interface WikiItem {
 export interface WikiNpc {
   typeId: string;
   name: string;
+  modelId: string;
+  portrait: string;
   examine: string;
   combatLevel: number;
   maxHp: number;
@@ -130,7 +133,10 @@ export interface WikiQuest {
   difficulty: 'Novice' | 'Intermediate';
   startNpcId: string;
   startNpcName: string;
+  startNpcModelId: string;
+  startNpcPortrait: string;
   startLocation: string;
+  locationImage: string;
   completeStage: number;
   questPoints: number;
   xpRewards: Record<string, number>;
@@ -152,11 +158,20 @@ export interface WikiSkill {
   }[];
 }
 
+export interface ShopKeeper {
+  typeId: string;
+  name: string;
+  modelId: string;
+  portrait: string;
+  locations: string[];
+}
+
 export interface WikiShop {
   id: string;
   name: string;
   isGeneralStore: boolean;
-  keepers: { typeId: string; name: string; locations: string[] }[];
+  locationImage: string;
+  keepers: ShopKeeper[];
   stock: {
     itemId: string;
     itemName: string;
@@ -197,20 +212,25 @@ export interface WikiPrayer {
   description: string;
 }
 
+export interface DungeonMonster {
+  typeId: string;
+  name: string;
+  modelId: string;
+  portrait: string;
+  combatLevel: number;
+  isBoss: boolean;
+  count: number;
+}
+
 export interface WikiDungeon {
   id: string;
   name: string;
+  image: string;
   category: string;
   entrance: string;
   description: string;
   highlights: string[];
-  monsters: {
-    typeId: string;
-    name: string;
-    combatLevel: number;
-    isBoss: boolean;
-    count: number;
-  }[];
+  monsters: DungeonMonster[];
   ores: string[];
   safeZone: boolean;
 }

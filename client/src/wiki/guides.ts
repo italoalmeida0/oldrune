@@ -1,9 +1,144 @@
 // Curated 100%-English Guides for the Open OldRune Wiki (`oldrune.cc/wiki`)
 
 import type { WikiData } from './types.js';
+import { renderUiIcon } from '../shared/customSvgIcons.js';
+
+interface RegionCardSpec {
+  id: string;
+  name: string;
+  tag: string;
+  desc: string;
+  href: string;
+}
+
+const OVERWORLD_REGIONS: readonly RegionCardSpec[] = [
+  {
+    id: 'lumbridge',
+    name: 'Lumbridge',
+    tag: 'Starter Kingdom',
+    desc: 'Lumbridge Castle rooftop bank, starter combat tutors, Cook’s Assistant, River Lum canoe station, and Lumbridge Swamp.',
+    href: '#quests/cooks_assistant',
+  },
+  {
+    id: 'varrock',
+    name: 'Varrock',
+    tag: 'Capital City',
+    desc: 'Misthalin’s walled capital with Varrock Palace, two Banks, rune/staff/armour shops, Champions’ Guild, and Varrock Sewers.',
+    href: '#shops',
+  },
+  {
+    id: 'grand_exchange',
+    name: 'Grand Exchange',
+    tag: 'Trade Hub',
+    desc: 'Global 6-slot player marketplace in north-west Varrock with offline order matching, live market prices, and Bank Clerks.',
+    href: '#items',
+  },
+  {
+    id: 'falador',
+    name: 'Falador',
+    tag: 'White Knights’ City',
+    desc: 'Gleaming white-stone fortress of Asgarnia featuring White Knights’ Castle, Falador Park (Giant Mole), and the Dwarven Mine.',
+    href: '#dungeons/dwarven_mine',
+  },
+  {
+    id: 'al_kharid',
+    name: 'Al Kharid',
+    tag: 'Desert Oasis',
+    desc: 'Sandstone palace, scimitar & gem traders, tannery, fast furnace next to the bank, Duel Arena, and Shantay Pass.',
+    href: '#quests/prince_ali_rescue',
+  },
+  {
+    id: 'draynor',
+    name: 'Draynor Village & Manor',
+    tag: 'Skilling & Gothic',
+    desc: 'Willow trees right beside Draynor Bank, Rooftop Agility Course, Diango’s Chronicle, Wizards’ Tower, and Draynor Manor.',
+    href: '#quests/vampyre_slayer',
+  },
+  {
+    id: 'port_sarim',
+    name: 'Port Sarim',
+    tag: 'Seaport & Docks',
+    desc: 'Bustling southern harbour with Charter Ships to Karamja, Corsair Cove, and Crandor, plus fishing, rune & battleaxe shops.',
+    href: '#quests/pirates_treasure',
+  },
+  {
+    id: 'edgeville',
+    name: 'Edgeville & Monastery',
+    tag: 'Frontier Hub',
+    desc: 'Northern outpost overlooking the Wilderness Ditch with Edgeville Bank, Furnace, Edgeville Dungeon (Obor & Vannaka), and Oziach.',
+    href: '#dungeons/edgeville_dungeon',
+  },
+  {
+    id: 'barbarian_village',
+    name: 'Barbarian Village',
+    tag: 'Stronghold & Mining',
+    desc: 'Home to the 4-floor Stronghold of Security (10,000 gp + Fancy/Fighting Boots), trout/salmon fly-fishing, and Ice Mountain.',
+    href: '#dungeons/stronghold_f1_war',
+  },
+  {
+    id: 'karamja',
+    name: 'Karamja & Volcano',
+    tag: 'Tropical Island',
+    desc: 'Sail from Port Sarim for Lobster & Swordfish piers, Karamja Volcano (Elvarg’s Lair), and the blazing TzHaar Fight Cave.',
+    href: '#dungeons/tzhaar_fight_cave',
+  },
+  {
+    id: 'wilderness',
+    name: 'The Wilderness',
+    tag: 'PvP Levels 1–56',
+    desc: 'High-risk northern wasteland with 6 Ancient Obelisks, Runite rocks, Lava Maze (KBD Lever), and the Deep-Wildy Mage Bank Lever.',
+    href: '#dungeons/mage_bank_cavern',
+  },
+  {
+    id: 'taverley',
+    name: 'Taverley & Burthorpe',
+    tag: 'Druids & Warriors',
+    desc: 'Lush western valley hosting Druidic Ritual (Herblore), Taverley Dungeon (Blue Dragons), and the Warriors’ Guild Defender Cyclopes.',
+    href: '#dungeons/taverley_dungeon',
+  },
+  {
+    id: 'zanaris',
+    name: 'Zanaris — Fairy City',
+    tag: 'Moonlit Realm',
+    desc: 'Hidden fairy dimension entered via Lumbridge Swamp Shed with a Dramen Staff — home to the Dragon Longsword & Dragon Dagger market.',
+    href: '#dungeons/zanaris',
+  },
+  {
+    id: 'tutorial_island',
+    name: 'Tutorial Island',
+    tag: 'New Adventurers',
+    desc: '9-stage guided introduction to woodcutting, cooking, mining, smithing, combat, banking, prayer, and magic before arriving in Lumbridge.',
+    href: '#guides/getting-started',
+  },
+];
+
+function renderRegionCard(r: RegionCardSpec): string {
+  return `
+    <a class="wiki-card wiki-card-link wiki-media-card" href="${r.href}">
+      <div class="wiki-card-media">
+        <img src="/assets/wiki/locations/${r.id}.webp" alt="${r.name}" loading="lazy" />
+        <span class="wiki-media-tag">${r.tag}</span>
+      </div>
+      <div class="wiki-card-body">
+        <h3>${r.name}</h3>
+        <p>${r.desc}</p>
+      </div>
+    </a>
+  `;
+}
 
 export function renderHomeOverview(data: WikiData, spriteHtml: (itemId: string) => string): string {
   const c = data.meta.counts;
+  const featuredRegionIds = new Set([
+    'lumbridge',
+    'varrock',
+    'grand_exchange',
+    'falador',
+    'al_kharid',
+    'wilderness',
+  ]);
+  const featuredRegions = OVERWORLD_REGIONS.filter((r) => featuredRegionIds.has(r.id));
+
   return `
     <section class="wiki-hero">
       <div class="wiki-hero-kicker">Official Open OldRune Encyclopedia · oldrune.cc</div>
@@ -15,10 +150,10 @@ export function renderHomeOverview(data: WikiData, spriteHtml: (itemId: string) 
         the live game data.
       </p>
       <div class="wiki-hero-actions">
-        <a class="wiki-play-cta" href="/play">⚔ Play Open OldRune</a>
-        <a class="wiki-btn-secondary" href="#guides/getting-started">📖 Getting Started</a>
-        <a class="wiki-btn-secondary" href="#guides/controls">⌨ Controls &amp; Home Teleport (H)</a>
-        <a class="wiki-btn-secondary" href="#guides/security">🔐 Account Security &amp; 2FA</a>
+        <a class="wiki-play-cta" href="/play">${renderUiIcon('swords', 15)}<span>Play Open OldRune</span></a>
+        <a class="wiki-btn-secondary" href="#guides/getting-started">${renderUiIcon('book', 15)}<span>Getting Started</span></a>
+        <a class="wiki-btn-secondary" href="#guides/controls">${renderUiIcon('keyboard', 15)}<span>Controls &amp; Home Teleport (H)</span></a>
+        <a class="wiki-btn-secondary" href="#guides/security">${renderUiIcon('shieldLock', 15)}<span>Account Security &amp; 2FA</span></a>
       </div>
     </section>
 
@@ -68,19 +203,31 @@ export function renderHomeOverview(data: WikiData, spriteHtml: (itemId: string) 
     <h2 class="wiki-section-title">Essential Player Guides</h2>
     <div class="wiki-card-grid">
       <a class="wiki-card wiki-card-link" href="#guides/getting-started">
-        <h3>📖 Getting Started in Gielinor</h3>
+        <div class="wiki-card-head">
+          <span class="wiki-emblem-box" aria-hidden="true">${renderUiIcon('book', 18)}</span>
+          <h3>Getting Started in Gielinor</h3>
+        </div>
         <p>Create your account, complete or skip Tutorial Island, bank at Lumbridge Castle P2, and start earning coins and Quest Points.</p>
       </a>
       <a class="wiki-card wiki-card-link" href="#guides/controls">
-        <h3>⌨ Controls, Camera &amp; Home Teleport (H)</h3>
+        <div class="wiki-card-head">
+          <span class="wiki-emblem-box" aria-hidden="true">${renderUiIcon('keyboard', 18)}</span>
+          <h3>Controls, Camera &amp; Home Teleport (H)</h3>
+        </div>
         <p>Desktop &amp; Mobile controls, F-key tab shortcuts, chat color/wave effects, and the 16-tick 3-phase Home Teleport ritual.</p>
       </a>
       <a class="wiki-card wiki-card-link" href="#guides/security">
-        <h3>🔐 Account Security, Email Reset &amp; 2FA</h3>
+        <div class="wiki-card-head">
+          <span class="wiki-emblem-box" aria-hidden="true">${renderUiIcon('shieldLock', 18)}</span>
+          <h3>Account Security, Email Reset &amp; 2FA</h3>
+        </div>
         <p>Bind an email address, recover forgotten passwords via SMTP, and lock your character with RFC 6238 TOTP Authenticator 2FA &amp; backup codes.</p>
       </a>
       <a class="wiki-card wiki-card-link" href="#guides/travel">
-        <h3>🧭 World Regions, Travel &amp; Wilderness</h3>
+        <div class="wiki-card-head">
+          <span class="wiki-emblem-box" aria-hidden="true">${renderUiIcon('compass', 18)}</span>
+          <h3>World Regions, Travel &amp; Wilderness</h3>
+        </div>
         <p>Teleports, River Lum Canoes, Charter Ships, Fairy Rings, 6 Wilderness Obelisks, Mage Bank Lever, and PvP Skulling rules.</p>
       </a>
     </div>
@@ -88,27 +235,62 @@ export function renderHomeOverview(data: WikiData, spriteHtml: (itemId: string) 
     <h2 class="wiki-section-title">Iconic Bosses &amp; Endgame Targets</h2>
     <div class="wiki-card-grid">
       <a class="wiki-card wiki-card-link" href="#npcs/elvarg_dragon">
-        <div class="cell-item">${spriteHtml('anti_dragon_shield')}<h3>Elvarg (Lv 83)</h3></div>
-        <p>Final boss of Dragon Slayer I beneath Crandor Island. Bring an Anti-dragon shield to unlock Rune Platebody &amp; Green D'hide Body.</p>
+        <div class="wiki-boss-card-head">
+          <img class="wiki-npc-thumb lg boss" src="/assets/wiki/npcs/elvarg_dragon.webp" alt="Elvarg" width="64" height="64" loading="lazy" />
+          <div>
+            <h3>Elvarg (Lv 83)</h3>
+            <div class="wiki-boss-loot">${spriteHtml('anti_dragon_shield')}<span>Dragon Slayer I Boss</span></div>
+          </div>
+        </div>
+        <p>Final boss beneath Crandor Island. Bring an Anti-dragon shield to unlock Rune Platebody &amp; Green D'hide Body.</p>
       </a>
       <a class="wiki-card wiki-card-link" href="#npcs/tztok_jad">
-        <div class="cell-item">${spriteHtml('fire_cape')}<h3>TzTok-Jad (Lv 702)</h3></div>
-        <p>Guardian of the TzHaar Fight Cave beneath Karamja Volcano. Master Protection Prayers to claim the legendary Fire Cape!</p>
+        <div class="wiki-boss-card-head">
+          <img class="wiki-npc-thumb lg boss" src="/assets/wiki/npcs/tztok_jad.webp" alt="TzTok-Jad" width="64" height="64" loading="lazy" />
+          <div>
+            <h3>TzTok-Jad (Lv 702)</h3>
+            <div class="wiki-boss-loot">${spriteHtml('fire_cape')}<span>TzHaar Fight Cave</span></div>
+          </div>
+        </div>
+        <p>Guardian beneath Karamja Volcano. Master Protection Prayers to claim the legendary Fire Cape!</p>
       </a>
       <a class="wiki-card wiki-card-link" href="#npcs/general_graardor">
-        <div class="cell-item">${spriteHtml('bandos_chestplate')}<h3>General Graardor (Lv 624)</h3></div>
-        <p>Commander of the Bandos Stronghold in the frozen God Wars Dungeon. Drops Bandos Chestplate, Tassets &amp; Godsword Hilts.</p>
+        <div class="wiki-boss-card-head">
+          <img class="wiki-npc-thumb lg boss" src="/assets/wiki/npcs/general_graardor.webp" alt="General Graardor" width="64" height="64" loading="lazy" />
+          <div>
+            <h3>General Graardor (Lv 624)</h3>
+            <div class="wiki-boss-loot">${spriteHtml('bandos_chestplate')}<span>God Wars Dungeon</span></div>
+          </div>
+        </div>
+        <p>Commander of the Bandos Stronghold in the frozen canyon. Drops Bandos Chestplate, Tassets &amp; Godsword Hilts.</p>
       </a>
       <a class="wiki-card wiki-card-link" href="#npcs/king_black_dragon">
-        <div class="cell-item">${spriteHtml('dragon_pickaxe')}<h3>King Black Dragon (Lv 276)</h3></div>
+        <div class="wiki-boss-card-head">
+          <img class="wiki-npc-thumb lg boss" src="/assets/wiki/npcs/king_black_dragon.webp" alt="King Black Dragon" width="64" height="64" loading="lazy" />
+          <div>
+            <h3>King Black Dragon (Lv 276)</h3>
+            <div class="wiki-boss-loot">${spriteHtml('dragon_pickaxe')}<span>Safe Lava Maze Lair</span></div>
+          </div>
+        </div>
         <p>Reached via the deep Wilderness Lava Maze lever (safe arena inside!). Drops Dragon Pickaxe, Draconic Visage &amp; Dragon Bones.</p>
       </a>
+    </div>
+
+    <div class="wiki-section-head-row">
+      <h2 class="wiki-section-title">Explore Gielinor’s Overworld Regions</h2>
+      <a class="wiki-section-more" href="#guides/travel">View all 14 Regions ${renderUiIcon('chevronRight', 14)}</a>
+    </div>
+    <div class="wiki-card-grid">
+      ${featuredRegions.map(renderRegionCard).join('')}
     </div>
   `;
 }
 
 export function renderGuidePage(slug: string, spriteHtml: (itemId: string) => string): string {
   if (slug === 'getting-started') {
+    const starterRegions = OVERWORLD_REGIONS.filter((r) =>
+      ['tutorial_island', 'lumbridge', 'grand_exchange', 'zanaris'].includes(r.id)
+    );
     return `
       <div class="wiki-breadcrumb"><a href="#home">Wiki</a> <span>/</span> <span>Guides</span> <span>/</span> <span>Getting Started</span></div>
       <div class="wiki-page-header">
@@ -139,14 +321,19 @@ export function renderGuidePage(slug: string, spriteHtml: (itemId: string) => st
           <li><strong>Visit the Grand Exchange (NW Varrock):</strong> Trade items with other players seamlessly across 6 Grand Exchange offer slots, even while offline!</li>
         </ol>
 
-        <h2>3. Banking, Bank Notes &amp; Player Trading</h2>
+        <h2>3. Key Starter &amp; Milestone Regions</h2>
+        <div class="wiki-card-grid wiki-guide-gallery">
+          ${starterRegions.map(renderRegionCard).join('')}
+        </div>
+
+        <h2>4. Banking, Bank Notes &amp; Player Trading</h2>
         <ul>
           <li><strong>Bank Booths &amp; Bank Chests:</strong> Click any Bank Booth, Bank Chest (such as Lumbridge Cellar's Culinaromancer Chest or Mage Bank), or Banker NPC to open your 400-slot bank.</li>
           <li><strong>Un-Noting Items:</strong> Withdraw tradeable items as stackable <em>Bank Notes</em> for easy transport, then use any Bank Note directly on a Banker, Bank Booth, or Bank Chest to exchange it back into physical items.</li>
           <li><strong>Safe 2-Screen Player Trading:</strong> Right-click another player and choose <strong>Trade</strong>. Both players verify offers on Screen 1, get a flashing warning if anything changes, and confirm a complete value ledger on Screen 2.</li>
         </ul>
 
-        <h2>4. Iconic Progression Milestones</h2>
+        <h2>5. Iconic Progression Milestones</h2>
         <div class="wiki-card-grid">
           <div class="wiki-card">
             <div class="cell-item">${spriteHtml('rune_platebody')}<h3>Dragon Slayer I (32 QP)</h3></div>
@@ -294,8 +481,14 @@ export function renderGuidePage(slug: string, spriteHtml: (itemId: string) => st
     <div class="wiki-breadcrumb"><a href="#home">Wiki</a> <span>/</span> <span>Guides</span> <span>/</span> <span>World Regions &amp; Travel</span></div>
     <div class="wiki-page-header">
       <h1>World Regions, Fast Travel &amp; Wilderness Rules</h1>
-      <p>Navigate the full 1024×1024 3D HDOS continent of Gielinor across cities, islands, rivers, obelisks, and all 35 underground realms.</p>
+      <p>Navigate the full 1024×1024 3D HDOS continent of Gielinor across 14 iconic overworld regions, rivers, obelisks, and all 35 underground realms.</p>
     </div>
+
+    <h2 class="wiki-section-title">Overworld Regions Atlas (14 Realms)</h2>
+    <div class="wiki-card-grid" style="margin-bottom:28px;">
+      ${OVERWORLD_REGIONS.map(renderRegionCard).join('')}
+    </div>
+
     <div class="wiki-prose">
       <h2>Fast Travel Networks</h2>
       <div class="wiki-table-wrap">
@@ -310,7 +503,7 @@ export function renderGuidePage(slug: string, spriteHtml: (itemId: string) => st
             <tr><td><strong>Skull Sceptre</strong></td><td>Assemble 4 Stronghold of Security drops</td><td>Instant teleport to Barbarian Village</td></tr>
             <tr><td><strong>River Lum Canoes</strong></td><td>Woodcutting 12 / 27 / 42 / 57 + Axe</td><td>Lumbridge, Champions' Guild, Barbarian Village, Edgeville, Wilderness Pond</td></tr>
             <tr><td><strong>Port Sarim Charter Ships</strong></td><td>30 gp (Karamja) / Free (Corsair)</td><td>Musa Point (Karamja), Corsair Cove, Crandor Island (Dragon Slayer I)</td></tr>
-            <tr><td><strong>Fairy Ring &amp; Dramen Staff</strong></td><td>Lost City Quest</td><td>Lumbridge Swamp Shed ↔ Zanaris Fairy City</td></tr>
+            <tr><td><strong>Fairy Ring &amp; Dramen Staff</strong></td><td>Lost City Quest</td><td>Lumbridge Swamp Shed and Zanaris Fairy City (two-way)</td></tr>
             <tr><td><strong>Wilderness Obelisks (6 Sites)</strong></td><td>Activate any Obelisk Pillar (no Teleblock)</td><td>Random teleport between Level 13, 27W, 27E, 35, 44 &amp; 50 Wilderness</td></tr>
             <tr><td><strong>Wilderness Levers</strong></td><td>Pull Lever at Lava Maze / Mage Arena</td><td>Safe King Black Dragon Lair &amp; Safe Mage Bank Cavern</td></tr>
           </tbody>

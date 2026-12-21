@@ -3,6 +3,8 @@
    Connects to GET /api/highscores, /api/highscores/player/:username, /api/ge/market
    ========================================================================== */
 
+import { renderSkillIcon, renderUiIcon } from '../shared/customSvgIcons';
+
 export interface PlayableSkillDef {
   id: string;
   name: string;
@@ -136,7 +138,7 @@ interface GeMarketResponse {
 
 const numFmt = new Intl.NumberFormat('en-US');
 
-const ADMIN_CROWN_SVG = `<svg class="portal-admin-crown" viewBox="0 0 24 20" width="15" height="13" aria-label="Realm Administrator" role="img"><path d="M2 15L4.2 5.2L9.2 10L12 3.2L14.8 10L19.8 5.2L22 15H2Z" fill="url(#crown-grad-portal)" stroke="#4c3106" stroke-width="1.4" stroke-linejoin="round"/><rect x="3" y="15.5" width="18" height="3" rx="1.2" fill="#d9a13a" stroke="#4c3106" stroke-width="1.2"/><circle cx="12" cy="12.2" r="1.4" fill="#d83333"/></svg>`;
+const ADMIN_CROWN_SVG = renderUiIcon('crown', 16, 'portal-admin-crown');
 
 function escapeHtml(value: string): string {
   return value
@@ -202,7 +204,7 @@ function renderSpriteHtml(
   if (frame) {
     return `<span class="portal-item-sprite-box"><span class="portal-item-sprite" style="background-position:-${Math.round(frame.x)}px -${Math.round(frame.y)}px" aria-hidden="true"></span></span>`;
   }
-  return `<span class="portal-item-sprite-box portal-item-sprite-fallback" aria-hidden="true">&#9670;</span>`;
+  return `<span class="portal-item-sprite-box portal-item-sprite-fallback" aria-hidden="true">${renderUiIcon('diamond', 16)}</span>`;
 }
 
 function skillDisplayName(skillId: string): string {
@@ -237,10 +239,10 @@ function initHighscoresPortal(): void {
   let debounceTimer = 0;
   let lastFocused: HTMLElement | null = null;
 
-  // Render skill pills cleanly
+  // Render skill pills cleanly with handcrafted SVG skill icons
   filterWrap.innerHTML = PLAYABLE_SKILLS.map(
     (s) =>
-      `<button type="button" class="portal-skill-pill${s.id === activeSkill ? ' is-active' : ''}" data-hs-skill="${s.id}" aria-pressed="${s.id === activeSkill ? 'true' : 'false'}">${escapeHtml(s.name)}</button>`
+      `<button type="button" class="portal-skill-pill${s.id === activeSkill ? ' is-active' : ''}" data-hs-skill="${s.id}" aria-pressed="${s.id === activeSkill ? 'true' : 'false'}">${renderSkillIcon(s.id, 16)}<span>${escapeHtml(s.name)}</span></button>`
   ).join('');
 
   const updateActivePill = (): void => {
@@ -250,7 +252,8 @@ function initHighscoresPortal(): void {
       btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
     });
     if (levelColHeader) {
-      levelColHeader.textContent = activeSkill === 'overall' ? 'Total Level' : `${skillDisplayName(activeSkill)} Lvl`;
+      const label = activeSkill === 'overall' ? 'Total Level' : `${skillDisplayName(activeSkill)} Lvl`;
+      levelColHeader.innerHTML = `<span class="hs-col-level-inner">${renderSkillIcon(activeSkill, 15)}<span>${escapeHtml(label)}</span></span>`;
     }
     if (xpColHeader) {
       xpColHeader.textContent = activeSkill === 'overall' ? 'Total XP' : `${skillDisplayName(activeSkill)} XP`;
@@ -407,7 +410,7 @@ function initHighscoresPortal(): void {
           const rankLabel = typeof sk.rank === 'number' && sk.rank > 0 ? `#${numFmt.format(sk.rank)}` : '—';
           return `<div class="player-skill-card">
             <div class="player-skill-top">
-              <span class="player-skill-name">${escapeHtml(sk.name ?? skillDisplayName(sk.id))}</span>
+              <span class="player-skill-name-wrap">${renderSkillIcon(sk.id, 18)}<span class="player-skill-name">${escapeHtml(sk.name ?? skillDisplayName(sk.id))}</span></span>
               <span class="player-skill-level">${numFmt.format(sk.level)}<small>/99</small></span>
             </div>
             <div class="player-skill-bar"><span style="width:${pct}%"></span></div>

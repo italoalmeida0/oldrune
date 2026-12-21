@@ -60,6 +60,54 @@ function resolveShopId(npcTypeId: string, archShopId?: string): string | undefin
   );
 }
 
+function npcPortraitPath(modelId?: string): string {
+  return `/assets/wiki/npcs/${modelId || 'man'}.webp`;
+}
+
+// Canonical 14 overworld region captures (`public/assets/wiki/locations/<slug>.webp`)
+function resolveLocationSlug(raw: string): string {
+  const s = raw.toLowerCase();
+  if (s.includes('tutorial')) return 'tutorial_island';
+  if (s.includes('grand exchange')) return 'grand_exchange';
+  if (s.includes('zanaris') || s.includes('lost city')) return 'zanaris';
+  if (s.includes('wilderness') || s.includes('mage bank') || s.includes('bandit') || s.includes('lundail')) {
+    return 'wilderness';
+  }
+  if (s.includes('taverley') || s.includes('burthorpe') || s.includes('warriors') || s.includes('death plateau')) {
+    return 'taverley';
+  }
+  if (s.includes('karamja') || s.includes('musa point') || s.includes('tzhaar') || s.includes('crandor')) {
+    return 'karamja';
+  }
+  if (s.includes('goblin village')) return 'falador';
+  if (s.includes('port sarim') || s.includes('rimmington') || s.includes('corsair') || s.includes('mudskipper')) {
+    return 'port_sarim';
+  }
+  if (s.includes('barbarian') || s.includes('ice mountain') || s.includes('camdozaal') || s.includes('gunnarsgrunn')) {
+    return 'barbarian_village';
+  }
+  if (s.includes('edgeville') || s.includes('monastery') || s.includes('oziach') || s.includes('slayer')) {
+    return 'edgeville';
+  }
+  if (s.includes('al kharid') || s.includes('shantay') || s.includes('duel arena')) return 'al_kharid';
+  if (s.includes('draynor') || s.includes('wizard')) return 'draynor';
+  if (s.includes('falador') || s.includes('dwarven') || s.includes('doric') || s.includes('white knight')) {
+    return 'falador';
+  }
+  if (
+    s.includes('varrock') ||
+    s.includes('champions') ||
+    s.includes('lumber yard') ||
+    s.includes('sawmill') ||
+    s.includes('blue moon') ||
+    s.includes('jolly boar') ||
+    s.includes('dancing donkey')
+  ) {
+    return 'varrock';
+  }
+  return 'lumbridge';
+}
+
 const BOSS_NPC_IDS = new Set([
   'elvarg_dragon',
   'obor',
@@ -869,14 +917,16 @@ function main(): void {
   // Reverse index: itemId -> droppedBy NPCs
   const itemDroppedBy = new Map<
     string,
-    { npcId: string; name: string; combatLevel: number; chance: number; minQty: number; maxQty: number }[]
+    { npcId: string; name: string; portrait: string; combatLevel: number; chance: number; minQty: number; maxQty: number }[]
   >();
   for (const a of NPC_ARCHETYPES) {
+    const portrait = npcPortraitPath(a.modelId);
     for (const d of getNpcDrops(a)) {
       if (!itemDroppedBy.has(d.itemId)) itemDroppedBy.set(d.itemId, []);
       itemDroppedBy.get(d.itemId)!.push({
         npcId: a.typeId,
         name: a.name,
+        portrait,
         combatLevel: a.combatLevel,
         chance: d.chance,
         minQty: d.minQty,
@@ -886,7 +936,10 @@ function main(): void {
   }
 
   // Map shop keepers by shopId & reverse index itemId -> soldBy shops
-  const shopKeepers = new Map<string, { typeId: string; name: string; locations: string[] }[]>();
+  const shopKeepers = new Map<
+    string,
+    { typeId: string; name: string; modelId: string; portrait: string; locations: string[] }[]
+  >();
   const seenShopKeeper = new Set<string>();
   for (const s of NPC_SPAWNS) {
     const a = NPC_BY_TYPE[s.typeId];
@@ -900,6 +953,8 @@ function main(): void {
     shopKeepers.get(sid)!.push({
       typeId: s.typeId,
       name: a.name,
+      modelId: a.modelId,
+      portrait: npcPortraitPath(a.modelId),
       locations: [...(npcZones.get(s.typeId) ?? [])].slice(0, 4),
     });
   }
@@ -929,11 +984,15 @@ function main(): void {
         sellPrice,
       };
     });
+    const keepers = shopKeepers.get(sh.id) ?? [];
+    const primaryLocHint = keepers[0]?.locations[0] ?? '';
+    const locSlug = resolveLocationSlug(`${sh.name} ${primaryLocHint}`);
     return {
       id: sh.id,
       name: sh.name,
       isGeneralStore: Boolean(sh.isGeneralStore),
-      keepers: shopKeepers.get(sh.id) ?? [],
+      locationImage: `/assets/wiki/locations/${locSlug}.webp`,
+      keepers,
       stock,
     };
   });
@@ -985,6 +1044,8 @@ function main(): void {
     return {
       typeId: a.typeId,
       name: a.name,
+      modelId: a.modelId,
+      portrait: npcPortraitPath(a.modelId),
       examine: a.examine,
       combatLevel: a.combatLevel,
       maxHp: a.maxHp,
@@ -1015,13 +1076,18 @@ function main(): void {
   // Quests
   const questsOut = QUESTS.map((q) => {
     const startArch = NPC_BY_TYPE[q.startNpcId];
+    const startModelId = startArch?.modelId ?? 'guide';
+    const locSlug = resolveLocationSlug(q.startLocation);
     return {
       id: q.id,
       name: q.name,
       difficulty: q.difficulty,
       startNpcId: q.startNpcId,
       startNpcName: startArch?.name ?? q.startNpcId,
+      startNpcModelId: startModelId,
+      startNpcPortrait: npcPortraitPath(startModelId),
       startLocation: q.startLocation,
+      locationImage: `/assets/wiki/locations/${locSlug}.webp`,
       completeStage: q.completeStage,
       questPoints: q.rewards.questPoints,
       xpRewards: q.rewards.xp ?? {},
@@ -1100,9 +1166,12 @@ function main(): void {
     const monsters = [...npcCounts.entries()]
       .map(([typeId, count]) => {
         const a = NPC_BY_TYPE[typeId];
+        const modelId = a?.modelId ?? 'man';
         return {
           typeId,
           name: a?.name ?? typeId,
+          modelId,
+          portrait: npcPortraitPath(modelId),
           combatLevel: a?.combatLevel ?? 0,
           isBoss: BOSS_NPC_IDS.has(typeId) || (a?.combatLevel ?? 0) >= 120,
           count,
@@ -1120,6 +1189,7 @@ function main(): void {
     return {
       id: d.id,
       name: d.name,
+      image: `/assets/wiki/dungeons/${d.id}.webp`,
       category: d.category,
       entrance: d.entrance,
       description: d.description,

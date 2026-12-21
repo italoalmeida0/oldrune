@@ -9,6 +9,25 @@ import type {
   WikiShop,
   WikiSkill,
 } from './types.js';
+import { renderSkillIcon, renderUiIcon, type UiIconName } from '../shared/customSvgIcons.js';
+
+function getSpellIconName(kind: string): UiIconName {
+  if (kind === 'combat') return 'spellCombat';
+  if (kind === 'teleport') return 'spellTeleport';
+  if (kind === 'alchemy') return 'spellAlchemy';
+  if (kind === 'enchant') return 'spellEnchant';
+  if (kind === 'curse' || kind === 'bind' || kind === 'teleblock') return 'spellCurse';
+  return 'spellUtility';
+}
+
+function getPrayerIconName(group: string): UiIconName {
+  if (group === 'OVERHEAD') return 'prayerOverhead';
+  if (group === 'DEF') return 'prayerDef';
+  if (group === 'ATK' || group === 'STR') return 'prayerMelee';
+  if (group === 'RNG') return 'prayerRanged';
+  if (group === 'MAG') return 'prayerMagic';
+  return 'prayerUtil';
+}
 
 export function escapeHtml(raw: string): string {
   return String(raw)
@@ -282,7 +301,12 @@ export function renderItemDetail(
                       .map(
                         (d) => `
                           <tr>
-                            <td><a href="#npcs/${encodeURIComponent(d.npcId)}"><strong>${escapeHtml(d.name)}</strong></a></td>
+                            <td>
+                              <a class="cell-item" href="#npcs/${encodeURIComponent(d.npcId)}">
+                                <img class="wiki-npc-thumb sm" src="${escapeHtml(d.portrait)}" alt="${escapeHtml(d.name)}" width="36" height="36" loading="lazy" />
+                                <strong>${escapeHtml(d.name)}</strong>
+                              </a>
+                            </td>
                             <td>Lv ${d.combatLevel}</td>
                             <td>${d.minQty === d.maxQty ? d.minQty : `${d.minQty}–${d.maxQty}`}</td>
                             <td><span class="wiki-badge ${d.chance >= 0.99 ? 'emerald' : d.chance <= 0.02 ? 'violet' : 'gold'}">${formatDropRate(d.chance)}</span></td>
@@ -439,7 +463,15 @@ export function renderNpcsList(data: WikiData, state: ListFilterState): string {
                               : '<span class="wiki-badge">NPC</span>';
                     return `
                       <tr>
-                        <td><a href="#npcs/${encodeURIComponent(n.typeId)}"><strong>${escapeHtml(n.name)}</strong></a></td>
+                        <td>
+                          <a class="cell-item" href="#npcs/${encodeURIComponent(n.typeId)}">
+                            <img class="wiki-npc-thumb${n.isBoss ? ' boss' : ''}" src="${escapeHtml(n.portrait)}" alt="${escapeHtml(n.name)}" width="42" height="42" loading="lazy" />
+                            <div>
+                              <strong>${escapeHtml(n.name)}</strong>
+                              <div style="font-size:12px;color:var(--text-dim);">${escapeHtml(n.examine)}</div>
+                            </div>
+                          </a>
+                        </td>
                         <td>${n.combatLevel > 0 ? `Lv ${n.combatLevel}` : '—'}</td>
                         <td>${n.combatLevel > 0 ? `${n.maxHp} HP / ${n.maxHit} max` : '—'}</td>
                         <td>${roleBadge}</td>
@@ -543,7 +575,11 @@ export function renderNpcDetail(
 
       <aside class="wiki-infobox">
         <div class="wiki-infobox-head">
+          <div class="wiki-infobox-portrait${npc.isBoss ? ' boss' : ''}">
+            <img src="${escapeHtml(npc.portrait)}" alt="${escapeHtml(npc.name)}" width="220" height="220" />
+          </div>
           <h2>${escapeHtml(npc.name)}</h2>
+          ${npc.isBoss ? '<div style="margin-top:6px;"><span class="wiki-badge crimson">Boss Encounter</span></div>' : ''}
         </div>
         <div class="wiki-infobox-rows">
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">NPC ID</span><span class="wiki-infobox-v">${escapeHtml(npc.typeId)}</span></div>
@@ -605,7 +641,12 @@ export function renderQuestsList(data: WikiData, state: ListFilterState): string
                 .join(', ');
               return `
                 <tr>
-                  <td><a href="#quests/${encodeURIComponent(quest.id)}"><strong>${escapeHtml(quest.name)}</strong></a></td>
+                  <td>
+                    <a class="cell-item" href="#quests/${encodeURIComponent(quest.id)}">
+                      <img class="wiki-npc-thumb" src="${escapeHtml(quest.startNpcPortrait)}" alt="${escapeHtml(quest.startNpcName)}" width="40" height="40" loading="lazy" />
+                      <strong>${escapeHtml(quest.name)}</strong>
+                    </a>
+                  </td>
                   <td><span class="wiki-badge ${quest.difficulty === 'Intermediate' ? 'violet' : 'emerald'}">${quest.difficulty}</span></td>
                   <td><span class="wiki-badge gold">${quest.questPoints} QP</span></td>
                   <td>
@@ -685,8 +726,18 @@ export function renderQuestDetail(
       </div>
 
       <aside class="wiki-infobox">
+        <div class="wiki-infobox-banner">
+          <img src="${escapeHtml(quest.locationImage)}" alt="${escapeHtml(quest.startLocation)}" />
+        </div>
         <div class="wiki-infobox-head">
           <h2>${escapeHtml(quest.name)}</h2>
+          <a class="wiki-quest-infobox-npc" href="#npcs/${encodeURIComponent(quest.startNpcId)}">
+            <img class="wiki-npc-thumb md" src="${escapeHtml(quest.startNpcPortrait)}" alt="${escapeHtml(quest.startNpcName)}" width="52" height="52" />
+            <div>
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-dim);">Start NPC</div>
+              <strong>${escapeHtml(quest.startNpcName)}</strong>
+            </div>
+          </a>
         </div>
         <div class="wiki-infobox-rows">
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">Difficulty</span><span class="wiki-infobox-v">${quest.difficulty}</span></div>
@@ -718,15 +769,21 @@ export function renderSkillsList(data: WikiData): string {
           return sk.playable
             ? `<a class="skill-tile playable" href="#skills/${encodeURIComponent(sk.id)}">
                 <div class="skill-tile-top">
-                  <span class="skill-tile-name">${escapeHtml(sk.name)}</span>
+                  <div class="skill-tile-title">
+                    <span class="skill-icon-badge" aria-hidden="true">${renderSkillIcon(sk.id, 28)}</span>
+                    <span class="skill-tile-name">${escapeHtml(sk.name)}</span>
+                  </div>
                   <span class="wiki-badge emerald">Playable</span>
                 </div>
                 <p style="margin:0;font-size:13px;color:var(--text-muted);">${escapeHtml(sk.summary)}</p>
-                <div style="font-size:12px;color:var(--gold-soft);margin-top:auto;">${totalEntries} unlock milestones →</div>
+                <div class="skill-tile-cta"><span>${totalEntries} unlock milestones</span>${renderUiIcon('chevronRight', 14)}</div>
               </a>`
             : `<div class="skill-tile locked">
                 <div class="skill-tile-top">
-                  <span class="skill-tile-name">${escapeHtml(sk.name)}</span>
+                  <div class="skill-tile-title">
+                    <span class="skill-icon-badge" aria-hidden="true">${renderSkillIcon(sk.id, 28)}</span>
+                    <span class="skill-tile-name">${escapeHtml(sk.name)}</span>
+                  </div>
                   <span class="wiki-badge">Coming Soon</span>
                 </div>
                 <p style="margin:0;font-size:13px;color:var(--text-dim);">${escapeHtml(sk.summary)}</p>
@@ -746,8 +803,13 @@ export function renderSkillDetail(
       <a href="#home">Wiki</a> <span>/</span> <a href="#skills">Skills</a> <span>/</span> <span>${escapeHtml(sk.name)}</span>
     </div>
     <div class="wiki-page-header">
-      <h1>${escapeHtml(sk.name)} ${sk.playable ? '<span class="wiki-badge emerald">Playable</span>' : '<span class="wiki-badge">Coming Soon</span>'}</h1>
-      <p>${escapeHtml(sk.summary)}</p>
+      <div class="cell-item">
+        <span class="skill-icon-badge lg" aria-hidden="true">${renderSkillIcon(sk.id, 36)}</span>
+        <div>
+          <h1>${escapeHtml(sk.name)} ${sk.playable ? '<span class="wiki-badge emerald">Playable</span>' : '<span class="wiki-badge">Coming Soon</span>'}</h1>
+          <p>${escapeHtml(sk.summary)}</p>
+        </div>
+      </div>
     </div>
 
     <div class="wiki-callout">
@@ -830,13 +892,21 @@ export function renderShopsList(data: WikiData, state: ListFilterState): string 
         <tbody>
           ${filtered
             .map((sh) => {
+              const primaryKeeper = sh.keepers[0];
+              const keeperPortrait = primaryKeeper?.portrait ?? '/assets/wiki/npcs/shopkeeper.webp';
+              const keeperAlt = primaryKeeper?.name ?? sh.name;
               const keeperTxt =
                 sh.keepers
                   .map((k) => `${k.name}${k.locations.length ? ` (${k.locations[0]})` : ''}`)
                   .join(', ') || 'Gielinor';
               return `
                 <tr>
-                  <td><a href="#shops/${encodeURIComponent(sh.id)}"><strong>${escapeHtml(sh.name)}</strong></a></td>
+                  <td>
+                    <a class="cell-item" href="#shops/${encodeURIComponent(sh.id)}">
+                      <img class="wiki-npc-thumb" src="${escapeHtml(keeperPortrait)}" alt="${escapeHtml(keeperAlt)}" width="40" height="40" loading="lazy" />
+                      <strong>${escapeHtml(sh.name)}</strong>
+                    </a>
+                  </td>
                   <td><span class="wiki-badge ${sh.isGeneralStore ? 'sky' : 'gold'}">${sh.isGeneralStore ? 'General Store' : 'Specialty'}</span></td>
                   <td style="color:var(--text-muted);font-size:13px;">${escapeHtml(keeperTxt)}</td>
                   <td>${sh.stock.length}</td>
@@ -854,49 +924,78 @@ export function renderShopDetail(
   sh: WikiShop,
   sprite: (id: string, boxed?: boolean) => string
 ): string {
+  const primaryKeeper = sh.keepers[0];
+  const keeperPortrait = primaryKeeper?.portrait ?? '/assets/wiki/npcs/shopkeeper.webp';
+  const primaryLocations = [...new Set(sh.keepers.flatMap((k) => k.locations))];
   return `
     <div class="wiki-breadcrumb">
       <a href="#home">Wiki</a> <span>/</span> <a href="#shops">Shops</a> <span>/</span> <span>${escapeHtml(sh.name)}</span>
     </div>
-    <div class="wiki-page-header">
-      <h1>${escapeHtml(sh.name)} <span class="wiki-badge ${sh.isGeneralStore ? 'sky' : 'gold'}">${sh.isGeneralStore ? 'General Store' : 'Specialty Shop'}</span></h1>
-      <p>
-        Run by ${
-          sh.keepers.length > 0
-            ? sh.keepers
-                .map(
-                  (k) =>
-                    `<a href="#npcs/${encodeURIComponent(k.typeId)}"><strong>${escapeHtml(k.name)}</strong></a>${k.locations.length ? ` (${escapeHtml(k.locations.join(', '))})` : ''}`
-                )
-                .join(', ')
-            : 'local merchants'
-        }.
-      </p>
-    </div>
 
-    <div class="wiki-table-wrap">
-      <table class="wiki-table">
-        <thead><tr><th>Item</th><th>Base Stock</th><th>Buy Price</th><th>Sell Price</th></tr></thead>
-        <tbody>
-          ${sh.stock
-            .map(
-              (st) => `
-                <tr>
-                  <td>
-                    <a class="cell-item" href="#items/${encodeURIComponent(st.itemId)}">
-                      ${sprite(st.itemId, true)}
-                      <strong>${escapeHtml(st.itemName)}</strong>
-                    </a>
-                  </td>
-                  <td>${st.qty}</td>
-                  <td>${formatGp(st.buyPrice)} gp</td>
-                  <td>${formatGp(st.sellPrice)} gp</td>
-                </tr>
-              `
-            )
-            .join('')}
-        </tbody>
-      </table>
+    <div class="wiki-detail-grid">
+      <div>
+        <div class="wiki-page-header">
+          <div class="cell-item">
+            <img class="wiki-npc-thumb md" src="${escapeHtml(keeperPortrait)}" alt="${escapeHtml(primaryKeeper?.name ?? sh.name)}" width="56" height="56" />
+            <div>
+              <h1>${escapeHtml(sh.name)} <span class="wiki-badge ${sh.isGeneralStore ? 'sky' : 'gold'}">${sh.isGeneralStore ? 'General Store' : 'Specialty Shop'}</span></h1>
+              <p>
+                Run by ${
+                  sh.keepers.length > 0
+                    ? sh.keepers
+                        .map(
+                          (k) =>
+                            `<a href="#npcs/${encodeURIComponent(k.typeId)}"><strong>${escapeHtml(k.name)}</strong></a>${k.locations.length ? ` (${escapeHtml(k.locations.join(', '))})` : ''}`
+                        )
+                        .join(', ')
+                    : 'local merchants'
+                }.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="wiki-table-wrap">
+          <table class="wiki-table">
+            <thead><tr><th>Item</th><th>Base Stock</th><th>Buy Price</th><th>Sell Price</th></tr></thead>
+            <tbody>
+              ${sh.stock
+                .map(
+                  (st) => `
+                    <tr>
+                      <td>
+                        <a class="cell-item" href="#items/${encodeURIComponent(st.itemId)}">
+                          ${sprite(st.itemId, true)}
+                          <strong>${escapeHtml(st.itemName)}</strong>
+                        </a>
+                      </td>
+                      <td>${st.qty}</td>
+                      <td>${formatGp(st.buyPrice)} gp</td>
+                      <td>${formatGp(st.sellPrice)} gp</td>
+                    </tr>
+                  `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <aside class="wiki-infobox">
+        <div class="wiki-infobox-banner">
+          <img src="${escapeHtml(sh.locationImage)}" alt="${escapeHtml(sh.name)}" />
+        </div>
+        <div class="wiki-infobox-head">
+          <h2>${escapeHtml(sh.name)}</h2>
+        </div>
+        <div class="wiki-infobox-rows">
+          <div class="wiki-infobox-row"><span class="wiki-infobox-k">Type</span><span class="wiki-infobox-v">${sh.isGeneralStore ? 'General Store' : 'Specialty Shop'}</span></div>
+          <div class="wiki-infobox-row"><span class="wiki-infobox-k">Items Stocked</span><span class="wiki-infobox-v">${sh.stock.length}</span></div>
+          <div class="wiki-infobox-row"><span class="wiki-infobox-k">Buy Multiplier</span><span class="wiki-infobox-v">${sh.isGeneralStore ? '130%' : '100%'}</span></div>
+          <div class="wiki-infobox-row"><span class="wiki-infobox-k">Restock Rate</span><span class="wiki-infobox-v">Every 30s</span></div>
+          ${primaryLocations.length > 0 ? `<div class="wiki-infobox-row"><span class="wiki-infobox-k">Location</span><span class="wiki-infobox-v">${escapeHtml(primaryLocations.join(', '))}</span></div>` : ''}
+        </div>
+      </aside>
     </div>
   `;
 }
@@ -958,8 +1057,13 @@ export function renderSpellsPage(
                 <tr>
                   <td><span class="wiki-badge gold">Lvl ${sp.level}</span></td>
                   <td>
-                    <strong style="color:${escapeHtml(sp.colorHex)}">${escapeHtml(sp.name)}</strong>
-                    <div style="font-size:12.5px;color:var(--text-dim);">${escapeHtml(sp.description)}</div>
+                    <div class="cell-item">
+                      <span class="wiki-emblem-box spell" style="border-color:${escapeHtml(sp.colorHex)}66;" aria-hidden="true">${renderUiIcon(getSpellIconName(sp.kind), 20)}</span>
+                      <div>
+                        <strong style="color:${escapeHtml(sp.colorHex)}">${escapeHtml(sp.name)}</strong>
+                        <div style="font-size:12.5px;color:var(--text-dim);">${escapeHtml(sp.description)}</div>
+                      </div>
+                    </div>
                   </td>
                   <td><span class="wiki-badge">${escapeHtml(sp.kind)}</span></td>
                   <td>${sp.maxHit > 0 ? `Max ${sp.maxHit} · ` : ''}${sp.baseXp} XP</td>
@@ -1007,7 +1111,12 @@ export function renderPrayersPage(data: WikiData): string {
               (p) => `
                 <tr>
                   <td><span class="wiki-badge gold">Lvl ${p.level}</span></td>
-                  <td><strong>${escapeHtml(p.name)}</strong></td>
+                  <td>
+                    <div class="cell-item">
+                      <span class="wiki-emblem-box${p.group === 'OVERHEAD' ? ' overhead' : ''}" aria-hidden="true">${renderUiIcon(getPrayerIconName(p.group), 20)}</span>
+                      <strong>${escapeHtml(p.name)}</strong>
+                    </div>
+                  </td>
                   <td><span class="wiki-badge ${p.group === 'OVERHEAD' ? 'sky' : ''}">${escapeHtml(p.group)}</span></td>
                   <td>${p.drainEffect}/tick</td>
                   <td style="color:var(--text-muted);">${escapeHtml(p.description)}</td>
@@ -1072,12 +1181,17 @@ export function renderDungeonsList(data: WikiData, state: ListFilterState): stri
       ${filtered
         .map(
           (d) => `
-            <a class="wiki-card wiki-card-link" href="#dungeons/${encodeURIComponent(d.id)}">
-              <div><span class="wiki-badge ${d.category === 'Boss Lair' ? 'crimson' : d.category === 'Runecrafting Altar' ? 'violet' : 'gold'}">${escapeHtml(d.category)}</span></div>
-              <h3>${escapeHtml(d.name)}</h3>
-              <p>${escapeHtml(d.description)}</p>
-              <div style="font-size:12px;color:var(--text-dim);margin-top:auto;">
-                <strong>Entrance:</strong> ${escapeHtml(d.entrance)}
+            <a class="wiki-card wiki-card-link wiki-media-card" href="#dungeons/${encodeURIComponent(d.id)}">
+              <div class="wiki-card-media">
+                <img src="${escapeHtml(d.image)}" alt="${escapeHtml(d.name)}" loading="lazy" />
+                <span class="wiki-media-tag ${d.category === 'Boss Lair' ? 'crimson' : d.category === 'Runecrafting Altar' ? 'violet' : 'gold'}">${escapeHtml(d.category)}</span>
+              </div>
+              <div class="wiki-card-body">
+                <h3>${escapeHtml(d.name)}</h3>
+                <p>${escapeHtml(d.description)}</p>
+                <div style="font-size:12px;color:var(--text-dim);margin-top:auto;">
+                  <strong>Entrance:</strong> ${escapeHtml(d.entrance)}
+                </div>
               </div>
             </a>
           `
@@ -1124,8 +1238,13 @@ export function renderDungeonDetail(d: WikiDungeon): string {
                         (m) => `
                           <tr>
                             <td>
-                              <a href="#npcs/${encodeURIComponent(m.typeId)}"><strong>${escapeHtml(m.name)}</strong></a>
-                              ${m.isBoss ? ' <span class="wiki-badge crimson">Boss</span>' : ''}
+                              <a class="cell-item" href="#npcs/${encodeURIComponent(m.typeId)}">
+                                <img class="wiki-npc-thumb sm${m.isBoss ? ' boss' : ''}" src="${escapeHtml(m.portrait)}" alt="${escapeHtml(m.name)}" width="36" height="36" loading="lazy" />
+                                <div>
+                                  <strong>${escapeHtml(m.name)}</strong>
+                                  ${m.isBoss ? ' <span class="wiki-badge crimson">Boss</span>' : ''}
+                                </div>
+                              </a>
                             </td>
                             <td>${m.combatLevel > 0 ? `Lv ${m.combatLevel}` : 'Non-combat'}</td>
                             <td>${m.count}</td>
@@ -1141,6 +1260,9 @@ export function renderDungeonDetail(d: WikiDungeon): string {
       </div>
 
       <aside class="wiki-infobox">
+        <div class="wiki-infobox-banner">
+          <img src="${escapeHtml(d.image)}" alt="${escapeHtml(d.name)}" />
+        </div>
         <div class="wiki-infobox-head">
           <h2>${escapeHtml(d.name)}</h2>
         </div>

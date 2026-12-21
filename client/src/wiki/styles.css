@@ -44,6 +44,61 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Sleek Dark-Obsidian & Brushed-Gold Custom Scrollbars */
+html,
+body,
+.wiki-sidebar,
+.wiki-search-results,
+.wiki-table-wrap {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 168, 67, 0.34) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 168, 67, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(226, 190, 104, 0.58);
+  box-shadow: 0 0 8px rgba(226, 190, 104, 0.32);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.wiki-sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.wiki-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(212, 168, 67, 0.16);
+}
+
+.wiki-sidebar:hover::-webkit-scrollbar-thumb {
+  background: rgba(212, 168, 67, 0.42);
+}
+
+img {
+  max-width: 100%;
+}
+
+svg {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
 a {
   color: var(--gold);
   text-decoration: none;
@@ -185,6 +240,13 @@ a:hover {
   box-shadow: 0 0 0 2px rgba(216, 178, 90, 0.18);
 }
 
+.wiki-search-input::-webkit-search-cancel-button,
+.wiki-filter-input::-webkit-search-cancel-button {
+  cursor: pointer;
+  opacity: 0.6;
+  filter: sepia(1) saturate(2.2) hue-rotate(8deg) brightness(1.15);
+}
+
 .wiki-search-icon {
   position: absolute;
   left: 11px;
@@ -192,7 +254,37 @@ a:hover {
   transform: translateY(-50%);
   color: var(--text-dim);
   pointer-events: none;
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wiki-search-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #140f0a;
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.wiki-search-thumb.wide {
+  width: 40px;
+  height: 24px;
+  border-radius: 5px;
+}
+
+.wiki-search-svg {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: #17120c;
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .wiki-search-kbd {
@@ -313,6 +405,10 @@ a:hover {
   text-decoration: none !important;
 }
 
+.wiki-play-cta svg {
+  filter: drop-shadow(0 1px 1.5px rgba(18, 12, 5, 0.65));
+}
+
 /* Shell Layout */
 .wiki-shell {
   display: flex;
@@ -327,7 +423,7 @@ a:hover {
   flex-shrink: 0;
   background: rgba(20, 16, 12, 0.92);
   border-right: 1px solid var(--border-subtle);
-  padding: 18px 14px 32px;
+  padding: 12px 12px 18px;
   position: sticky;
   top: 64px;
   height: calc(100vh - 64px);
@@ -335,29 +431,45 @@ a:hover {
 }
 
 .wiki-side-section {
-  margin-bottom: 20px;
+  margin-bottom: 12px;
+}
+
+.wiki-side-section:last-child {
+  margin-bottom: 0;
 }
 
 .wiki-side-heading {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--text-dim);
-  padding: 0 10px 7px;
+  padding: 0 10px 5px;
 }
 
 .wiki-side-link {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 6px 10px;
   border-radius: 7px;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.3;
   font-weight: 500;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
   border: 1px solid transparent;
+  transition: background 0.08s ease, color 0.08s ease;
+}
+
+.wiki-side-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  opacity: 0.92;
 }
 
 .wiki-side-link:hover {
@@ -497,7 +609,7 @@ a:hover {
 /* Stat Cards Grid */
 .wiki-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 28px;
 }
@@ -548,10 +660,273 @@ a:hover {
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.wiki-section-head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 26px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wiki-section-head-row .wiki-section-title {
+  margin: 0;
+  padding: 0;
+  border-bottom: none;
+}
+
+.wiki-section-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold-soft);
+}
+
 .wiki-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr));
   gap: 14px;
+}
+
+.wiki-guide-gallery {
+  margin: 14px 0 22px;
+}
+
+.wiki-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wiki-boss-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wiki-boss-loot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* Rich 3D Media Cards (Dungeons & Overworld Regions) */
+.wiki-card.wiki-media-card {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.wiki-card-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  background: #140f0a;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wiki-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.wiki-media-card:hover .wiki-card-media img {
+  transform: scale(1.04);
+}
+
+.wiki-media-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(16, 12, 8, 0.84);
+  color: var(--gold);
+  border: 1px solid rgba(216, 178, 90, 0.48);
+  backdrop-filter: blur(4px);
+}
+
+.wiki-media-tag.crimson {
+  color: #ff9c9c;
+  border-color: rgba(216, 87, 87, 0.65);
+  background: rgba(44, 12, 12, 0.86);
+}
+
+.wiki-media-tag.violet {
+  color: #dbc2ff;
+  border-color: rgba(182, 136, 248, 0.6);
+  background: rgba(26, 16, 44, 0.86);
+}
+
+.wiki-card-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+
+/* Framed 3D NPC Studio Portraits */
+.wiki-npc-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: radial-gradient(circle at 50% 42%, #2b2116 0%, #140f0a 100%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+  flex-shrink: 0;
+  display: block;
+}
+
+.wiki-npc-thumb.sm {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+}
+
+.wiki-npc-thumb.md {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  border-color: var(--border-gold);
+}
+
+.wiki-npc-thumb.lg {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  border-color: var(--border-gold);
+}
+
+.wiki-npc-thumb.boss {
+  border-color: rgba(224, 96, 96, 0.72);
+  box-shadow: 0 0 12px rgba(216, 87, 87, 0.25), inset 0 0 10px rgba(0, 0, 0, 0.55);
+}
+
+/* Grand 220x220 Studio Hero Portrait & 16:9 Scene Banners in Infobox */
+.wiki-infobox-banner {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  background: #140f0a;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-gold);
+}
+
+.wiki-infobox-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wiki-infobox-portrait {
+  width: 220px;
+  height: 220px;
+  max-width: 100%;
+  margin: 4px auto 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #2f2316 0%, #15100b 78%);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), inset 0 0 22px rgba(216, 178, 90, 0.14);
+}
+
+.wiki-infobox-portrait.boss {
+  border-color: rgba(226, 108, 92, 0.85);
+  box-shadow: 0 0 28px rgba(216, 87, 87, 0.34), 0 10px 26px rgba(0, 0, 0, 0.6), inset 0 0 26px rgba(216, 128, 72, 0.22);
+}
+
+.wiki-infobox-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wiki-quest-infobox-npc {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(18, 14, 10, 0.72);
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.wiki-quest-infobox-npc:hover {
+  border-color: var(--border-gold);
+  text-decoration: none;
+}
+
+/* Custom SVG Emblem Medallions (Guides, Spells, Prayers, Skills) */
+.wiki-emblem-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #271f15 0%, #16110b 100%);
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(247, 223, 157, 0.12);
+}
+
+.wiki-emblem-box.overhead {
+  border-color: rgba(108, 184, 240, 0.55);
+  background: linear-gradient(145deg, #1b2430 0%, #121720 100%);
+}
+
+.skill-icon-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #2b2217 0%, #16110b 100%);
+  border: 1px solid var(--border-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 12px rgba(216, 178, 90, 0.12);
+}
+
+.skill-icon-badge.lg {
+  width: 54px;
+  height: 54px;
+  border-radius: 11px;
+}
+
+.skill-tile-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.skill-tile-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--gold-soft);
+  margin-top: auto;
 }
 
 .wiki-card {
@@ -927,7 +1302,7 @@ a:hover {
 /* Skills 3-Column Classic Grid */
 .skills-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr));
   gap: 12px;
 }
 
