@@ -1,0 +1,47 @@
+services:
+  open-oldrune:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: open-oldrune:latest
+    container_name: open-oldrune
+    restart: unless-stopped
+    ports:
+      - "${PORT:-43594}:43594"
+    environment:
+      NODE_ENV: production
+      # Container always listens on internal 43594; host port is controlled by `${PORT:-43594}:43594` above
+      PORT: 43594
+      HOST: 0.0.0.0
+      DB_PATH: ${DB_PATH:-/app/data/open-oldrune.sqlite}
+      PUBLIC_URL: ${PUBLIC_URL:-https://oldrune.cc}
+      TRUST_CLOUDFLARE: ${TRUST_CLOUDFLARE:-0}
+      # Optional initial admin account seed (created once on first boot; never overwrites existing password/email)
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      # Optional SMTP settings for password reset & security notifications
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_REJECT_UNAUTHORIZED: ${SMTP_REJECT_UNAUTHORIZED:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-Open OldRune <no-reply@oldrune.cc>}
+    volumes:
+      - open_oldrune_data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const r = await fetch('http://127.0.0.1:43594/api/health'); if (!r.ok) process.exit(1);",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  open_oldrune_data:

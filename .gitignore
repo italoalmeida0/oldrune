@@ -1,0 +1,33 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+package-lock.json
+__pycache__/
+*.pyc
+
+# Environment secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Local SQLite databases & backups (NEVER commit local or test DBs!)
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+*.bak
+
+# Local QA captures, internal dev checklists & recordings (curated showcase media in public/media/ and docs/media/ stays tracked)
+qa-videos/
+qa-screenshots/
+docs/*.md
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

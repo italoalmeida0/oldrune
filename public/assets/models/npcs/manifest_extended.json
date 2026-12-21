@@ -1,0 +1,1827 @@
+{
+  "version": 2,
+  "pack": "monsters_extended",
+  "style": "HDOS (2008-2010 Smooth-Shaded PBR + Gleaming Metal)",
+  "fps": 30,
+  "tickFrames": 18,
+  "creaseAngleDeg": 38.0,
+  "worldScale": "1 OSRS tile = 1.0m, human height = 1.75m, glTF +Y up / +Z forward / +X left",
+  "materialConvention": {
+    "vertexColors": "COLOR_0 sRGB (BYTE_COLOR CORNER)",
+    "threeMaterial": "MeshStandardMaterial({ vertexColors: true }) preserving GLTF metalness/roughness/emissive & smooth normals",
+    "metalPbr": {
+      "metalness": 0.78,
+      "roughness": 0.26
+    },
+    "goldPbr": {
+      "metalness": 0.84,
+      "roughness": 0.22
+    },
+    "scalesPbr": {
+      "metalness": 0.06,
+      "roughness": 0.5
+    },
+    "amphibianPbr": {
+      "metalness": 0.04,
+      "roughness": 0.44
+    },
+    "mattePbr": {
+      "metalness": 0.0,
+      "roughness": 0.84
+    }
+  },
+  "npcs": {
+    "imp": {
+      "path": "/assets/models/npcs/imp.glb",
+      "bytes": 246044,
+      "tris": 1210,
+      "verts": 2306,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R",
+        "Tail_1",
+        "Tail_2",
+        "Tail_3"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.8,
+        "death": 1.5,
+        "idle": 1.8,
+        "walk": 0.6
+      },
+      "boundsMeters": {
+        "width": 0.367,
+        "height": 0.952,
+        "depth": 0.616,
+        "minY": 0,
+        "maxY": 0.952
+      },
+      "materials": [
+        "HDOS_Imp_Matte",
+        "HDOS_Imp_Eyes",
+        "HDOS_Imp_Metal"
+      ]
+    },
+    "giant_frog": {
+      "path": "/assets/models/npcs/giant_frog.glb",
+      "bytes": 416700,
+      "tris": 2656,
+      "verts": 5807,
+      "bones": [
+        "Root",
+        "Body",
+        "Throat",
+        "Head",
+        "Jaw",
+        "Tongue",
+        "FrontLeg_L",
+        "FrontFoot_L",
+        "FrontLeg_R",
+        "FrontFoot_R",
+        "HindThigh_L",
+        "HindShin_L",
+        "HindFoot_L",
+        "HindThigh_R",
+        "HindShin_R",
+        "HindFoot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.8,
+        "death": 1.5,
+        "idle": 2.4,
+        "walk": 0.8
+      },
+      "boundsMeters": {
+        "width": 1.416,
+        "height": 1.146,
+        "depth": 1.453,
+        "minY": 0.002,
+        "maxY": 1.148
+      },
+      "materials": [
+        "HDOS_GiantFrog_Hide",
+        "HDOS_GiantFrog_GoldEyes"
+      ]
+    },
+    "highwayman": {
+      "path": "/assets/models/npcs/highwayman.glb",
+      "bytes": 326316,
+      "tris": 1856,
+      "verts": 3609,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.58,
+        "height": 1.77,
+        "depth": 1.0,
+        "minY": 0,
+        "maxY": 1.77
+      },
+      "materials": [
+        "HDOS_Highwayman_Matte",
+        "HDOS_Highwayman_Metal"
+      ]
+    },
+    "dwarf": {
+      "path": "/assets/models/npcs/dwarf.glb",
+      "bytes": 398292,
+      "tris": 2138,
+      "verts": 4778,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 0.648,
+        "height": 1.267,
+        "depth": 0.76,
+        "minY": 0,
+        "maxY": 1.267
+      },
+      "materials": [
+        "HDOS_Dwarf_Matte",
+        "HDOS_Dwarf_Gold",
+        "HDOS_Dwarf_Iron"
+      ]
+    },
+    "white_knight": {
+      "path": "/assets/models/npcs/white_knight.glb",
+      "bytes": 483760,
+      "tris": 2818,
+      "verts": 6291,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.776,
+        "height": 1.988,
+        "depth": 1.194,
+        "minY": 0,
+        "maxY": 1.988
+      },
+      "materials": [
+        "HDOS_WhiteKnight_Cloth",
+        "HDOS_WhiteKnight_Gold",
+        "HDOS_WhiteKnight_Plate"
+      ]
+    },
+    "barbarian": {
+      "path": "/assets/models/npcs/barbarian.glb",
+      "bytes": 463324,
+      "tris": 2598,
+      "verts": 5948,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 0.725,
+        "height": 2.016,
+        "depth": 1.267,
+        "minY": 0,
+        "maxY": 2.016
+      },
+      "materials": [
+        "HDOS_Barbarian_Matte",
+        "HDOS_Barbarian_Iron"
+      ]
+    },
+    "al_kharid_warrior": {
+      "path": "/assets/models/npcs/al_kharid_warrior.glb",
+      "bytes": 426704,
+      "tris": 2360,
+      "verts": 5316,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.621,
+        "height": 1.861,
+        "depth": 1.134,
+        "minY": 0,
+        "maxY": 1.861
+      },
+      "materials": [
+        "HDOS_AlKharid_Matte",
+        "HDOS_AlKharid_Gold",
+        "HDOS_AlKharid_Steel"
+      ]
+    },
+    "count_draynor": {
+      "path": "/assets/models/npcs/count_draynor.glb",
+      "bytes": 414428,
+      "tris": 2502,
+      "verts": 4780,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Cloak_L",
+        "Cloak_R",
+        "Collar_L",
+        "Collar_R",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 1.422,
+        "height": 1.982,
+        "depth": 0.507,
+        "minY": 0,
+        "maxY": 1.982
+      },
+      "materials": [
+        "HDOS_CountDraynor_Matte",
+        "HDOS_CountDraynor_Eyes",
+        "HDOS_CountDraynor_Gold"
+      ]
+    },
+    "elvarg_dragon": {
+      "path": "/assets/models/npcs/elvarg_dragon.glb",
+      "bytes": 579608,
+      "tris": 3352,
+      "verts": 7293,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck_1",
+        "Neck_2",
+        "Head",
+        "Jaw",
+        "Fire_Breath",
+        "Wing_L_Upper",
+        "Wing_L_Mid",
+        "Wing_L_Tip",
+        "Wing_R_Upper",
+        "Wing_R_Mid",
+        "Wing_R_Tip",
+        "Leg_FL_U",
+        "Leg_FL_L",
+        "Foot_FL",
+        "Leg_FR_U",
+        "Leg_FR_L",
+        "Foot_FR",
+        "Tail_1",
+        "Tail_2",
+        "Tail_3",
+        "Tail_4",
+        "Leg_BL_U",
+        "Leg_BL_L",
+        "Foot_BL",
+        "Leg_BR_U",
+        "Leg_BR_L",
+        "Foot_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.2,
+        "death": 1.8,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 3.466,
+        "height": 2.227,
+        "depth": 3.28,
+        "minY": 0,
+        "maxY": 2.227
+      },
+      "materials": [
+        "HDOS_Elvarg_Fire",
+        "HDOS_Elvarg_HornsWings",
+        "HDOS_Elvarg_Scales"
+      ]
+    },
+    "zombie": {
+      "path": "/assets/models/npcs/zombie.glb",
+      "bytes": 336816,
+      "tris": 1894,
+      "verts": 3905,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 0.561,
+        "height": 1.75,
+        "depth": 0.327,
+        "minY": 0,
+        "maxY": 1.75
+      },
+      "materials": [
+        "HDOS_Zombie_Matte",
+        "HDOS_Zombie_Eyes"
+      ]
+    },
+    "duck": {
+      "path": "/assets/models/npcs/duck.glb",
+      "bytes": 127924,
+      "tris": 580,
+      "verts": 1446,
+      "bones": [
+        "Root",
+        "Body",
+        "Neck",
+        "Head",
+        "Bill",
+        "Tail",
+        "Wing_L",
+        "Wing_R",
+        "Foot_L",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.8,
+        "death": 1.2,
+        "idle": 2.4,
+        "walk": 0.8
+      },
+      "boundsMeters": {
+        "width": 0.451,
+        "height": 0.516,
+        "depth": 0.806,
+        "minY": 0.002,
+        "maxY": 0.518
+      },
+      "materials": [
+        "HDOS_Duck"
+      ]
+    },
+    "frog": {
+      "path": "/assets/models/npcs/frog.glb",
+      "bytes": 167244,
+      "tris": 860,
+      "verts": 2058,
+      "bones": [
+        "Root",
+        "Body",
+        "Throat",
+        "Head",
+        "FrontLeg_L",
+        "FrontLeg_R",
+        "HindThigh_L",
+        "HindShin_L",
+        "HindThigh_R",
+        "HindShin_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.8,
+        "death": 1.2,
+        "idle": 1.8,
+        "walk": 0.8
+      },
+      "boundsMeters": {
+        "width": 0.446,
+        "height": 0.41,
+        "depth": 0.501,
+        "minY": 0,
+        "maxY": 0.41
+      },
+      "materials": [
+        "HDOS_Frog_Skin",
+        "HDOS_Frog_Eyes"
+      ]
+    },
+    "seagull": {
+      "path": "/assets/models/npcs/seagull.glb",
+      "bytes": 99996,
+      "tris": 472,
+      "verts": 1032,
+      "bones": [
+        "Root",
+        "Body",
+        "Neck",
+        "Head",
+        "Beak",
+        "Tail",
+        "Wing_L",
+        "Wing_R",
+        "Leg_L",
+        "Leg_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.8,
+        "death": 1.2,
+        "idle": 2.4,
+        "walk": 0.8
+      },
+      "boundsMeters": {
+        "width": 0.376,
+        "height": 0.536,
+        "depth": 0.796,
+        "minY": 0.001,
+        "maxY": 0.537
+      },
+      "materials": [
+        "HDOS_Seagull"
+      ]
+    },
+    "unicorn": {
+      "path": "/assets/models/npcs/unicorn.glb",
+      "bytes": 168348,
+      "tris": 760,
+      "verts": 1650,
+      "bones": [
+        "Root",
+        "Body",
+        "Neck",
+        "Head",
+        "Tail_1",
+        "Tail_2",
+        "Leg_FL",
+        "Shin_FL",
+        "Leg_FR",
+        "Shin_FR",
+        "Leg_BL",
+        "Shin_BL",
+        "Leg_BR",
+        "Shin_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.5,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.599,
+        "height": 1.989,
+        "depth": 2.097,
+        "minY": -0.006,
+        "maxY": 1.983
+      },
+      "materials": [
+        "HDOS_Unicorn",
+        "HDOS_Unicorn_Horn"
+      ]
+    },
+    "bear": {
+      "path": "/assets/models/npcs/bear.glb",
+      "bytes": 248200,
+      "tris": 1440,
+      "verts": 3127,
+      "bones": [
+        "Root",
+        "Body",
+        "Neck",
+        "Head",
+        "Jaw",
+        "Leg_FL",
+        "Shin_FL",
+        "Leg_FR",
+        "Shin_FR",
+        "Leg_BL",
+        "Shin_BL",
+        "Leg_BR",
+        "Shin_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.5,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.854,
+        "height": 1.431,
+        "depth": 1.976,
+        "minY": -0.007,
+        "maxY": 1.424
+      },
+      "materials": [
+        "HDOS_Bear"
+      ]
+    },
+    "minotaur": {
+      "path": "/assets/models/npcs/minotaur.glb",
+      "bytes": 353388,
+      "tris": 1834,
+      "verts": 4017,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 0.836,
+        "height": 2.253,
+        "depth": 1.541,
+        "minY": 0,
+        "maxY": 2.253
+      },
+      "materials": [
+        "HDOS_Minotaur_Body",
+        "HDOS_Minotaur_Gold",
+        "HDOS_Minotaur_Metal"
+      ]
+    },
+    "wolf": {
+      "path": "/assets/models/npcs/wolf.glb",
+      "bytes": 176596,
+      "tris": 692,
+      "verts": 1735,
+      "bones": [
+        "Root",
+        "Body",
+        "Neck",
+        "Head",
+        "Jaw",
+        "Tail_1",
+        "Tail_2",
+        "Leg_FL",
+        "Shin_FL",
+        "Leg_FR",
+        "Shin_FR",
+        "Leg_BL",
+        "Shin_BL",
+        "Leg_BR",
+        "Shin_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.5,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.464,
+        "height": 1.049,
+        "depth": 1.977,
+        "minY": 0,
+        "maxY": 1.049
+      },
+      "materials": [
+        "HDOS_Wolf",
+        "HDOS_Wolf_Eyes"
+      ]
+    },
+    "flesh_crawler": {
+      "path": "/assets/models/npcs/flesh_crawler.glb",
+      "bytes": 156520,
+      "tris": 708,
+      "verts": 1799,
+      "bones": [
+        "Root",
+        "Seg1",
+        "Seg2",
+        "Seg3",
+        "Leg_L3",
+        "Leg_R3",
+        "Leg_L2",
+        "Leg_R2",
+        "Head",
+        "Mandible_L",
+        "Mandible_R",
+        "Leg_L1",
+        "Leg_R1"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.8,
+        "death": 1.2,
+        "idle": 1.8,
+        "walk": 0.8
+      },
+      "boundsMeters": {
+        "width": 1.2,
+        "height": 0.755,
+        "depth": 1.789,
+        "minY": -0.005,
+        "maxY": 0.75
+      },
+      "materials": [
+        "HDOS_FleshCrawler"
+      ]
+    },
+    "catablepon": {
+      "path": "/assets/models/npcs/catablepon.glb",
+      "bytes": 162824,
+      "tris": 700,
+      "verts": 1546,
+      "bones": [
+        "Root",
+        "Body",
+        "Neck",
+        "Head",
+        "Tail_1",
+        "Tail_2",
+        "Leg_FL",
+        "Shin_FL",
+        "Leg_FR",
+        "Shin_FR",
+        "Leg_BL",
+        "Shin_BL",
+        "Leg_BR",
+        "Shin_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.5,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.827,
+        "height": 1.383,
+        "depth": 2.227,
+        "minY": 0.007,
+        "maxY": 1.39
+      },
+      "materials": [
+        "HDOS_Catablepon",
+        "HDOS_Catablepon_Eyes"
+      ]
+    },
+    "ankou": {
+      "path": "/assets/models/npcs/ankou.glb",
+      "bytes": 226344,
+      "tris": 840,
+      "verts": 1901,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.615,
+        "height": 1.84,
+        "depth": 0.373,
+        "minY": 0.003,
+        "maxY": 1.842
+      },
+      "materials": [
+        "HDOS_Ankou_Bone",
+        "HDOS_Ankou_Crimson",
+        "HDOS_Ankou_Eyes"
+      ]
+    },
+    "ghost": {
+      "path": "/assets/models/npcs/ghost.glb",
+      "bytes": 103172,
+      "tris": 580,
+      "verts": 789,
+      "bones": [
+        "Root",
+        "Shroud_Mid",
+        "Shroud_Low",
+        "Shroud_Tail",
+        "Chest",
+        "Head",
+        "Arm_L",
+        "Forearm_L",
+        "Arm_R",
+        "Forearm_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.4,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.646,
+        "height": 1.76,
+        "depth": 0.619,
+        "minY": 0.06,
+        "maxY": 1.82
+      },
+      "materials": [
+        "HDOS_Ghost_Hollows",
+        "HDOS_Ghost_Sheet"
+      ]
+    },
+    "hobgoblin": {
+      "path": "/assets/models/npcs/hobgoblin.glb",
+      "bytes": 326896,
+      "tris": 1628,
+      "verts": 3627,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.572,
+        "height": 1.618,
+        "depth": 1.627,
+        "minY": 0,
+        "maxY": 1.618
+      },
+      "materials": [
+        "HDOS_Hobgoblin",
+        "HDOS_Hobgoblin_Metal"
+      ]
+    },
+    "black_knight": {
+      "path": "/assets/models/npcs/black_knight.glb",
+      "bytes": 344240,
+      "tris": 1946,
+      "verts": 3902,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.828,
+        "height": 1.963,
+        "depth": 1.22,
+        "minY": 0,
+        "maxY": 1.963
+      },
+      "materials": [
+        "HDOS_BlackKnight_Cloth",
+        "HDOS_BlackKnight_Plate",
+        "HDOS_BlackKnight_Trim"
+      ]
+    },
+    "ice_warrior": {
+      "path": "/assets/models/npcs/ice_warrior.glb",
+      "bytes": 340984,
+      "tris": 1712,
+      "verts": 3864,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.78,
+        "height": 1.994,
+        "depth": 1.374,
+        "minY": 0,
+        "maxY": 1.994
+      },
+      "materials": [
+        "HDOS_IceWarrior_Body",
+        "HDOS_IceWarrior_Armor",
+        "HDOS_IceWarrior_Glow"
+      ]
+    },
+    "ogress": {
+      "path": "/assets/models/npcs/ogress.glb",
+      "bytes": 388796,
+      "tris": 2006,
+      "verts": 4660,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 1.083,
+        "height": 2.308,
+        "depth": 1.561,
+        "minY": 0,
+        "maxY": 2.308
+      },
+      "materials": [
+        "HDOS_Ogress_Body",
+        "HDOS_Ogress_Metal"
+      ]
+    },
+    "king_black_dragon": {
+      "path": "/assets/models/npcs/king_black_dragon.glb",
+      "bytes": 396380,
+      "tris": 2276,
+      "verts": 4659,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck_C1",
+        "Head_C",
+        "Jaw_C",
+        "Neck_L1",
+        "Head_L",
+        "Jaw_L",
+        "Neck_R1",
+        "Head_R",
+        "Jaw_R",
+        "Wing_L_Upper",
+        "Wing_L_Mid",
+        "Wing_L_Tip",
+        "Wing_R_Upper",
+        "Wing_R_Mid",
+        "Wing_R_Tip",
+        "Leg_FL",
+        "Leg_FR",
+        "Tail_1",
+        "Tail_2",
+        "Tail_3",
+        "Leg_BL",
+        "Leg_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.2,
+        "death": 1.8,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 4.33,
+        "height": 2.608,
+        "depth": 4.017,
+        "minY": 0.005,
+        "maxY": 2.612
+      },
+      "materials": [
+        "HDOS_KBD_WingsHorns",
+        "HDOS_KBD_Scales",
+        "HDOS_KBD_Eyes"
+      ]
+    },
+    "blue_dragon": {
+      "path": "/assets/models/npcs/blue_dragon.glb",
+      "bytes": 301752,
+      "tris": 1600,
+      "verts": 3604,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck_1",
+        "Head",
+        "Jaw",
+        "Wing_L_Upper",
+        "Wing_L_Mid",
+        "Wing_L_Tip",
+        "Wing_R_Upper",
+        "Wing_R_Mid",
+        "Wing_R_Tip",
+        "Leg_FL",
+        "Leg_FR",
+        "Tail_1",
+        "Tail_2",
+        "Tail_3",
+        "Leg_BL",
+        "Leg_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.2,
+        "death": 1.8,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 3.467,
+        "height": 2.144,
+        "depth": 3.244,
+        "minY": 0.004,
+        "maxY": 2.148
+      },
+      "materials": [
+        "HDOS_BlueDragon_Eyes",
+        "HDOS_BlueDragon_Wings",
+        "HDOS_BlueDragon_Scales"
+      ]
+    },
+    "giant_mole": {
+      "path": "/assets/models/npcs/giant_mole.glb",
+      "bytes": 218480,
+      "tris": 1200,
+      "verts": 2916,
+      "bones": [
+        "Root",
+        "Body",
+        "Head",
+        "Nose",
+        "Tail",
+        "Arm_L",
+        "Paw_L",
+        "Arm_R",
+        "Paw_R",
+        "Leg_BL",
+        "Leg_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.5,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 2.335,
+        "height": 1.637,
+        "depth": 2.751,
+        "minY": 0,
+        "maxY": 1.637
+      },
+      "materials": [
+        "HDOS_GiantMole"
+      ]
+    },
+    "cyclops": {
+      "path": "/assets/models/npcs/cyclops.glb",
+      "bytes": 400624,
+      "tris": 2134,
+      "verts": 4853,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 1.093,
+        "height": 2.571,
+        "depth": 1.831,
+        "minY": 0,
+        "maxY": 2.571
+      },
+      "materials": [
+        "HDOS_Cyclops_Body",
+        "HDOS_Cyclops_Metal"
+      ]
+    },
+    "barrows_brother": {
+      "path": "/assets/models/npcs/barrows_brother.glb",
+      "bytes": 337876,
+      "tris": 1818,
+      "verts": 3755,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 0.733,
+        "height": 2.047,
+        "depth": 1.661,
+        "minY": 0,
+        "maxY": 2.047
+      },
+      "materials": [
+        "HDOS_Barrows_Plate",
+        "HDOS_Barrows_Cloth",
+        "HDOS_Barrows_Glow"
+      ]
+    },
+    "hellhound": {
+      "path": "/assets/models/npcs/hellhound.glb",
+      "bytes": 173284,
+      "tris": 744,
+      "verts": 1668,
+      "bones": [
+        "Root",
+        "Body",
+        "Neck",
+        "Head",
+        "Jaw",
+        "Tail_1",
+        "Tail_2",
+        "Leg_FL",
+        "Shin_FL",
+        "Leg_FR",
+        "Shin_FR",
+        "Leg_BL",
+        "Shin_BL",
+        "Leg_BR",
+        "Shin_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.5,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.627,
+        "height": 1.332,
+        "depth": 2.561,
+        "minY": 0,
+        "maxY": 1.332
+      },
+      "materials": [
+        "HDOS_Hellhound_Body",
+        "HDOS_Hellhound_Embers"
+      ]
+    },
+    "tztok_jad": {
+      "path": "/assets/models/npcs/tztok_jad.glb",
+      "bytes": 296612,
+      "tris": 1560,
+      "verts": 3628,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Jaw",
+        "Arm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Arm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Tail_1",
+        "Tail_2",
+        "Leg_BL",
+        "Shin_BL",
+        "Leg_BR",
+        "Shin_BR"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.2,
+        "death": 1.8,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 2.665,
+        "height": 3.157,
+        "depth": 4.103,
+        "minY": 0.006,
+        "maxY": 3.163
+      },
+      "materials": [
+        "HDOS_Jad_Horns",
+        "HDOS_Jad_Lava",
+        "HDOS_Jad_Obsidian"
+      ]
+    },
+    "general_graardor": {
+      "path": "/assets/models/npcs/general_graardor.glb",
+      "bytes": 426556,
+      "tris": 2288,
+      "verts": 5270,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 1.0,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 1.627,
+        "height": 3.034,
+        "depth": 0.902,
+        "minY": 0,
+        "maxY": 3.034
+      },
+      "materials": [
+        "HDOS_Graardor_Armor",
+        "HDOS_Graardor_Body",
+        "HDOS_Graardor_Eyes"
+      ]
+    },
+    "abyssal_demon": {
+      "path": "/assets/models/npcs/abyssal_demon.glb",
+      "bytes": 347552,
+      "tris": 1832,
+      "verts": 3868,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R",
+        "Tail_1",
+        "Tail_2"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.2
+      },
+      "boundsMeters": {
+        "width": 0.699,
+        "height": 2.471,
+        "depth": 1.465,
+        "minY": 0,
+        "maxY": 2.471
+      },
+      "materials": [
+        "HDOS_Abyssal_Scales",
+        "HDOS_Abyssal_Eyes"
+      ]
+    },
+    "gargoyle": {
+      "path": "/assets/models/npcs/gargoyle.glb",
+      "bytes": 370132,
+      "tris": 1792,
+      "verts": 4034,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Wing_L_Upper",
+        "Wing_L_Tip",
+        "Wing_R_Upper",
+        "Wing_R_Tip",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ],
+      "clipDurationsSec": {
+        "attack": 0.9,
+        "death": 1.6,
+        "idle": 2.4,
+        "walk": 1.4
+      },
+      "boundsMeters": {
+        "width": 2.735,
+        "height": 2.209,
+        "depth": 1.025,
+        "minY": 0,
+        "maxY": 2.209
+      },
+      "materials": [
+        "HDOS_Gargoyle_Eyes",
+        "HDOS_Gargoyle_Stone"
+      ]
+    }
+  }
+}

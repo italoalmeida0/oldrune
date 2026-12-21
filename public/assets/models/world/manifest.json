@@ -1,0 +1,2667 @@
+{
+  "version": 2,
+  "style": "HDOS_2008_2010_PBR",
+  "generator": "tools/blender/build_world_assets.py (Blender 4.5.9 LTS, 38-deg AutoSmooth + Multi-Slot PBR)",
+  "coordinateSystem": "glTF_Y_UP (1 unit = 1.0m = 1 OSRS tile; 1 plane = 2.80m)",
+  "materialPipeline": "HDOS Smooth PBR Vertex-Color (BYTE_COLOR CORNER color_srgb, Roughness 0.24-0.88, Metallic 0.0-0.84, hue-accurate Emission)",
+  "count": 91,
+  "models": {
+    "tree_regular": {
+      "file": "tree_regular.glb",
+      "path": "/assets/models/world/tree_regular.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.4175,
+        -0.031,
+        -1.1569
+      ],
+      "boundsMax": [
+        1.5541,
+        3.9852,
+        1.3531
+      ],
+      "size": [
+        2.9716,
+        4.0162,
+        2.51
+      ],
+      "triangles": 724,
+      "vertices": 1655,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 66152
+    },
+    "tree_oak": {
+      "file": "tree_oak.glb",
+      "path": "/assets/models/world/tree_oak.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.8308,
+        -0.0528,
+        -1.7377
+      ],
+      "boundsMax": [
+        1.8376,
+        4.3435,
+        1.6836
+      ],
+      "size": [
+        3.6684,
+        4.3963,
+        3.4213
+      ],
+      "triangles": 924,
+      "vertices": 2154,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 85308
+    },
+    "tree_willow": {
+      "file": "tree_willow.glb",
+      "path": "/assets/models/world/tree_willow.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.5384,
+        -0.0927,
+        -1.5518
+      ],
+      "boundsMax": [
+        1.5353,
+        4.0163,
+        1.4183
+      ],
+      "size": [
+        3.0737,
+        4.109,
+        2.9701
+      ],
+      "triangles": 1150,
+      "vertices": 2343,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 93464
+    },
+    "tree_yew": {
+      "file": "tree_yew.glb",
+      "path": "/assets/models/world/tree_yew.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -2.1089,
+        -0.0471,
+        -2.0924
+      ],
+      "boundsMax": [
+        2.19,
+        5.2845,
+        2.1817
+      ],
+      "size": [
+        4.2989,
+        5.3316,
+        4.2741
+      ],
+      "triangles": 1216,
+      "vertices": 2830,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 111400
+    },
+    "tree_dead": {
+      "file": "tree_dead.glb",
+      "path": "/assets/models/world/tree_dead.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.9521,
+        -0.0462,
+        -0.5528
+      ],
+      "boundsMax": [
+        0.9728,
+        3.2055,
+        0.9541
+      ],
+      "size": [
+        1.9249,
+        3.2517,
+        1.5069
+      ],
+      "triangles": 432,
+      "vertices": 796,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 32532
+    },
+    "tree_palm": {
+      "file": "tree_palm.glb",
+      "path": "/assets/models/world/tree_palm.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.3638,
+        -0.0818,
+        -1.8475
+      ],
+      "boundsMax": [
+        2.1424,
+        4.8901,
+        1.5907
+      ],
+      "size": [
+        3.5062,
+        4.9719,
+        3.4382
+      ],
+      "triangles": 1164,
+      "vertices": 2224,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 89276
+    },
+    "tree_banana": {
+      "file": "tree_banana.glb",
+      "path": "/assets/models/world/tree_banana.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.1463,
+        -0.0633,
+        -1.2148
+      ],
+      "boundsMax": [
+        1.5308,
+        2.9566,
+        1.376
+      ],
+      "size": [
+        2.6771,
+        3.0199,
+        2.5908
+      ],
+      "triangles": 1096,
+      "vertices": 2019,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage",
+        "HDOS_Polished"
+      ],
+      "bytes": 82480
+    },
+    "tree_stump": {
+      "file": "tree_stump.glb",
+      "path": "/assets/models/world/tree_stump.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.6267,
+        -0.0338,
+        -0.6613
+      ],
+      "boundsMax": [
+        0.632,
+        0.484,
+        0.5487
+      ],
+      "size": [
+        1.2587,
+        0.5178,
+        1.21
+      ],
+      "triangles": 410,
+      "vertices": 731,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 30064
+    },
+    "rock_empty": {
+      "file": "rock_empty.glb",
+      "path": "/assets/models/world/rock_empty.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4667,
+        0,
+        -0.4284
+      ],
+      "boundsMax": [
+        0.4477,
+        0.7674,
+        0.4446
+      ],
+      "size": [
+        0.9144,
+        0.7674,
+        0.873
+      ],
+      "triangles": 100,
+      "vertices": 268,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Stone"
+      ],
+      "bytes": 11516
+    },
+    "rock_clay": {
+      "file": "rock_clay.glb",
+      "path": "/assets/models/world/rock_clay.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4943,
+        0,
+        -0.4432
+      ],
+      "boundsMax": [
+        0.5252,
+        0.8007,
+        0.5412
+      ],
+      "size": [
+        1.0195,
+        0.8007,
+        0.9844
+      ],
+      "triangles": 220,
+      "vertices": 632,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Stone"
+      ],
+      "bytes": 25340
+    },
+    "rock_copper": {
+      "file": "rock_copper.glb",
+      "path": "/assets/models/world/rock_copper.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.5084,
+        0,
+        -0.443
+      ],
+      "boundsMax": [
+        0.4888,
+        0.7957,
+        0.4779
+      ],
+      "size": [
+        0.9972,
+        0.7957,
+        0.9209
+      ],
+      "triangles": 220,
+      "vertices": 635,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 26448
+    },
+    "rock_tin": {
+      "file": "rock_tin.glb",
+      "path": "/assets/models/world/rock_tin.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.458,
+        0,
+        -0.4802
+      ],
+      "boundsMax": [
+        0.5489,
+        0.8146,
+        0.4805
+      ],
+      "size": [
+        1.0069,
+        0.8146,
+        0.9607
+      ],
+      "triangles": 220,
+      "vertices": 632,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 26328
+    },
+    "rock_iron": {
+      "file": "rock_iron.glb",
+      "path": "/assets/models/world/rock_iron.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4691,
+        0,
+        -0.5188
+      ],
+      "boundsMax": [
+        0.5075,
+        0.8543,
+        0.4836
+      ],
+      "size": [
+        0.9766,
+        0.8543,
+        1.0024
+      ],
+      "triangles": 220,
+      "vertices": 616,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 25752
+    },
+    "rock_coal": {
+      "file": "rock_coal.glb",
+      "path": "/assets/models/world/rock_coal.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4811,
+        0,
+        -0.4173
+      ],
+      "boundsMax": [
+        0.5337,
+        0.8773,
+        0.4859
+      ],
+      "size": [
+        1.0148,
+        0.8773,
+        0.9032
+      ],
+      "triangles": 220,
+      "vertices": 627,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Stone"
+      ],
+      "bytes": 25160
+    },
+    "rock_silver": {
+      "file": "rock_silver.glb",
+      "path": "/assets/models/world/rock_silver.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4693,
+        0,
+        -0.4154
+      ],
+      "boundsMax": [
+        0.5173,
+        0.8117,
+        0.4829
+      ],
+      "size": [
+        0.9866,
+        0.8117,
+        0.8983
+      ],
+      "triangles": 220,
+      "vertices": 635,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 26448
+    },
+    "rock_gold": {
+      "file": "rock_gold.glb",
+      "path": "/assets/models/world/rock_gold.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.5199,
+        0,
+        -0.4193
+      ],
+      "boundsMax": [
+        0.5005,
+        0.8354,
+        0.513
+      ],
+      "size": [
+        1.0204,
+        0.8354,
+        0.9323
+      ],
+      "triangles": 220,
+      "vertices": 634,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 26408
+    },
+    "rock_mithril": {
+      "file": "rock_mithril.glb",
+      "path": "/assets/models/world/rock_mithril.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.5432,
+        0,
+        -0.4355
+      ],
+      "boundsMax": [
+        0.5139,
+        0.8252,
+        0.4968
+      ],
+      "size": [
+        1.0571,
+        0.8252,
+        0.9323
+      ],
+      "triangles": 220,
+      "vertices": 630,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 26264
+    },
+    "rock_adamant": {
+      "file": "rock_adamant.glb",
+      "path": "/assets/models/world/rock_adamant.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4657,
+        0,
+        -0.4353
+      ],
+      "boundsMax": [
+        0.5126,
+        0.8833,
+        0.5162
+      ],
+      "size": [
+        0.9783,
+        0.8833,
+        0.9515
+      ],
+      "triangles": 220,
+      "vertices": 623,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 26012
+    },
+    "rock_runite": {
+      "file": "rock_runite.glb",
+      "path": "/assets/models/world/rock_runite.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.455,
+        0,
+        -0.4721
+      ],
+      "boundsMax": [
+        0.559,
+        0.797,
+        0.5076
+      ],
+      "size": [
+        1.014,
+        0.797,
+        0.9797
+      ],
+      "triangles": 220,
+      "vertices": 633,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 26372
+    },
+    "rock_rune_essence": {
+      "file": "rock_rune_essence.glb",
+      "path": "/assets/models/world/rock_rune_essence.glb",
+      "category": "mining",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.5005,
+        0,
+        -0.4185
+      ],
+      "boundsMax": [
+        0.5049,
+        0.8951,
+        0.5005
+      ],
+      "size": [
+        1.0054,
+        0.8951,
+        0.919
+      ],
+      "triangles": 200,
+      "vertices": 586,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Polished"
+      ],
+      "bytes": 23640
+    },
+    "rock_boulder": {
+      "file": "rock_boulder.glb",
+      "path": "/assets/models/world/rock_boulder.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.7123,
+        0,
+        -0.5426
+      ],
+      "boundsMax": [
+        0.7812,
+        0.8546,
+        0.5339
+      ],
+      "size": [
+        1.4935,
+        0.8546,
+        1.0765
+      ],
+      "triangles": 280,
+      "vertices": 769,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Foliage"
+      ],
+      "bytes": 31568
+    },
+    "bush": {
+      "file": "bush.glb",
+      "path": "/assets/models/world/bush.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.6051,
+        0.0421,
+        -0.5735
+      ],
+      "boundsMax": [
+        0.6093,
+        0.7244,
+        0.4889
+      ],
+      "size": [
+        1.2144,
+        0.6823,
+        1.0624
+      ],
+      "triangles": 440,
+      "vertices": 1192,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Foliage",
+        "HDOS_Polished"
+      ],
+      "bytes": 47828
+    },
+    "hedge": {
+      "file": "hedge.glb",
+      "path": "/assets/models/world/hedge.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.6785,
+        0.02,
+        -0.5472
+      ],
+      "boundsMax": [
+        0.6679,
+        1.1647,
+        0.539
+      ],
+      "size": [
+        1.3464,
+        1.1447,
+        1.0862
+      ],
+      "triangles": 644,
+      "vertices": 1699,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Foliage"
+      ],
+      "bytes": 66316
+    },
+    "flowerbed_ring": {
+      "file": "flowerbed_ring.glb",
+      "path": "/assets/models/world/flowerbed_ring.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.96,
+        0,
+        -0.96
+      ],
+      "boundsMax": [
+        0.96,
+        0.8027,
+        0.96
+      ],
+      "size": [
+        1.92,
+        0.8027,
+        1.92
+      ],
+      "triangles": 1260,
+      "vertices": 2690,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Foliage"
+      ],
+      "bytes": 106628
+    },
+    "wheat": {
+      "file": "wheat.glb",
+      "path": "/assets/models/world/wheat.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.7021,
+        -0.0032,
+        -0.6719
+      ],
+      "boundsMax": [
+        0.6859,
+        1.261,
+        0.6866
+      ],
+      "size": [
+        1.388,
+        1.2642,
+        1.3585
+      ],
+      "triangles": 1040,
+      "vertices": 2070,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Foliage"
+      ],
+      "bytes": 82052
+    },
+    "reeds": {
+      "file": "reeds.glb",
+      "path": "/assets/models/world/reeds.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4344,
+        -0.0035,
+        -0.4747
+      ],
+      "boundsMax": [
+        0.4555,
+        1.2101,
+        0.4638
+      ],
+      "size": [
+        0.8899,
+        1.2136,
+        0.9385
+      ],
+      "triangles": 456,
+      "vertices": 842,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Foliage",
+        "HDOS_Wood"
+      ],
+      "bytes": 35256
+    },
+    "flowers": {
+      "file": "flowers.glb",
+      "path": "/assets/models/world/flowers.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.3233,
+        -0.0021,
+        -0.359
+      ],
+      "boundsMax": [
+        0.3495,
+        0.29,
+        0.343
+      ],
+      "size": [
+        0.6728,
+        0.2921,
+        0.702
+      ],
+      "triangles": 696,
+      "vertices": 1375,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Foliage"
+      ],
+      "bytes": 54976
+    },
+    "mushroom": {
+      "file": "mushroom.glb",
+      "path": "/assets/models/world/mushroom.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4,
+        -0.0148,
+        -0.32
+      ],
+      "boundsMax": [
+        0.46,
+        0.47,
+        0.31
+      ],
+      "size": [
+        0.86,
+        0.4848,
+        0.63
+      ],
+      "triangles": 624,
+      "vertices": 1122,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Polished"
+      ],
+      "bytes": 46416
+    },
+    "cactus": {
+      "file": "cactus.glb",
+      "path": "/assets/models/world/cactus.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.5297,
+        -0.0069,
+        -0.2
+      ],
+      "boundsMax": [
+        0.5996,
+        1.8913,
+        0.2
+      ],
+      "size": [
+        1.1293,
+        1.8982,
+        0.4
+      ],
+      "triangles": 268,
+      "vertices": 512,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Foliage",
+        "HDOS_Stone"
+      ],
+      "bytes": 22252
+    },
+    "log_balance": {
+      "file": "log_balance.glb",
+      "path": "/assets/models/world/log_balance.glb",
+      "category": "agility",
+      "pivot": "ground_center_x_aligned",
+      "boundsMin": [
+        -1.6091,
+        -0.0364,
+        -0.3336
+      ],
+      "boundsMax": [
+        1.62,
+        0.6059,
+        0.3077
+      ],
+      "size": [
+        3.2291,
+        0.6423,
+        0.6413
+      ],
+      "triangles": 308,
+      "vertices": 571,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 24624
+    },
+    "spiral_stairs": {
+      "file": "spiral_stairs.glb",
+      "path": "/assets/models/world/spiral_stairs.glb",
+      "category": "architecture",
+      "pivot": "ground_center_2.80m_rise",
+      "boundsMin": [
+        -0.9646,
+        0,
+        -0.9646
+      ],
+      "boundsMax": [
+        0.96,
+        3.5761,
+        0.9646
+      ],
+      "size": [
+        1.9246,
+        3.5761,
+        1.9292
+      ],
+      "triangles": 1036,
+      "vertices": 2058,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 82580
+    },
+    "ladder": {
+      "file": "ladder.glb",
+      "path": "/assets/models/world/ladder.glb",
+      "category": "architecture",
+      "pivot": "ground_center_2.80m_rise",
+      "boundsMin": [
+        -0.336,
+        0,
+        -0.049
+      ],
+      "boundsMax": [
+        0.336,
+        2.8,
+        0.049
+      ],
+      "size": [
+        0.672,
+        2.8,
+        0.098
+      ],
+      "triangles": 556,
+      "vertices": 1042,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 43100
+    },
+    "trapdoor_closed": {
+      "file": "trapdoor_closed.glb",
+      "path": "/assets/models/world/trapdoor_closed.glb",
+      "category": "architecture",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.51,
+        0,
+        -0.51
+      ],
+      "boundsMax": [
+        0.51,
+        0.135,
+        0.51
+      ],
+      "size": [
+        1.02,
+        0.135,
+        1.02
+      ],
+      "triangles": 356,
+      "vertices": 731,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 31652
+    },
+    "trapdoor_open": {
+      "file": "trapdoor_open.glb",
+      "path": "/assets/models/world/trapdoor_open.glb",
+      "category": "architecture",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.52,
+        0,
+        -0.52
+      ],
+      "boundsMax": [
+        0.52,
+        0.9033,
+        0.6194
+      ],
+      "size": [
+        1.04,
+        0.9033,
+        1.1394
+      ],
+      "triangles": 480,
+      "vertices": 969,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 40956
+    },
+    "door_wood": {
+      "file": "door_wood.glb",
+      "path": "/assets/models/world/door_wood.glb",
+      "category": "door",
+      "pivot": "hinge_origin_extends_posX_0.14m_thick",
+      "boundsMin": [
+        -0.032,
+        0,
+        -0.08
+      ],
+      "boundsMax": [
+        0.876,
+        2.08,
+        0.08
+      ],
+      "size": [
+        0.908,
+        2.08,
+        0.16
+      ],
+      "triangles": 532,
+      "vertices": 1070,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 44956
+    },
+    "gate_wood": {
+      "file": "gate_wood.glb",
+      "path": "/assets/models/world/gate_wood.glb",
+      "category": "door",
+      "pivot": "hinge_origin_extends_posX",
+      "boundsMin": [
+        0,
+        0,
+        -0.0575
+      ],
+      "boundsMax": [
+        0.955,
+        1.15,
+        0.0575
+      ],
+      "size": [
+        0.955,
+        1.15,
+        0.115
+      ],
+      "triangles": 420,
+      "vertices": 854,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 35504
+    },
+    "gate_iron": {
+      "file": "gate_iron.glb",
+      "path": "/assets/models/world/gate_iron.glb",
+      "category": "door",
+      "pivot": "hinge_origin_extends_posX",
+      "boundsMin": [
+        0,
+        0,
+        -0.05
+      ],
+      "boundsMax": [
+        0.96,
+        2.3,
+        0.05
+      ],
+      "size": [
+        0.96,
+        2.3,
+        0.1
+      ],
+      "triangles": 424,
+      "vertices": 847,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 34356
+    },
+    "portcullis": {
+      "file": "portcullis.glb",
+      "path": "/assets/models/world/portcullis.glb",
+      "category": "architecture",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.1,
+        0,
+        -0.0875
+      ],
+      "boundsMax": [
+        1.1,
+        2.55,
+        0.0875
+      ],
+      "size": [
+        2.2,
+        2.55,
+        0.175
+      ],
+      "triangles": 928,
+      "vertices": 1828,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 73644
+    },
+    "pillar_stone": {
+      "file": "pillar_stone.glb",
+      "path": "/assets/models/world/pillar_stone.glb",
+      "category": "architecture",
+      "pivot": "ground_center_2.80m_height",
+      "boundsMin": [
+        -0.38,
+        0,
+        -0.38
+      ],
+      "boundsMax": [
+        0.38,
+        2.62,
+        0.38
+      ],
+      "size": [
+        0.76,
+        2.62,
+        0.76
+      ],
+      "triangles": 292,
+      "vertices": 520,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 22736
+    },
+    "fence_wood": {
+      "file": "fence_wood.glb",
+      "path": "/assets/models/world/fence_wood.glb",
+      "category": "architecture",
+      "pivot": "ground_center_x_aligned",
+      "boundsMin": [
+        -0.51,
+        0,
+        -0.0499
+      ],
+      "boundsMax": [
+        0.51,
+        1.04,
+        0.0499
+      ],
+      "size": [
+        1.02,
+        1.04,
+        0.0998
+      ],
+      "triangles": 176,
+      "vertices": 359,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 15248
+    },
+    "wilderness_ditch": {
+      "file": "wilderness_ditch.glb",
+      "path": "/assets/models/world/wilderness_ditch.glb",
+      "category": "architecture",
+      "pivot": "ground_center_x_aligned",
+      "boundsMin": [
+        -1.5837,
+        -0.0107,
+        -0.9539
+      ],
+      "boundsMax": [
+        1.5684,
+        0.7223,
+        0.947
+      ],
+      "size": [
+        3.1521,
+        0.733,
+        1.9009
+      ],
+      "triangles": 336,
+      "vertices": 847,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Emit_Fire"
+      ],
+      "bytes": 35816
+    },
+    "castle_fountain": {
+      "file": "castle_fountain.glb",
+      "path": "/assets/models/world/castle_fountain.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.26,
+        0,
+        -1.26
+      ],
+      "boundsMax": [
+        1.26,
+        1.92,
+        1.26
+      ],
+      "size": [
+        2.52,
+        1.92,
+        2.52
+      ],
+      "triangles": 1020,
+      "vertices": 1946,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 79444
+    },
+    "windmill_sails": {
+      "file": "windmill_sails.glb",
+      "path": "/assets/models/world/windmill_sails.glb",
+      "category": "landmark",
+      "pivot": "axle_origin_center_rotZ",
+      "boundsMin": [
+        -3.55,
+        -3.55,
+        -0.24
+      ],
+      "boundsMax": [
+        3.55,
+        3.55,
+        0.65
+      ],
+      "size": [
+        7.1,
+        7.1,
+        0.89
+      ],
+      "triangles": 784,
+      "vertices": 1515,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 61532
+    },
+    "ge_pillar": {
+      "file": "ge_pillar.glb",
+      "path": "/assets/models/world/ge_pillar.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.84,
+        0,
+        -0.84
+      ],
+      "boundsMax": [
+        0.84,
+        4.62,
+        0.84
+      ],
+      "size": [
+        1.68,
+        4.62,
+        1.68
+      ],
+      "triangles": 804,
+      "vertices": 1435,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Polished",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Iron",
+        "HDOS_Emit_Cyan",
+        "HDOS_Emit_Gold"
+      ],
+      "bytes": 61508
+    },
+    "ge_booth": {
+      "file": "ge_booth.glb",
+      "path": "/assets/models/world/ge_booth.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.73,
+        0,
+        -0.46
+      ],
+      "boundsMax": [
+        0.73,
+        1.445,
+        0.46
+      ],
+      "size": [
+        1.46,
+        1.445,
+        0.92
+      ],
+      "triangles": 384,
+      "vertices": 776,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Polished",
+        "HDOS_Wood",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 33496
+    },
+    "air_altar": {
+      "file": "air_altar.glb",
+      "path": "/assets/models/world/air_altar.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.12,
+        0,
+        -1.12
+      ],
+      "boundsMax": [
+        1.12,
+        2.12,
+        1.12
+      ],
+      "size": [
+        2.24,
+        2.12,
+        2.24
+      ],
+      "triangles": 404,
+      "vertices": 727,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Cyan"
+      ],
+      "bytes": 30948
+    },
+    "mysterious_ruins": {
+      "file": "mysterious_ruins.glb",
+      "path": "/assets/models/world/mysterious_ruins.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.55,
+        0,
+        -1.55
+      ],
+      "boundsMax": [
+        1.55,
+        2.7805,
+        1.55
+      ],
+      "size": [
+        3.1,
+        2.7805,
+        3.1
+      ],
+      "triangles": 228,
+      "vertices": 481,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Cyan",
+        "HDOS_Foliage"
+      ],
+      "bytes": 21972
+    },
+    "stained_window": {
+      "file": "stained_window.glb",
+      "path": "/assets/models/world/stained_window.glb",
+      "category": "architecture",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.59,
+        0,
+        -0.11
+      ],
+      "boundsMax": [
+        0.59,
+        2.27,
+        0.11
+      ],
+      "size": [
+        1.18,
+        2.27,
+        0.22
+      ],
+      "triangles": 348,
+      "vertices": 700,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron",
+        "HDOS_Polished"
+      ],
+      "bytes": 30556
+    },
+    "rowboat": {
+      "file": "rowboat.glb",
+      "path": "/assets/models/world/rowboat.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.2932,
+        0,
+        -0.6
+      ],
+      "boundsMax": [
+        1.32,
+        0.68,
+        0.6
+      ],
+      "size": [
+        2.6132,
+        0.68,
+        1.2
+      ],
+      "triangles": 328,
+      "vertices": 650,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 26628
+    },
+    "sailing_ship": {
+      "file": "sailing_ship.glb",
+      "path": "/assets/models/world/sailing_ship.glb",
+      "category": "landmark",
+      "pivot": "waterline_center_x_aligned",
+      "boundsMin": [
+        -3.61,
+        0,
+        -1.596
+      ],
+      "boundsMax": [
+        5.5686,
+        6.25,
+        1.596
+      ],
+      "size": [
+        9.1786,
+        6.25,
+        3.192
+      ],
+      "triangles": 1494,
+      "vertices": 2640,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Polished"
+      ],
+      "bytes": 106260
+    },
+    "goblin_hut": {
+      "file": "goblin_hut.glb",
+      "path": "/assets/models/world/goblin_hut.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -1.7897,
+        -0.0025,
+        -1.62
+      ],
+      "boundsMax": [
+        1.7897,
+        2.69,
+        1.62
+      ],
+      "size": [
+        3.5794,
+        2.6925,
+        3.24
+      ],
+      "triangles": 654,
+      "vertices": 1233,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Foliage",
+        "HDOS_Emit_Fire"
+      ],
+      "bytes": 52548
+    },
+    "toll_gate": {
+      "file": "toll_gate.glb",
+      "path": "/assets/models/world/toll_gate.glb",
+      "category": "landmark",
+      "pivot": "ground_center_2tile_span",
+      "boundsMin": [
+        -1.37,
+        0,
+        -0.29
+      ],
+      "boundsMax": [
+        1.37,
+        3.25,
+        0.29
+      ],
+      "size": [
+        2.74,
+        3.25,
+        0.58
+      ],
+      "triangles": 900,
+      "vertices": 1835,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 76620
+    },
+    "well": {
+      "file": "well.glb",
+      "path": "/assets/models/world/well.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.89,
+        0,
+        -0.9198
+      ],
+      "boundsMax": [
+        0.98,
+        2.55,
+        0.9198
+      ],
+      "size": [
+        1.87,
+        2.55,
+        1.8396
+      ],
+      "triangles": 588,
+      "vertices": 1056,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 45720
+    },
+    "cannon": {
+      "file": "cannon.glb",
+      "path": "/assets/models/world/cannon.glb",
+      "category": "landmark",
+      "pivot": "ground_center_aim_posX",
+      "boundsMin": [
+        -0.7,
+        -0.02,
+        -0.45
+      ],
+      "boundsMax": [
+        0.7184,
+        0.9644,
+        0.6092
+      ],
+      "size": [
+        1.4184,
+        0.9844,
+        1.0592
+      ],
+      "triangles": 1352,
+      "vertices": 2455,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 99756
+    },
+    "statue_knight": {
+      "file": "statue_knight.glb",
+      "path": "/assets/models/world/statue_knight.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.5503,
+        0,
+        -0.47
+      ],
+      "boundsMax": [
+        0.47,
+        2.32,
+        0.47
+      ],
+      "size": [
+        1.0203,
+        2.32,
+        0.94
+      ],
+      "triangles": 856,
+      "vertices": 1819,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 73896
+    },
+    "banner_wall": {
+      "file": "banner_wall.glb",
+      "path": "/assets/models/world/banner_wall.glb",
+      "category": "architecture",
+      "pivot": "wall_mount_origin",
+      "boundsMin": [
+        -0.5482,
+        0.04,
+        -0.0482
+      ],
+      "boundsMax": [
+        0.5495,
+        1.6149,
+        0.0472
+      ],
+      "size": [
+        1.0977,
+        1.5749,
+        0.0954
+      ],
+      "triangles": 120,
+      "vertices": 270,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Metal_Gold",
+        "HDOS_Wood"
+      ],
+      "bytes": 12716
+    },
+    "castle_tower_flag": {
+      "file": "castle_tower_flag.glb",
+      "path": "/assets/models/world/castle_tower_flag.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.24,
+        0,
+        -0.24
+      ],
+      "boundsMax": [
+        1.52,
+        3.8579,
+        0.24
+      ],
+      "size": [
+        1.76,
+        3.8579,
+        0.48
+      ],
+      "triangles": 216,
+      "vertices": 459,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 21020
+    },
+    "furnace": {
+      "file": "furnace.glb",
+      "path": "/assets/models/world/furnace.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.82,
+        0,
+        -0.77
+      ],
+      "boundsMax": [
+        1.1468,
+        2.31,
+        0.83
+      ],
+      "size": [
+        1.9668,
+        2.31,
+        1.6
+      ],
+      "triangles": 672,
+      "vertices": 1180,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Fire",
+        "HDOS_Metal_Iron",
+        "HDOS_Wood"
+      ],
+      "bytes": 50804
+    },
+    "anvil": {
+      "file": "anvil.glb",
+      "path": "/assets/models/world/anvil.glb",
+      "category": "station",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.37,
+        0,
+        -0.34
+      ],
+      "boundsMax": [
+        0.5408,
+        0.9498,
+        0.34
+      ],
+      "size": [
+        0.9108,
+        0.9498,
+        0.68
+      ],
+      "triangles": 312,
+      "vertices": 574,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 24784
+    },
+    "cooking_range": {
+      "file": "cooking_range.glb",
+      "path": "/assets/models/world/cooking_range.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.73,
+        0,
+        -0.47
+      ],
+      "boundsMax": [
+        0.73,
+        1.98,
+        0.51
+      ],
+      "size": [
+        1.46,
+        1.98,
+        0.98
+      ],
+      "triangles": 512,
+      "vertices": 930,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Metal_Iron",
+        "HDOS_Emit_Fire",
+        "HDOS_Metal_Gold",
+        "HDOS_Polished",
+        "HDOS_Wood"
+      ],
+      "bytes": 41700
+    },
+    "spinning_wheel": {
+      "file": "spinning_wheel.glb",
+      "path": "/assets/models/world/spinning_wheel.glb",
+      "category": "station",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.588,
+        -0.0102,
+        -0.2511
+      ],
+      "boundsMax": [
+        0.5771,
+        1.2831,
+        0.2511
+      ],
+      "size": [
+        1.1651,
+        1.2933,
+        0.5022
+      ],
+      "triangles": 876,
+      "vertices": 1732,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 69872
+    },
+    "bank_booth": {
+      "file": "bank_booth.glb",
+      "path": "/assets/models/world/bank_booth.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.52,
+        0,
+        -0.49
+      ],
+      "boundsMax": [
+        0.52,
+        2.21,
+        0.49
+      ],
+      "size": [
+        1.04,
+        2.21,
+        0.98
+      ],
+      "triangles": 472,
+      "vertices": 897,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 38312
+    },
+    "bank_chest": {
+      "file": "bank_chest.glb",
+      "path": "/assets/models/world/bank_chest.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.4776,
+        -0.01,
+        -0.31
+      ],
+      "boundsMax": [
+        0.4776,
+        0.79,
+        0.34
+      ],
+      "size": [
+        0.9552,
+        0.8,
+        0.65
+      ],
+      "triangles": 396,
+      "vertices": 735,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 32100
+    },
+    "church_altar": {
+      "file": "church_altar.glb",
+      "path": "/assets/models/world/church_altar.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.96,
+        0,
+        -0.48
+      ],
+      "boundsMax": [
+        0.96,
+        1.64,
+        0.495
+      ],
+      "size": [
+        1.92,
+        1.64,
+        0.975
+      ],
+      "triangles": 596,
+      "vertices": 1061,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Emit_Fire"
+      ],
+      "bytes": 46084
+    },
+    "market_stall_bakery": {
+      "file": "market_stall_bakery.glb",
+      "path": "/assets/models/world/market_stall_bakery.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.978,
+        0,
+        -0.6298
+      ],
+      "boundsMax": [
+        0.978,
+        2.2876,
+        0.6325
+      ],
+      "size": [
+        1.956,
+        2.2876,
+        1.2623
+      ],
+      "triangles": 1024,
+      "vertices": 2163,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Polished"
+      ],
+      "bytes": 86296
+    },
+    "market_stall_silk": {
+      "file": "market_stall_silk.glb",
+      "path": "/assets/models/world/market_stall_silk.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.978,
+        0,
+        -0.6298
+      ],
+      "boundsMax": [
+        0.978,
+        2.2876,
+        0.6325
+      ],
+      "size": [
+        1.956,
+        2.2876,
+        1.2623
+      ],
+      "triangles": 796,
+      "vertices": 1520,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 60784
+    },
+    "market_stall_tea": {
+      "file": "market_stall_tea.glb",
+      "path": "/assets/models/world/market_stall_tea.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.978,
+        0,
+        -0.6298
+      ],
+      "boundsMax": [
+        0.978,
+        2.2876,
+        0.6325
+      ],
+      "size": [
+        1.956,
+        2.2876,
+        1.2623
+      ],
+      "triangles": 1068,
+      "vertices": 2019,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Polished"
+      ],
+      "bytes": 81372
+    },
+    "campfire": {
+      "file": "campfire.glb",
+      "path": "/assets/models/world/campfire.glb",
+      "category": "station",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4765,
+        -0.009,
+        -0.4705
+      ],
+      "boundsMax": [
+        0.4939,
+        0.7804,
+        0.4615
+      ],
+      "size": [
+        0.9704,
+        0.7894,
+        0.932
+      ],
+      "triangles": 628,
+      "vertices": 1095,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Fire",
+        "HDOS_Wood"
+      ],
+      "bytes": 46500
+    },
+    "fireplace": {
+      "file": "fireplace.glb",
+      "path": "/assets/models/world/fireplace.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.83,
+        0,
+        -0.37
+      ],
+      "boundsMax": [
+        0.83,
+        2.26,
+        0.49
+      ],
+      "size": [
+        1.66,
+        2.26,
+        0.86
+      ],
+      "triangles": 534,
+      "vertices": 885,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Emit_Fire"
+      ],
+      "bytes": 39360
+    },
+    "bookcase": {
+      "file": "bookcase.glb",
+      "path": "/assets/models/world/bookcase.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.61,
+        0,
+        -0.23
+      ],
+      "boundsMax": [
+        0.61,
+        2.07,
+        0.23
+      ],
+      "size": [
+        1.22,
+        2.07,
+        0.46
+      ],
+      "triangles": 880,
+      "vertices": 1768,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 70200
+    },
+    "chair": {
+      "file": "chair.glb",
+      "path": "/assets/models/world/chair.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.25,
+        0,
+        -0.244
+      ],
+      "boundsMax": [
+        0.25,
+        1,
+        0.24
+      ],
+      "size": [
+        0.5,
+        1,
+        0.484
+      ],
+      "triangles": 388,
+      "vertices": 787,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 31876
+    },
+    "throne": {
+      "file": "throne.glb",
+      "path": "/assets/models/world/throne.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.53,
+        0,
+        -0.44
+      ],
+      "boundsMax": [
+        0.53,
+        2.14,
+        0.44
+      ],
+      "size": [
+        1.06,
+        2.14,
+        0.88
+      ],
+      "triangles": 572,
+      "vertices": 1115,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 45828
+    },
+    "pew": {
+      "file": "pew.glb",
+      "path": "/assets/models/world/pew.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -1.01,
+        0,
+        -0.2987
+      ],
+      "boundsMax": [
+        1.01,
+        1.12,
+        0.28
+      ],
+      "size": [
+        2.02,
+        1.12,
+        0.5787
+      ],
+      "triangles": 372,
+      "vertices": 736,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 29984
+    },
+    "potted_plant": {
+      "file": "potted_plant.glb",
+      "path": "/assets/models/world/potted_plant.glb",
+      "category": "interior",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.5631,
+        0,
+        -0.6031
+      ],
+      "boundsMax": [
+        0.6476,
+        1.1166,
+        0.5799
+      ],
+      "size": [
+        1.2107,
+        1.1166,
+        1.183
+      ],
+      "triangles": 596,
+      "vertices": 1104,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Polished",
+        "HDOS_Stone",
+        "HDOS_Foliage"
+      ],
+      "bytes": 46516
+    },
+    "torch_sconce": {
+      "file": "torch_sconce.glb",
+      "path": "/assets/models/world/torch_sconce.glb",
+      "category": "interior",
+      "pivot": "wall_mount_origin",
+      "boundsMin": [
+        -0.095,
+        0.07,
+        -0.02
+      ],
+      "boundsMax": [
+        0.095,
+        0.9203,
+        0.385
+      ],
+      "size": [
+        0.19,
+        0.8503,
+        0.405
+      ],
+      "triangles": 218,
+      "vertices": 360,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Metal_Iron",
+        "HDOS_Wood",
+        "HDOS_Emit_Fire"
+      ],
+      "bytes": 17648
+    },
+    "tombstone": {
+      "file": "tombstone.glb",
+      "path": "/assets/models/world/tombstone.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.36,
+        0,
+        -0.17
+      ],
+      "boundsMax": [
+        0.36,
+        1.0593,
+        0.17
+      ],
+      "size": [
+        0.72,
+        1.0593,
+        0.34
+      ],
+      "triangles": 156,
+      "vertices": 315,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Stone"
+      ],
+      "bytes": 13544
+    },
+    "coffin": {
+      "file": "coffin.glb",
+      "path": "/assets/models/world/coffin.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.03,
+        0,
+        -0.46
+      ],
+      "boundsMax": [
+        1.03,
+        0.805,
+        0.46
+      ],
+      "size": [
+        2.06,
+        0.805,
+        0.92
+      ],
+      "triangles": 396,
+      "vertices": 835,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 34692
+    },
+    "crate": {
+      "file": "crate.glb",
+      "path": "/assets/models/world/crate.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.395,
+        0,
+        -0.395
+      ],
+      "boundsMax": [
+        0.395,
+        0.78,
+        0.395
+      ],
+      "size": [
+        0.79,
+        0.78,
+        0.79
+      ],
+      "triangles": 748,
+      "vertices": 1495,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 59576
+    },
+    "barrel": {
+      "file": "barrel.glb",
+      "path": "/assets/models/world/barrel.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.326,
+        0,
+        -0.3178
+      ],
+      "boundsMax": [
+        0.326,
+        0.85,
+        0.3178
+      ],
+      "size": [
+        0.652,
+        0.85,
+        0.6356
+      ],
+      "triangles": 348,
+      "vertices": 574,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 25000
+    },
+    "table": {
+      "file": "table.glb",
+      "path": "/assets/models/world/table.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.75,
+        0,
+        -0.4
+      ],
+      "boundsMax": [
+        0.75,
+        0.78,
+        0.4
+      ],
+      "size": [
+        1.5,
+        0.78,
+        0.8
+      ],
+      "triangles": 356,
+      "vertices": 713,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 29032
+    },
+    "bench": {
+      "file": "bench.glb",
+      "path": "/assets/models/world/bench.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.8,
+        0,
+        -0.251
+      ],
+      "boundsMax": [
+        0.8,
+        0.8609,
+        0.22
+      ],
+      "size": [
+        1.6,
+        0.8609,
+        0.471
+      ],
+      "triangles": 276,
+      "vertices": 551,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 22748
+    },
+    "hay_bale": {
+      "file": "hay_bale.glb",
+      "path": "/assets/models/world/hay_bale.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.6249,
+        -0.01,
+        -0.5401
+      ],
+      "boundsMax": [
+        0.6281,
+        0.87,
+        0.5323
+      ],
+      "size": [
+        1.253,
+        0.88,
+        1.0724
+      ],
+      "triangles": 204,
+      "vertices": 420,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Foliage",
+        "HDOS_Wood"
+      ],
+      "bytes": 18536
+    },
+    "flour_sacks": {
+      "file": "flour_sacks.glb",
+      "path": "/assets/models/world/flour_sacks.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.53,
+        -0.0455,
+        -0.2987
+      ],
+      "boundsMax": [
+        0.501,
+        0.7561,
+        0.6046
+      ],
+      "size": [
+        1.031,
+        0.8016,
+        0.9033
+      ],
+      "triangles": 532,
+      "vertices": 975,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 39584
+    },
+    "wooden_cart": {
+      "file": "wooden_cart.glb",
+      "path": "/assets/models/world/wooden_cart.glb",
+      "category": "prop",
+      "pivot": "ground_center_x_aligned",
+      "boundsMin": [
+        -0.78,
+        -0.027,
+        -0.582
+      ],
+      "boundsMax": [
+        1.3232,
+        0.98,
+        0.582
+      ],
+      "size": [
+        2.1032,
+        1.007,
+        1.164
+      ],
+      "triangles": 1280,
+      "vertices": 2455,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Foliage"
+      ],
+      "bytes": 99284
+    },
+    "wood_trough": {
+      "file": "wood_trough.glb",
+      "path": "/assets/models/world/wood_trough.glb",
+      "category": "prop",
+      "pivot": "ground_center_x_aligned",
+      "boundsMin": [
+        -0.815,
+        -0.0386,
+        -0.364
+      ],
+      "boundsMax": [
+        0.815,
+        0.5603,
+        0.364
+      ],
+      "size": [
+        1.63,
+        0.5989,
+        0.728
+      ],
+      "triangles": 272,
+      "vertices": 548,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Polished"
+      ],
+      "bytes": 24596
+    },
+    "signpost": {
+      "file": "signpost.glb",
+      "path": "/assets/models/world/signpost.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.7088,
+        0,
+        -0.6847
+      ],
+      "boundsMax": [
+        0.7611,
+        2.19,
+        0.2742
+      ],
+      "size": [
+        1.4699,
+        2.19,
+        0.9589
+      ],
+      "triangles": 324,
+      "vertices": 742,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood"
+      ],
+      "bytes": 30828
+    },
+    "lamp_post": {
+      "file": "lamp_post.glb",
+      "path": "/assets/models/world/lamp_post.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.24,
+        0,
+        -0.2283
+      ],
+      "boundsMax": [
+        0.563,
+        2.58,
+        0.2283
+      ],
+      "size": [
+        0.803,
+        2.58,
+        0.4566
+      ],
+      "triangles": 298,
+      "vertices": 518,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Metal_Iron",
+        "HDOS_Emit_Gold"
+      ],
+      "bytes": 22832
+    },
+    "flour_bin": {
+      "file": "flour_bin.glb",
+      "path": "/assets/models/world/flour_bin.glb",
+      "category": "station",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.58,
+        0,
+        -0.58
+      ],
+      "boundsMax": [
+        0.58,
+        2.66,
+        0.58
+      ],
+      "size": [
+        1.16,
+        2.66,
+        1.16
+      ],
+      "triangles": 268,
+      "vertices": 480,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Wood"
+      ],
+      "bytes": 20152
+    },
+    "grain_hopper": {
+      "file": "grain_hopper.glb",
+      "path": "/assets/models/world/grain_hopper.glb",
+      "category": "station",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4525,
+        0,
+        -0.4525
+      ],
+      "boundsMax": [
+        0.928,
+        1.3538,
+        0.4525
+      ],
+      "size": [
+        1.3805,
+        1.3538,
+        0.905
+      ],
+      "triangles": 320,
+      "vertices": 637,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage",
+        "HDOS_Metal_Iron",
+        "HDOS_Polished"
+      ],
+      "bytes": 29032
+    },
+    "hint_arrow": {
+      "file": "hint_arrow.glb",
+      "path": "/assets/models/world/hint_arrow.glb",
+      "category": "fx",
+      "pivot": "bottom_tip_origin",
+      "boundsMin": [
+        -0.28,
+        0,
+        -0.14
+      ],
+      "boundsMax": [
+        0.28,
+        0.82,
+        0.14
+      ],
+      "size": [
+        0.56,
+        0.82,
+        0.28
+      ],
+      "triangles": 50,
+      "vertices": 64,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Emit_Gold"
+      ],
+      "bytes": 4008
+    },
+    "fishing_spot": {
+      "file": "fishing_spot.glb",
+      "path": "/assets/models/world/fishing_spot.glb",
+      "category": "fx",
+      "pivot": "water_surface_origin",
+      "boundsMin": [
+        -0.4014,
+        0.009,
+        -0.3913
+      ],
+      "boundsMax": [
+        0.4009,
+        0.1568,
+        0.3913
+      ],
+      "size": [
+        0.8023,
+        0.1478,
+        0.7826
+      ],
+      "triangles": 292,
+      "vertices": 578,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Polished"
+      ],
+      "bytes": 23916
+    }
+  },
+  "totalTriangles": 48680,
+  "totalBytes": 4056828
+}

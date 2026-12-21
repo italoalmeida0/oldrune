@@ -1,0 +1,1339 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Open OldRune — Free Open-Source 3D Medieval MMORPG</title>
+    <meta
+      name="description"
+      content="Play Open OldRune free in your browser on Desktop & Mobile — an open-source 3D medieval fantasy MMORPG with true terrain elevation, 36 sculpted dungeons, 25 quests, 20 skills, live Highscores, Grand Exchange market, and a 60 FPS WebGL2 engine."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Italo Almeida" />
+    <meta name="theme-color" content="#0b0d13" />
+    <link rel="canonical" href="https://oldrune.cc/" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Open OldRune" />
+    <meta property="og:title" content="Open OldRune — Free Open-Source 3D Medieval MMORPG" />
+    <meta
+      property="og:description"
+      content="True 3D HDOS terrain relief, 36 sculpted underground realms, 25 classic quests, 20 playable skills, live Highscores, Grand Exchange market, and instant 60 FPS browser play on Desktop & Mobile."
+    />
+    <meta property="og:url" content="https://oldrune.cc/" />
+    <meta property="og:image" content="https://oldrune.cc/media/hero-lumbridge.jpg" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
+    <meta property="og:image:alt" content="Open OldRune — Lumbridge Castle and River Lum Valley rendered in 3D WebGL2" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Open OldRune — Free Open-Source 3D Medieval MMORPG" />
+    <meta
+      name="twitter:description"
+      content="Play instantly in your browser — 3D HDOS world, 36 dungeons, 25 quests, 20 skills, live Highscores & Grand Exchange, and open-source Bun engine."
+    />
+    <meta name="twitter:image" content="https://oldrune.cc/media/hero-lumbridge.jpg" />
+    <meta name="twitter:image:alt" content="Open OldRune — Lumbridge Castle and River Lum Valley rendered in 3D WebGL2" />
+
+    <!-- Inline Gilded Runestone Favicon -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f6da8b'/%3E%3Cstop offset='100%25' stop-color='%23a6701e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4L56 14V34C56 48 45 57 32 61C19 57 8 48 8 34V14L32 4Z' fill='%23131620' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='M32 14L44 26L32 50L20 26L32 14Z' fill='url(%23g)' opacity='0.92'/%3E%3Cpath d='M32 21L38 27L32 41L26 27L32 21Z' fill='%23131620'/%3E%3C/svg%3E"
+    />
+
+    <!-- Structured Data (JSON-LD: WebSite + VideoGame) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://oldrune.cc/#website",
+            "name": "Open OldRune",
+            "url": "https://oldrune.cc/",
+            "description": "Official portal for Open OldRune — free open-source 3D medieval fantasy MMORPG with live Highscores, Grand Exchange market, and searchable Wiki.",
+            "inLanguage": "en",
+            "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "publisher": {
+              "@type": "Person",
+              "name": "Italo Almeida",
+              "url": "https://github.com/italoalmeida0/oldrune"
+            }
+          },
+          {
+            "@type": "VideoGame",
+            "@id": "https://oldrune.cc/#game",
+            "name": "Open OldRune",
+            "url": "https://oldrune.cc/play",
+            "image": "https://oldrune.cc/media/hero-lumbridge.jpg",
+            "description": "Free open-source 3D medieval fantasy MMORPG in WebGL2 featuring true terrain elevation, 36 sculpted dungeons, 25 quests, 20 playable skills, live Grand Exchange, and 60 FPS gameplay on Desktop and Mobile.",
+            "genre": ["MMORPG", "Fantasy", "Role-Playing Game"],
+            "gamePlatform": ["Web Browser", "Desktop", "Mobile"],
+            "playMode": "MultiPlayer",
+            "applicationCategory": "Game",
+            "operatingSystem": "Any (WebGL2 Browser)",
+            "inLanguage": "en",
+            "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "isAccessibleForFree": true,
+            "author": {
+              "@type": "Person",
+              "name": "Italo Almeida"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "availability": "https://schema.org/InStock",
+              "url": "https://oldrune.cc/play"
+            },
+            "sameAs": [
+              "https://github.com/italoalmeida0/oldrune",
+              "https://oldrune.cc/wiki"
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Typography (Graceful serif/sans fallback if offline) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <!-- Sticky Navigation Bar -->
+    <header class="site-header" id="site-header">
+      <div class="container nav-inner">
+        <a href="/" class="brand-link" aria-label="Open OldRune Home">
+          <svg
+            class="brand-crest"
+            viewBox="0 0 64 64"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="crest-gold" x1="12" y1="6" x2="52" y2="58" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fff0c0" />
+                <stop offset="50%" stop-color="#dca748" />
+                <stop offset="100%" stop-color="#966318" />
+              </linearGradient>
+              <linearGradient id="crest-stone" x1="32" y1="6" x2="32" y2="58" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#222738" />
+                <stop offset="100%" stop-color="#0f1119" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M32 4L55 13.5V33.5C55 47 44.5 56 32 60C19.5 56 9 47 9 33.5V13.5L32 4Z"
+              fill="url(#crest-stone)"
+              stroke="url(#crest-gold)"
+              stroke-width="3"
+            />
+            <path
+              d="M32 10L49 17V33C49 43.2 41.2 50.4 32 53.8C22.8 50.4 15 43.2 15 33V17L32 10Z"
+              stroke="rgba(245,216,138,0.28)"
+              stroke-width="1.2"
+            />
+            <path d="M32 15L43 26.5L32 48L21 26.5L32 15Z" fill="url(#crest-gold)" />
+            <path d="M32 21.5L37.5 27L32 39.5L26.5 27L32 21.5Z" fill="#131620" />
+            <circle cx="32" cy="28" r="2.2" fill="#8f77ff" />
+          </svg>
+          <span class="brand-wordmark">
+            <span class="brand-title">Open OldRune</span>
+            <span class="brand-domain">oldrune.cc</span>
+          </span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary Navigation">
+          <a href="#highscores" class="nav-link">Highscores</a>
+          <a href="#market" class="nav-link">Market</a>
+          <a href="/wiki" class="nav-link">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+            </svg>
+            Wiki
+          </a>
+          <a href="#license" class="nav-link">License</a>
+          <a
+            href="https://github.com/italoalmeida0/oldrune"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-link"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+              />
+            </svg>
+            GitHub
+          </a>
+        </nav>
+
+        <div class="nav-actions">
+          <a href="/play" class="btn btn-gold btn-sm">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.14v14l11-7-11-7z" />
+            </svg>
+            Play Now
+          </a>
+          <button
+            type="button"
+            class="nav-menu-toggle"
+            id="mobile-menu-toggle"
+            aria-label="Open navigation menu"
+            aria-expanded="false"
+            aria-controls="mobile-drawer"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile Navigation Drawer -->
+    <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile Navigation" aria-hidden="true">
+      <a href="#highscores" class="mobile-drawer-link">Live Highscores</a>
+      <a href="#market" class="mobile-drawer-link">Grand Exchange Market</a>
+      <a href="#features" class="mobile-drawer-link">Features</a>
+      <a href="#media" class="mobile-drawer-link">Media &amp; Gameplay</a>
+      <a href="/wiki" class="mobile-drawer-link">Wiki &amp; Game Database</a>
+      <a href="#license" class="mobile-drawer-link">License &amp; Terms</a>
+      <a
+        href="https://github.com/italoalmeida0/oldrune"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="mobile-drawer-link"
+      >
+        GitHub Repository
+      </a>
+      <a href="/play" class="btn btn-gold mobile-drawer-cta">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M8 5.14v14l11-7-11-7z" />
+        </svg>
+        Play Now
+      </a>
+    </nav>
+
+    <!-- Shared Metallic Crown Gradient Definition -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="crown-grad-portal" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fff4bf" />
+          <stop offset="52%" stop-color="#eab548" />
+          <stop offset="100%" stop-color="#a86d14" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <main>
+      <!-- Full-Bleed HDOS Hero -->
+      <section class="hero" id="hero">
+        <div class="hero-backdrop" aria-hidden="true">
+          <video
+            id="hero-bg-video"
+            class="hero-bg-video"
+            muted
+            loop
+            playsinline
+            preload="none"
+            poster="/media/hero-lumbridge.jpg"
+          >
+            <source src="/media/gameplay-showcase.mp4" type="video/mp4" />
+          </video>
+          <div class="hero-scrim"></div>
+        </div>
+
+        <canvas id="hero-embers" class="hero-embers" aria-hidden="true"></canvas>
+
+        <button
+          type="button"
+          id="hero-bg-toggle"
+          class="hero-bg-toggle is-hidden"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" rx="1" />
+            <rect x="14" y="4" width="4" height="16" rx="1" />
+          </svg>
+          <span id="hero-bg-toggle-label">Pause Backdrop</span>
+        </button>
+
+        <div class="container hero-content">
+          <div class="live-telemetry-pill" role="status" aria-live="polite">
+            <span class="live-status-group">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="live-status-label">Live Realm</span>
+            </span>
+            <span class="pill-sep" aria-hidden="true"></span>
+            <span class="pill-metric"><strong data-stat="onlinePlayers">0</strong> Online</span>
+            <span class="pill-sep" aria-hidden="true"></span>
+            <span class="pill-metric"><strong data-stat="totalAccounts">—</strong> Adventurers</span>
+            <span class="pill-sep" aria-hidden="true"></span>
+            <span class="pill-metric"><strong data-stat="npcs">920</strong> NPCs</span>
+            <span class="pill-sep" aria-hidden="true"></span>
+            <span class="pill-metric"><strong data-stat="dungeons">36</strong> Dungeons</span>
+          </div>
+
+          <p class="hero-eyebrow">Classic 2007 Soul &bull; Modern 3D Web Engine</p>
+          <h1 class="hero-title">Open OldRune</h1>
+
+          <div class="ornate-divider" aria-hidden="true">
+            <span class="ornate-diamond"></span>
+          </div>
+
+          <p class="hero-subtitle">
+            An open-source, browser-native 3D medieval MMORPG featuring true HDOS terrain relief,
+            multi-story castles, 36 sculpted dungeons, 25 classic quests, and locked 60 FPS WebGL2
+            gameplay across Desktop and Mobile.
+          </p>
+
+          <div class="hero-cta-row">
+            <a href="/play" class="btn btn-gold btn-lg">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.14v14l11-7-11-7z" />
+              </svg>
+              Play Now
+            </a>
+            <a href="/wiki" class="btn btn-stone btn-lg">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+              Read the Wiki
+            </a>
+            <a href="#media" class="btn btn-ghost btn-lg">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none" />
+              </svg>
+              Watch Showcase
+            </a>
+          </div>
+
+          <div class="hero-subnote">
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              100% Free &amp; Open Source (CC BY-SA 4.0)
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              Zero Downloads &bull; Desktop &amp; Mobile
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              2FA &amp; Email Protected Accounts
+            </span>
+          </div>
+        </div>
+
+        <!-- World Scale Strip -->
+        <div class="container stats-strip-wrap">
+          <div class="stats-strip" aria-label="Realm Statistics">
+            <div class="stat-plaque">
+              <div class="stat-value" data-stat="quests">25</div>
+              <div class="stat-label">Full Quests</div>
+            </div>
+            <div class="stat-plaque">
+              <div class="stat-value" data-stat="skills">20</div>
+              <div class="stat-label">Playable Skills</div>
+            </div>
+            <div class="stat-plaque">
+              <div class="stat-value" data-stat="dungeons">36</div>
+              <div class="stat-label">Sculpted Realms</div>
+            </div>
+            <div class="stat-plaque">
+              <div class="stat-value" data-stat="items">854</div>
+              <div class="stat-label">Authentic Items</div>
+            </div>
+            <div class="stat-plaque">
+              <div class="stat-value">60 FPS</div>
+              <div class="stat-label">Hardware WebGL2</div>
+            </div>
+            <div class="stat-plaque">
+              <div class="stat-value">10,000+</div>
+              <div class="stat-label">Player Bun Engine</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features Section -->
+      <section class="section" id="features">
+        <div class="container">
+          <header class="section-header reveal">
+            <span class="section-kicker">Built From First Principles</span>
+            <h2 class="section-title">Crafted for Classic Adventurers</h2>
+            <p class="section-lead">
+              Every hill, castle battlement, dungeon cavern, spellbook ritual, and server tick is
+              engineered for faithful medieval gameplay at native browser speed.
+            </p>
+          </header>
+
+          <div class="features-grid">
+            <article class="feature-card reveal">
+              <div class="feature-icon-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M3 19l6-11 4.5 7 3-4.5L21 19H3z" />
+                  <circle cx="17.5" cy="6.5" r="2" />
+                </svg>
+              </div>
+              <h3>True 3D HDOS Relief &amp; Horizons</h3>
+              <p>
+                Explore sculpted hills, terraced castles, sunken quarries, moats, and volcanic cones
+                across an open continent with 115m–138m atmospheric horizons powered by a custom
+                60 FPS WebGL2 renderer.
+              </p>
+              <div class="feature-tags">
+                <span class="feature-tag">WebGL2 @pixi/3d</span>
+                <span class="feature-tag">60 FPS Locked</span>
+                <span class="feature-tag">P0–P2 Multi-Story</span>
+              </div>
+            </article>
+
+            <article class="feature-card reveal">
+              <div class="feature-icon-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M4 20V9a8 8 0 0 1 16 0v11" />
+                  <path d="M9 20v-6a3 3 0 0 1 6 0v6" />
+                  <line x1="2" y1="20" x2="22" y2="20" />
+                </svg>
+              </div>
+              <h3>36 Sculpted Underground Realms</h3>
+              <p>
+                Descend through trapdoors, caves, and magical levers into organic subterranean
+                worlds — Lumbridge Swamp Caves, Draynor Sewers, Dwarven Mine, Stronghold of Security,
+                Rune Essence Mine, TzHaar Fight Cave, God Wars Dungeon, and Mage Bank Cavern.
+              </p>
+              <div class="feature-tags">
+                <span class="feature-tag">36 Dungeons</span>
+                <span class="feature-tag">Organic Cavern Hills</span>
+                <span class="feature-tag">World Bosses</span>
+              </div>
+            </article>
+
+            <article class="feature-card reveal">
+              <div class="feature-icon-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M14.5 3.5l6 6-11 11H3.5v-6l11-11z" />
+                  <path d="M12 6l6 6" />
+                </svg>
+              </div>
+              <h3>25 Classic Quests &amp; 20 Skills</h3>
+              <p>
+                Embark on 25 multi-stage adventures from <em>Cook’s Assistant</em> and
+                <em>Vampire Slayer</em> to <em>Dragon Slayer</em>, level 20 playable skills, cast
+                32 spells including the 16-tick Home Teleport ritual (<code>H</code>), and trade
+                live on the Grand Exchange.
+              </p>
+              <div class="feature-tags">
+                <span class="feature-tag">25 Quests</span>
+                <span class="feature-tag">20 Skills</span>
+                <span class="feature-tag">Grand Exchange</span>
+              </div>
+            </article>
+
+            <article class="feature-card reveal">
+              <div class="feature-icon-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+              </div>
+              <h3>10k-Player Native Bun Engine</h3>
+              <p>
+                Authoritative 600ms game-tick simulation compiled with Bun 1.5 and SQLite WAL
+                persistence — running live under 1ms average tick time (~80 MB RAM) and benchmarked
+                to scale up to 10,000 concurrent connections.
+              </p>
+              <div class="feature-tags">
+                <span class="feature-tag">600ms Tick</span>
+                <span class="feature-tag">Bun + SQLite</span>
+                <span class="feature-tag">Sub-ms Ticks</span>
+              </div>
+            </article>
+
+            <article class="feature-card reveal">
+              <div class="feature-icon-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="2" y="4" width="14" height="10" rx="1.5" />
+                  <path d="M6 18h6" />
+                  <rect x="16" y="8" width="6" height="12" rx="1.5" />
+                </svg>
+              </div>
+              <h3>Desktop &amp; Mobile Native Play</h3>
+              <p>
+                Play seamlessly across any screen with zero downloads. Enjoy classic right-click
+                context menus, middle-drag camera orbit, and keyboard shortcuts on Desktop, or switch
+                instantly into the touch-first Mobile HUD.
+              </p>
+              <div class="feature-tags">
+                <span class="feature-tag">Zero Download</span>
+                <span class="feature-tag">Touch HUD</span>
+                <span class="feature-tag">Live Layout Toggle</span>
+              </div>
+            </article>
+
+            <article class="feature-card reveal">
+              <div class="feature-icon-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M12 2l8 4v6c0 5.2-3.4 9.6-8 11-4.6-1.4-8-5.8-8-11V6l8-4z" />
+                  <path d="M9.5 12l2 2 3.5-4" />
+                </svg>
+              </div>
+              <h3>Production Account Security</h3>
+              <p>
+                Keep your progress safe with email-verified registration, SMTP password reset links
+                and 6-digit recovery codes, in-game password changes, and RFC 6238 Authenticator App
+                Two-Factor Authentication with one-time backup codes.
+              </p>
+              <div class="feature-tags">
+                <span class="feature-tag">TOTP 2FA QR</span>
+                <span class="feature-tag">8 Backup Codes</span>
+                <span class="feature-tag">SMTP Reset</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Media Showcase: Gameplay Video + Screenshot Lightbox Gallery -->
+      <section class="section section-alt" id="media">
+        <div class="container">
+          <header class="section-header reveal">
+            <span class="section-kicker">Captured Directly In-Engine</span>
+            <h2 class="section-title">Gameplay Showcase &amp; Gallery</h2>
+            <p class="section-lead">
+              Real unedited 3D WebGL2 footage — explore multi-tier hills, upper castle battlements,
+              magical portals, and sprawling subterranean realms at 60 FPS.
+            </p>
+          </header>
+
+          <!-- Embedded Gameplay Video -->
+          <div class="cinema-frame reveal">
+            <div class="cinema-inner">
+              <div class="cinema-video-wrap">
+                <video
+                  id="showcase-video"
+                  class="cinema-video"
+                  controls
+                  playsinline
+                  preload="metadata"
+                  poster="/media/hero-lumbridge.jpg"
+                >
+                  <source src="/media/gameplay-showcase.mp4" type="video/mp4" />
+                  Your browser does not support HTML5 video playback.
+                </video>
+              </div>
+              <div class="cinema-caption-bar">
+                <div>
+                  <div class="cinema-caption-title">Open OldRune — Live 3D World Tour</div>
+                  <div class="cinema-caption-desc">
+                    Lumbridge Castle relief walk-down, P0&rarr;P2 climbs, Wizards’ Tower, Varrock
+                    Palace, Mage Bank Cavern, Three Gods Chamber &amp; Karamja Volcano vista.
+                  </div>
+                </div>
+                <span class="cinema-badge">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="12" r="5" />
+                  </svg>
+                  60 FPS Hardware WebGL2
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive HDOS Screenshot Gallery -->
+          <div class="gallery-header-row reveal">
+            <h3 class="gallery-heading">World Screenshots</h3>
+            <span class="gallery-hint">Click any vista to inspect in full resolution</span>
+          </div>
+
+          <div class="gallery-grid" id="gallery-grid">
+            <button type="button" class="gallery-card is-featured reveal" data-gallery-index="0">
+              <div class="gallery-thumb-wrap">
+                <img
+                  class="gallery-thumb"
+                  src="/media/hero-lumbridge.jpg"
+                  alt="Lumbridge Castle and River Lum Valley in Open OldRune"
+                  loading="lazy"
+                />
+                <span class="gallery-overlay-badge">Misthalin</span>
+                <span class="gallery-zoom-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    <line x1="11" y1="8" x2="11" y2="14" />
+                    <line x1="8" y1="11" x2="14" y2="11" />
+                  </svg>
+                </span>
+              </div>
+              <div class="gallery-meta">
+                <h4>Lumbridge Castle &amp; River Lum Valley</h4>
+                <p>
+                  Elevated +3.4m keep, weathered gatehouse arch, rooftop bank &amp; cannons, and
+                  sunlit 115m Al Kharid horizon.
+                </p>
+              </div>
+            </button>
+
+            <button type="button" class="gallery-card reveal" data-gallery-index="1">
+              <div class="gallery-thumb-wrap">
+                <img
+                  class="gallery-thumb"
+                  src="/media/varrock-palace.jpg"
+                  alt="Varrock Palace and upper battlements in Open OldRune"
+                  loading="lazy"
+                />
+                <span class="gallery-overlay-badge">Misthalin</span>
+                <span class="gallery-zoom-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    <line x1="11" y1="8" x2="11" y2="14" />
+                    <line x1="8" y1="11" x2="14" y2="11" />
+                  </svg>
+                </span>
+              </div>
+              <div class="gallery-meta">
+                <h4>Varrock Palace &amp; Upper Battlements</h4>
+                <p>
+                  Multi-story P0–P2 palace decks, Captain Rovin’s study, training dummies, and Grand
+                  Exchange plateau.
+                </p>
+              </div>
+            </button>
+
+            <button type="button" class="gallery-card reveal" data-gallery-index="2">
+              <div class="gallery-thumb-wrap">
+                <img
+                  class="gallery-thumb"
+                  src="/media/mage-arena.jpg"
+                  alt="Wilderness Mage Arena volcanic mesa in Open OldRune"
+                  loading="lazy"
+                />
+                <span class="gallery-overlay-badge">Deep Wilderness</span>
+                <span class="gallery-zoom-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    <line x1="11" y1="8" x2="11" y2="14" />
+                    <line x1="8" y1="11" x2="14" y2="11" />
+                  </svg>
+                </span>
+              </div>
+              <div class="gallery-meta">
+                <h4>Wilderness Mage Arena Volcanic Mesa</h4>
+                <p>
+                  Volcanic +5.2m mesa ringed by a glowing lava moat, charred Mage Bank, and hidden
+                  Three Gods cavern below.
+                </p>
+              </div>
+            </button>
+
+            <button type="button" class="gallery-card reveal" data-gallery-index="3">
+              <div class="gallery-thumb-wrap">
+                <img
+                  class="gallery-thumb"
+                  src="/media/karamja-volcano.jpg"
+                  alt="Karamja Volcano caldera and Crandor horizon in Open OldRune"
+                  loading="lazy"
+                />
+                <span class="gallery-overlay-badge">Southern Seas</span>
+                <span class="gallery-zoom-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    <line x1="11" y1="8" x2="11" y2="14" />
+                    <line x1="8" y1="11" x2="14" y2="11" />
+                  </svg>
+                </span>
+              </div>
+              <div class="gallery-meta">
+                <h4>Karamja Volcano &amp; Crandor Horizon</h4>
+                <p>
+                  Towering +8.8m ash cone spilling glowing magma toward the coast, overlooking
+                  Crandor across the sea.
+                </p>
+              </div>
+            </button>
+
+            <button type="button" class="gallery-card reveal" data-gallery-index="4">
+              <div class="gallery-thumb-wrap">
+                <img
+                  class="gallery-thumb"
+                  src="/media/wizards-tower.jpg"
+                  alt="Wizards Tower Plane 2 with Caged Lesser Demon in Open OldRune"
+                  loading="lazy"
+                />
+                <span class="gallery-overlay-badge">Draynor Coast</span>
+                <span class="gallery-zoom-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    <line x1="11" y1="8" x2="11" y2="14" />
+                    <line x1="8" y1="11" x2="14" y2="11" />
+                  </svg>
+                </span>
+              </div>
+              <div class="gallery-meta">
+                <h4>Wizards’ Tower Top Floor &amp; Lesser Demon</h4>
+                <p>
+                  Ascend to Plane 2 above the sea causeway to explore Wizard Mizgog’s study and the
+                  caged Lesser Demon.
+                </p>
+              </div>
+            </button>
+
+            <button type="button" class="gallery-card reveal" data-gallery-index="5">
+              <div class="gallery-thumb-wrap">
+                <img
+                  class="gallery-thumb"
+                  src="/media/dwarven-mine.jpg"
+                  alt="Sculpted subterranean Dwarven Mine cavern in Open OldRune"
+                  loading="lazy"
+                />
+                <span class="gallery-overlay-badge">36 Dungeons</span>
+                <span class="gallery-zoom-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    <line x1="11" y1="8" x2="11" y2="14" />
+                    <line x1="8" y1="11" x2="14" y2="11" />
+                  </svg>
+                </span>
+              </div>
+              <div class="gallery-meta">
+                <h4>Sculpted Underground — Dwarven Mine</h4>
+                <p>
+                  Organic cavern walls, flickering lantern tunnels, minecart tracks, and ore veins
+                  across 36 underground realms.
+                </p>
+              </div>
+            </button>
+
+            <button type="button" class="gallery-card reveal" data-gallery-index="6">
+              <div class="gallery-thumb-wrap">
+                <img
+                  class="gallery-thumb"
+                  src="/media/dark-fortresses.jpg"
+                  alt="Dark Warriors Fortress and Wilderness keeps in Open OldRune"
+                  loading="lazy"
+                />
+                <span class="gallery-overlay-badge">Fortress Keeps</span>
+                <span class="gallery-zoom-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    <line x1="11" y1="8" x2="11" y2="14" />
+                    <line x1="8" y1="11" x2="14" y2="11" />
+                  </svg>
+                </span>
+              </div>
+              <div class="gallery-meta">
+                <h4>Dark Warriors’ Fortress &amp; Wilderness Keeps</h4>
+                <p>
+                  Weathered charcoal-stone battlements, fortified drawbridge moats, rooftop cannons,
+                  and volcanic fissures.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Highscores Section (Players & Skills) -->
+      <section class="section" id="highscores">
+        <div class="container">
+          <header class="section-header">
+            <span class="section-kicker">Live Realm Leaderboards</span>
+            <h2 class="section-title">Highscores &amp; Skill Rankings</h2>
+            <p class="section-lead">
+              Track the top adventurers across Overall level and all 20 playable skills in real time.
+              Click any player name to inspect their full skill breakdown.
+            </p>
+          </header>
+
+          <div class="portal-shell">
+            <div class="portal-toolbar">
+              <form class="portal-search-form" id="hs-search-form">
+                <div class="portal-input-wrap">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input
+                    id="hs-search-input"
+                    type="search"
+                    class="portal-input"
+                    placeholder="Search adventurer username..."
+                    aria-label="Search highscores by username"
+                    autocomplete="off"
+                  />
+                </div>
+                <button type="submit" class="btn btn-stone btn-sm">Inspect Player</button>
+              </form>
+              <div class="portal-controls-right">
+                <button type="button" id="hs-refresh-btn" class="btn btn-ghost btn-sm">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            <div class="portal-skill-strip" id="hs-skill-filters" role="group" aria-label="Filter highscores by skill"></div>
+
+            <div class="portal-status-bar" id="hs-status-bar" aria-live="polite">
+              Loading live leaderboard&hellip;
+            </div>
+
+            <div class="portal-table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th class="portal-col-rank">Rank</th>
+                    <th>Adventurer</th>
+                    <th class="portal-col-num">Combat</th>
+                    <th class="portal-col-num" id="hs-col-level">Total Level</th>
+                    <th class="portal-col-num" id="hs-col-xp">Total XP</th>
+                  </tr>
+                </thead>
+                <tbody id="hs-table-body">
+                  <tr>
+                    <td colspan="5" class="portal-empty-cell">Loading live highscores&hellip;</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Grand Exchange Market Browser -->
+      <section class="section section-alt" id="market">
+        <div class="container">
+          <header class="section-header">
+            <span class="section-kicker">Player-Driven Economy</span>
+            <h2 class="section-title">Grand Exchange Market</h2>
+            <p class="section-lead">
+              Browse live guide prices, best open buy &amp; sell offers, 24-hour trading volume, and
+              recent player exchanges directly from the Varrock Grand Exchange.
+            </p>
+          </header>
+
+          <div class="ge-layout">
+            <div class="portal-shell">
+              <div class="ge-summary-strip">
+                <div class="ge-summary-metrics">
+                  <span><strong id="ge-stat-tradeable">854</strong> Tradeable Items</span>
+                  <span><strong id="ge-stat-offers">0</strong> Active Offers</span>
+                </div>
+                <button type="button" id="ge-refresh-btn" class="btn btn-ghost btn-sm">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                  Refresh Prices
+                </button>
+              </div>
+
+              <div class="portal-toolbar">
+                <div class="portal-input-wrap" style="flex: 1 1 240px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input
+                    id="ge-search-input"
+                    type="search"
+                    class="portal-input"
+                    placeholder="Search items (e.g. Abyssal whip, Rune scimitar, Lobster)..."
+                    aria-label="Search Grand Exchange items"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="portal-controls-right">
+                  <label class="portal-checkbox">
+                    <input type="checkbox" id="ge-active-only" />
+                    <span>Active Offers Only</span>
+                  </label>
+                  <select id="ge-sort-select" class="portal-select" aria-label="Sort market items">
+                    <option value="offers">Sort: Active Offers</option>
+                    <option value="price-desc">Price: High to Low</option>
+                    <option value="price-asc">Price: Low to High</option>
+                    <option value="volume">Sort: 24h Volume</option>
+                    <option value="name">Sort: Name (A&ndash;Z)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="portal-table-wrap">
+                <table class="portal-table">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th class="portal-col-num">Guide Price</th>
+                      <th class="portal-col-num">Best Bid / Ask</th>
+                      <th class="portal-col-num">Active Offers</th>
+                      <th class="portal-col-num">24h Volume</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ge-table-body">
+                    <tr>
+                      <td colspan="5" class="portal-empty-cell">Loading live Grand Exchange listings&hellip;</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <aside class="ge-trades-card" aria-label="Recent Grand Exchange Trades">
+              <div class="ge-trades-header">
+                <h3>Recent Trades</h3>
+                <span class="live-dot" aria-hidden="true"></span>
+              </div>
+              <ul class="ge-trades-list" id="ge-recent-trades">
+                <li class="ge-trade-empty">Loading recent Grand Exchange trades&hellip;</li>
+              </ul>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- Wiki & Open-Source Self-Host Section -->
+      <section class="section" id="world">
+        <div class="container">
+          <div class="split-grid">
+            <div class="stone-panel reveal">
+              <div>
+                <span class="section-kicker">Complete Game Reference</span>
+                <h3>Data-Driven Interactive Wiki</h3>
+                <p>
+                  Every drop table, item sprite, quest walkthrough, skill guide, spellbook rune cost,
+                  shop inventory, and dungeon entrance is compiled straight from live server data.
+                </p>
+                <ul class="checklist">
+                  <li>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Instant search across <strong data-stat="items">854</strong> items, 256 NPCs &amp; bosses, and 62 shops</span>
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Full step-by-step guides for all <strong data-stat="quests">25</strong> quests &amp; <strong data-stat="skills">20</strong> skills</span>
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Controls, 16-tick Home Teleport (<code>H</code>), and 2FA account security handbook</span>
+                  </li>
+                </ul>
+              </div>
+              <div class="panel-actions">
+                <a href="/wiki" class="btn btn-stone">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                  </svg>
+                  Browse the Wiki
+                </a>
+              </div>
+            </div>
+
+            <div class="stone-panel reveal">
+              <div>
+                <span class="section-kicker">Open Source &amp; Coolify Ready</span>
+                <h3>Host Your Own Realm in Minutes</h3>
+                <p>
+                  Open OldRune is completely open-source under <strong>CC BY-SA 4.0</strong>. Run a
+                  private realm for friends or launch a full public server with Docker, Coolify,
+                  SMTP email recovery, and built-in Golden Crown admin tools.
+                </p>
+                <ul class="checklist">
+                  <li>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Single-container <code>oven/bun:1</code> Dockerfile + persistent SQLite volume</span>
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Zero-dependency TLS/STARTTLS SMTP mailer &amp; env-seeded Admin account</span>
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Clean TypeScript monorepo: shared world geometry, 3D client &amp; authoritative server</span>
+                  </li>
+                </ul>
+              </div>
+              <div class="panel-actions">
+                <a
+                  href="https://github.com/italoalmeida0/oldrune"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-stone"
+                >
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path
+                      d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+                    />
+                  </svg>
+                  View on GitHub
+                </a>
+                <a href="/play" class="btn btn-gold">Enter Realm</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dedicated Open-Source License & Fair-Play Terms Section -->
+      <section class="section section-alt" id="license">
+        <div class="container">
+          <header class="section-header">
+            <span class="section-kicker">Open-Source Governance &amp; Fair Play</span>
+            <h2 class="section-title">License &amp; Realm Terms</h2>
+            <p class="section-lead">
+              Open OldRune is shared openly with the community under Creative Commons
+              Attribution-ShareAlike 4.0 International, backed by transparent fair-play rules.
+            </p>
+          </header>
+
+          <div class="license-grid">
+            <article class="stone-panel reveal">
+              <div>
+                <div class="license-badge-row">
+                  <span class="cc-pill">CC BY-SA 4.0</span>
+                  <span class="feature-tag">Italo Almeida &bull; 2026</span>
+                </div>
+                <h3>Creative Commons Attribution-ShareAlike 4.0</h3>
+                <p>
+                  All source code, world layouts, and original assets in <strong>Open OldRune</strong>
+                  (<a href="https://oldrune.cc" style="color:var(--gold-bright)">oldrune.cc</a>) are
+                  published by <strong>Italo Almeida</strong> under the
+                  <em>Creative Commons Attribution-ShareAlike 4.0 International</em> license.
+                </p>
+
+                <div class="license-pillars">
+                  <div class="license-pillar">
+                    <h4>You Are Free To Share</h4>
+                    <p>
+                      Copy, host, mirror, and redistribute the game client, server, and wiki in any
+                      medium or format, including commercial hosting.
+                    </p>
+                  </div>
+                  <div class="license-pillar">
+                    <h4>You Are Free To Adapt</h4>
+                    <p>
+                      Remix, expand regions, author custom quests, and build derivative worlds upon
+                      the Open OldRune codebase.
+                    </p>
+                  </div>
+                  <div class="license-pillar">
+                    <h4>Attribution (BY)</h4>
+                    <p>
+                      Provide clear credit to <strong>Italo Almeida — Open OldRune (oldrune.cc)</strong>,
+                      link the license, and indicate whether changes were made.
+                    </p>
+                  </div>
+                  <div class="license-pillar">
+                    <h4>ShareAlike (SA)</h4>
+                    <p>
+                      If you remix, transform, or build upon Open OldRune, you must distribute your
+                      contributions under the same CC BY-SA 4.0 license.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel-actions">
+                <a
+                  href="https://github.com/italoalmeida0/oldrune/blob/main/LICENSE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-stone btn-sm"
+                >
+                  Read LICENSE on GitHub
+                </a>
+                <a
+                  href="https://creativecommons.org/licenses/by-sa/4.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-ghost btn-sm"
+                >
+                  CC BY-SA 4.0 Legal Deed
+                </a>
+              </div>
+            </article>
+
+            <article class="stone-panel reveal">
+              <div>
+                <span class="section-kicker">Community Standards</span>
+                <h3>Fair-Play Server Rules</h3>
+                <p>
+                  To keep the official <strong>oldrune.cc</strong> realm welcoming and competitive
+                  for every adventurer, please follow four clear principles:
+                </p>
+                <ol class="rules-list">
+                  <li>
+                    <span class="rule-num">1</span>
+                    <div>
+                      <strong>No Botting, Macros, or Unfair Automation</strong>
+                      Play with your own hands — automated skilling scripts, packet bots, and
+                      third-party macro tools result in permanent bans.
+                    </div>
+                  </li>
+                  <li>
+                    <span class="rule-num">2</span>
+                    <div>
+                      <strong>No Bug Abuse or Economy Exploits</strong>
+                      Report security issues or duplication bugs responsibly via GitHub Issues
+                      instead of abusing them for unfair advantage.
+                    </div>
+                  </li>
+                  <li>
+                    <span class="rule-num">3</span>
+                    <div>
+                      <strong>Respect Fellow Adventurers</strong>
+                      Keep public chat friendly — harassment, hate speech, impersonation, and
+                      scamming are subject to mutes or account suspension.
+                    </div>
+                  </li>
+                  <li>
+                    <span class="rule-num">4</span>
+                    <div>
+                      <strong>Verified Golden Crown Staff &amp; Account Security</strong>
+                      Official Realm Administrators always display a metallic Golden Crown beside
+                      their name and will <em>never</em> ask for your password or 2FA recovery codes.
+                    </div>
+                  </li>
+                </ol>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Final Call-to-Action Banner -->
+      <section class="section">
+        <div class="container">
+          <div class="cta-banner reveal">
+            <h2>Your Adventure Begins in Lumbridge</h2>
+            <p>
+              Create your free account in seconds, start on Tutorial Island or leap straight into
+              Lumbridge Courtyard, and forge your legend in Open OldRune.
+            </p>
+            <div class="hero-cta-row">
+              <a href="/play" class="btn btn-gold btn-lg">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M8 5.14v14l11-7-11-7z" />
+                </svg>
+                Play Open OldRune Now
+              </a>
+              <a href="/wiki" class="btn btn-stone btn-lg">Explore the Wiki</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-about">
+            <a href="/" class="brand-link">
+              <svg
+                class="brand-crest"
+                viewBox="0 0 64 64"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M32 4L55 13.5V33.5C55 47 44.5 56 32 60C19.5 56 9 47 9 33.5V13.5L32 4Z"
+                  fill="#151822"
+                  stroke="#dca748"
+                  stroke-width="3"
+                />
+                <path d="M32 15L43 26.5L32 48L21 26.5L32 15Z" fill="#dca748" />
+                <path d="M32 21.5L37.5 27L32 39.5L26.5 27L32 21.5Z" fill="#131620" />
+              </svg>
+              <span class="brand-wordmark">
+                <span class="brand-title">Open OldRune</span>
+                <span class="brand-domain">oldrune.cc</span>
+              </span>
+            </a>
+            <p>
+              Free, open-source 3D medieval MMORPG built for the modern web with WebGL2, Bun, and
+              classic 2007 gameplay.
+            </p>
+          </div>
+
+          <div class="footer-col">
+            <h4>Game &amp; Guides</h4>
+            <ul class="footer-links">
+              <li><a href="/play">Play Now (Web Client)</a></li>
+              <li><a href="#highscores">Live Highscores</a></li>
+              <li><a href="#market">Grand Exchange Market</a></li>
+              <li><a href="/wiki">Official Wiki</a></li>
+              <li><a href="#media">Video &amp; Screenshots</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h4>Project &amp; Community</h4>
+            <ul class="footer-links">
+              <li><a href="https://oldrune.cc">oldrune.cc</a></li>
+              <li><a href="#license">License &amp; Fair-Play Terms</a></li>
+              <li>
+                <a
+                  href="https://github.com/italoalmeida0/oldrune"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  github.com/italoalmeida0/oldrune
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/italoalmeida0/oldrune/blob/main/LICENSE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  License: CC BY-SA 4.0
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <div>
+            &copy; 2026 <strong>Italo Almeida</strong> &mdash; Open OldRune. Licensed under
+            <a
+              href="https://creativecommons.org/licenses/by-sa/4.0/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.
+          </div>
+          <div>
+            <a href="https://oldrune.cc">oldrune.cc</a> &bull;
+            <a href="#highscores">Highscores</a> &bull;
+            <a href="#market">Market</a> &bull;
+            <a href="/wiki">Wiki</a> &bull;
+            <a href="/play">Play</a> &bull;
+            <a
+              href="https://github.com/italoalmeida0/oldrune"
+              target="_blank"
+              rel="noopener noreferrer"
+            >GitHub</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Player Skill Breakdown Modal -->
+    <div
+      class="portal-modal"
+      id="player-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-hidden="true"
+      aria-labelledby="player-modal-title"
+    >
+      <div class="portal-modal-dialog">
+        <button type="button" class="portal-modal-close" id="player-modal-close" aria-label="Close player profile">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+        <div id="player-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Full-Resolution Screenshot Lightbox Modal -->
+    <div
+      class="lightbox"
+      id="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-hidden="true"
+      aria-labelledby="lightbox-title"
+    >
+      <div class="lightbox-dialog">
+        <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close lightbox">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+
+        <div class="lightbox-stage">
+          <button
+            type="button"
+            class="lightbox-nav lightbox-prev"
+            id="lightbox-prev"
+            aria-label="Previous screenshot"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+
+          <img id="lightbox-img" class="lightbox-img" src="" alt="" />
+
+          <button
+            type="button"
+            class="lightbox-nav lightbox-next"
+            id="lightbox-next"
+            aria-label="Next screenshot"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="lightbox-caption">
+          <div>
+            <div class="lightbox-title-row">
+              <span class="lightbox-region" id="lightbox-region">Misthalin</span>
+              <h3 class="lightbox-title" id="lightbox-title">Screenshot</h3>
+            </div>
+            <p class="lightbox-desc" id="lightbox-desc"></p>
+          </div>
+          <div class="lightbox-counter" id="lightbox-counter">1 / 7</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/client/src/site/main.ts"></script>
+  </body>
+</html>

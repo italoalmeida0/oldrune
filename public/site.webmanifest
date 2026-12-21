@@ -1,0 +1,29 @@
+{
+  "name": "Open OldRune",
+  "short_name": "OldRune",
+  "description": "Free open-source 3D medieval fantasy MMORPG playable instantly in your browser on Desktop and Mobile.",
+  "start_url": "/play",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0d13",
+  "theme_color": "#0b0d13",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f6da8b'/%3E%3Cstop offset='100%25' stop-color='%23a6701e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4L56 14V34C56 48 45 57 32 61C19 57 8 48 8 34V14L32 4Z' fill='%23131620' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='M32 14L44 26L32 50L20 26L32 14Z' fill='url(%23g)' opacity='0.92'/%3E%3Cpath d='M32 21L38 27L32 41L26 27L32 21Z' fill='%23131620'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/media/hero-lumbridge.jpg",
+      "sizes": "1280x720",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Open OldRune — Lumbridge Castle and River Lum Valley"
+    }
+  ]
+}

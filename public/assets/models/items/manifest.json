@@ -1,0 +1,1035 @@
+{
+  "version": 1,
+  "style": "HDOS_2008_2010_PBR",
+  "generator": "tools/blender/pack_items.py (Blender 4.5.9 LTS, 38-deg AutoSmooth + Multi-Slot HDOS PBR)",
+  "coordinateSystem": "glTF_Y_UP (1 unit = 1.0m = 1 OSRS tile; resting flat on y=0)",
+  "materialPipeline": "HDOS Smooth PBR Vertex-Color (BYTE_COLOR CORNER color_srgb, Metallic/Roughness/Emissive)",
+  "count": 34,
+  "models": {
+    "coins_pile": {
+      "file": "coins_pile.glb",
+      "path": "/assets/models/items/coins_pile.glb",
+      "category": "loot",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1955,
+        0,
+        -0.1764
+      ],
+      "boundsMax": [
+        0.1955,
+        0.0912,
+        0.1764
+      ],
+      "size": [
+        0.391,
+        0.0912,
+        0.3528
+      ],
+      "triangles": 2128,
+      "vertices": 3666,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 146096
+    },
+    "bones_drop": {
+      "file": "bones_drop.glb",
+      "path": "/assets/models/items/bones_drop.glb",
+      "category": "loot",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2266,
+        0,
+        -0.1548
+      ],
+      "boundsMax": [
+        0.2266,
+        0.1184,
+        0.1548
+      ],
+      "size": [
+        0.4532,
+        0.1184,
+        0.3096
+      ],
+      "triangles": 832,
+      "vertices": 1970,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Bone"
+      ],
+      "bytes": 77200
+    },
+    "dragon_bones_drop": {
+      "file": "dragon_bones_drop.glb",
+      "path": "/assets/models/items/dragon_bones_drop.glb",
+      "category": "loot",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2611,
+        0,
+        -0.2672
+      ],
+      "boundsMax": [
+        0.2611,
+        0.2517,
+        0.2672
+      ],
+      "size": [
+        0.5222,
+        0.2517,
+        0.5344
+      ],
+      "triangles": 912,
+      "vertices": 1859,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Bone",
+        "HDOS_Item_Stone"
+      ],
+      "bytes": 74628
+    },
+    "logs_drop": {
+      "file": "logs_drop.glb",
+      "path": "/assets/models/items/logs_drop.glb",
+      "category": "resource",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2567,
+        0,
+        -0.225
+      ],
+      "boundsMax": [
+        0.2567,
+        0.2477,
+        0.225
+      ],
+      "size": [
+        0.5134,
+        0.2477,
+        0.45
+      ],
+      "triangles": 768,
+      "vertices": 1268,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Wood"
+      ],
+      "bytes": 51536
+    },
+    "ore_chunk_drop": {
+      "file": "ore_chunk_drop.glb",
+      "path": "/assets/models/items/ore_chunk_drop.glb",
+      "category": "resource",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1931,
+        0,
+        -0.1734
+      ],
+      "boundsMax": [
+        0.1931,
+        0.3084,
+        0.1734
+      ],
+      "size": [
+        0.3862,
+        0.3084,
+        0.3468
+      ],
+      "triangles": 340,
+      "vertices": 768,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Item_Stone",
+        "HDOS_Item_Emit_Crystal",
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 33056
+    },
+    "bar_ingot_drop": {
+      "file": "bar_ingot_drop.glb",
+      "path": "/assets/models/items/bar_ingot_drop.glb",
+      "category": "resource",
+      "pivot": "ground_center_y0",
+      "tintable": true,
+      "boundsMin": [
+        -0.2034,
+        0,
+        -0.1039
+      ],
+      "boundsMax": [
+        0.2034,
+        0.123,
+        0.1039
+      ],
+      "size": [
+        0.4068,
+        0.123,
+        0.2078
+      ],
+      "triangles": 308,
+      "vertices": 643,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Metal"
+      ],
+      "bytes": 26344
+    },
+    "rune_stone_drop": {
+      "file": "rune_stone_drop.glb",
+      "path": "/assets/models/items/rune_stone_drop.glb",
+      "category": "magic",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.18,
+        0,
+        -0.1512
+      ],
+      "boundsMax": [
+        0.18,
+        0.096,
+        0.1512
+      ],
+      "size": [
+        0.36,
+        0.096,
+        0.3024
+      ],
+      "triangles": 560,
+      "vertices": 832,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Stone",
+        "HDOS_Item_Emit_Rune"
+      ],
+      "bytes": 35648
+    },
+    "potion_vial_drop": {
+      "file": "potion_vial_drop.glb",
+      "path": "/assets/models/items/potion_vial_drop.glb",
+      "category": "consumable",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1225,
+        0,
+        -0.1275
+      ],
+      "boundsMax": [
+        0.1225,
+        0.352,
+        0.1275
+      ],
+      "size": [
+        0.245,
+        0.352,
+        0.255
+      ],
+      "triangles": 976,
+      "vertices": 1614,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Item_Glass",
+        "HDOS_Item_Emit_Potion",
+        "HDOS_Item_Wood"
+      ],
+      "bytes": 67324
+    },
+    "fish_lobster_drop": {
+      "file": "fish_lobster_drop.glb",
+      "path": "/assets/models/items/fish_lobster_drop.glb",
+      "category": "food",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2525,
+        0,
+        -0.1951
+      ],
+      "boundsMax": [
+        0.2525,
+        0.1078,
+        0.1951
+      ],
+      "size": [
+        0.505,
+        0.1078,
+        0.3902
+      ],
+      "triangles": 1268,
+      "vertices": 2805,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_OrganicGloss"
+      ],
+      "bytes": 109940
+    },
+    "fish_shrimp_drop": {
+      "file": "fish_shrimp_drop.glb",
+      "path": "/assets/models/items/fish_shrimp_drop.glb",
+      "category": "food",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1548,
+        0,
+        -0.1535
+      ],
+      "boundsMax": [
+        0.1548,
+        0.0918,
+        0.1535
+      ],
+      "size": [
+        0.3096,
+        0.0918,
+        0.307
+      ],
+      "triangles": 792,
+      "vertices": 2043,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_OrganicGloss"
+      ],
+      "bytes": 79652
+    },
+    "bread_drop": {
+      "file": "bread_drop.glb",
+      "path": "/assets/models/items/bread_drop.glb",
+      "category": "food",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.206,
+        0,
+        -0.125
+      ],
+      "boundsMax": [
+        0.206,
+        0.1523,
+        0.125
+      ],
+      "size": [
+        0.412,
+        0.1523,
+        0.25
+      ],
+      "triangles": 760,
+      "vertices": 1988,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Cloth"
+      ],
+      "bytes": 77412
+    },
+    "cake_drop": {
+      "file": "cake_drop.glb",
+      "path": "/assets/models/items/cake_drop.glb",
+      "category": "food",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1705,
+        0,
+        -0.1699
+      ],
+      "boundsMax": [
+        0.1705,
+        0.2496,
+        0.1699
+      ],
+      "size": [
+        0.341,
+        0.2496,
+        0.3398
+      ],
+      "triangles": 1174,
+      "vertices": 2850,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Item_Cloth",
+        "HDOS_Item_OrganicGloss",
+        "HDOS_Item_Wood"
+      ],
+      "bytes": 112872
+    },
+    "gem_cut_drop": {
+      "file": "gem_cut_drop.glb",
+      "path": "/assets/models/items/gem_cut_drop.glb",
+      "category": "treasure",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.158,
+        0,
+        -0.1359
+      ],
+      "boundsMax": [
+        0.158,
+        0.2465,
+        0.1359
+      ],
+      "size": [
+        0.316,
+        0.2465,
+        0.2718
+      ],
+      "triangles": 82,
+      "vertices": 220,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Gem"
+      ],
+      "bytes": 9832
+    },
+    "cowhide_drop": {
+      "file": "cowhide_drop.glb",
+      "path": "/assets/models/items/cowhide_drop.glb",
+      "category": "resource",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2526,
+        0,
+        -0.2165
+      ],
+      "boundsMax": [
+        0.2526,
+        0.0849,
+        0.2165
+      ],
+      "size": [
+        0.5052,
+        0.0849,
+        0.433
+      ],
+      "triangles": 1332,
+      "vertices": 2472,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Leather"
+      ],
+      "bytes": 98276
+    },
+    "wool_drop": {
+      "file": "wool_drop.glb",
+      "path": "/assets/models/items/wool_drop.glb",
+      "category": "resource",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2132,
+        0,
+        -0.1516
+      ],
+      "boundsMax": [
+        0.2132,
+        0.2728,
+        0.1516
+      ],
+      "size": [
+        0.4264,
+        0.2728,
+        0.3032
+      ],
+      "triangles": 1304,
+      "vertices": 3067,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Cloth",
+        "HDOS_Item_Wood"
+      ],
+      "bytes": 120464
+    },
+    "feather_drop": {
+      "file": "feather_drop.glb",
+      "path": "/assets/models/items/feather_drop.glb",
+      "category": "resource",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.223,
+        0,
+        -0.0628
+      ],
+      "boundsMax": [
+        0.223,
+        0.0874,
+        0.0628
+      ],
+      "size": [
+        0.446,
+        0.0874,
+        0.1256
+      ],
+      "triangles": 544,
+      "vertices": 1014,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Bone",
+        "HDOS_Item_Cloth"
+      ],
+      "bytes": 41992
+    },
+    "arrow_bundle_drop": {
+      "file": "arrow_bundle_drop.glb",
+      "path": "/assets/models/items/arrow_bundle_drop.glb",
+      "category": "ammo",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2366,
+        0,
+        -0.05
+      ],
+      "boundsMax": [
+        0.2366,
+        0.103,
+        0.05
+      ],
+      "size": [
+        0.4732,
+        0.103,
+        0.1
+      ],
+      "triangles": 656,
+      "vertices": 1217,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Item_Wood",
+        "HDOS_Item_Metal",
+        "HDOS_Item_Cloth",
+        "HDOS_Item_Leather",
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 52944
+    },
+    "bank_note_drop": {
+      "file": "bank_note_drop.glb",
+      "path": "/assets/models/items/bank_note_drop.glb",
+      "category": "currency",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1818,
+        0,
+        -0.1523
+      ],
+      "boundsMax": [
+        0.1818,
+        0.1339,
+        0.1523
+      ],
+      "size": [
+        0.3636,
+        0.1339,
+        0.3046
+      ],
+      "triangles": 940,
+      "vertices": 1700,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Item_Cloth",
+        "HDOS_Item_OrganicGloss",
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 70120
+    },
+    "birds_nest_drop": {
+      "file": "birds_nest_drop.glb",
+      "path": "/assets/models/items/birds_nest_drop.glb",
+      "category": "loot",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1961,
+        0,
+        -0.2058
+      ],
+      "boundsMax": [
+        0.1961,
+        0.137,
+        0.2058
+      ],
+      "size": [
+        0.3922,
+        0.137,
+        0.4116
+      ],
+      "triangles": 1296,
+      "vertices": 2791,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Item_Wood",
+        "HDOS_Item_Cloth",
+        "HDOS_Item_OrganicGloss"
+      ],
+      "bytes": 111488
+    },
+    "tinderbox_drop": {
+      "file": "tinderbox_drop.glb",
+      "path": "/assets/models/items/tinderbox_drop.glb",
+      "category": "tool",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.165,
+        0,
+        -0.126
+      ],
+      "boundsMax": [
+        0.165,
+        0.1681,
+        0.126
+      ],
+      "size": [
+        0.33,
+        0.1681,
+        0.252
+      ],
+      "triangles": 628,
+      "vertices": 1274,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Item_Wood",
+        "HDOS_Item_Cloth",
+        "HDOS_Item_Gold",
+        "HDOS_Item_Stone",
+        "HDOS_Item_Iron"
+      ],
+      "bytes": 54796
+    },
+    "pot_drop": {
+      "file": "pot_drop.glb",
+      "path": "/assets/models/items/pot_drop.glb",
+      "category": "tool",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.18,
+        0,
+        -0.18
+      ],
+      "boundsMax": [
+        0.18,
+        0.338,
+        0.18
+      ],
+      "size": [
+        0.36,
+        0.338,
+        0.36
+      ],
+      "triangles": 442,
+      "vertices": 762,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Stone"
+      ],
+      "bytes": 31360
+    },
+    "bucket_drop": {
+      "file": "bucket_drop.glb",
+      "path": "/assets/models/items/bucket_drop.glb",
+      "category": "tool",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.178,
+        0,
+        -0.1638
+      ],
+      "boundsMax": [
+        0.178,
+        0.461,
+        0.1638
+      ],
+      "size": [
+        0.356,
+        0.461,
+        0.3276
+      ],
+      "triangles": 492,
+      "vertices": 878,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Wood",
+        "HDOS_Item_Iron"
+      ],
+      "bytes": 36836
+    },
+    "shears_drop": {
+      "file": "shears_drop.glb",
+      "path": "/assets/models/items/shears_drop.glb",
+      "category": "tool",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2173,
+        0,
+        -0.0699
+      ],
+      "boundsMax": [
+        0.2173,
+        0.0595,
+        0.0699
+      ],
+      "size": [
+        0.4346,
+        0.0595,
+        0.1398
+      ],
+      "triangles": 224,
+      "vertices": 408,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Iron",
+        "HDOS_Item_Metal"
+      ],
+      "bytes": 18372
+    },
+    "egg_drop": {
+      "file": "egg_drop.glb",
+      "path": "/assets/models/items/egg_drop.glb",
+      "category": "food",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1411,
+        0,
+        -0.1082
+      ],
+      "boundsMax": [
+        0.1411,
+        0.2094,
+        0.1082
+      ],
+      "size": [
+        0.2822,
+        0.2094,
+        0.2164
+      ],
+      "triangles": 504,
+      "vertices": 876,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_OrganicGloss"
+      ],
+      "bytes": 35892
+    },
+    "dragon_scimitar_drop": {
+      "file": "dragon_scimitar_drop.glb",
+      "path": "/assets/models/items/dragon_scimitar_drop.glb",
+      "category": "hero_weapon",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2701,
+        0,
+        -0.1563
+      ],
+      "boundsMax": [
+        0.2701,
+        0.0531,
+        0.1563
+      ],
+      "size": [
+        0.5402,
+        0.0531,
+        0.3126
+      ],
+      "triangles": 514,
+      "vertices": 951,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Item_Metal",
+        "HDOS_Item_Gold",
+        "HDOS_Item_Leather"
+      ],
+      "bytes": 40624
+    },
+    "dragon_dagger_drop": {
+      "file": "dragon_dagger_drop.glb",
+      "path": "/assets/models/items/dragon_dagger_drop.glb",
+      "category": "hero_weapon",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2107,
+        0,
+        -0.1
+      ],
+      "boundsMax": [
+        0.2107,
+        0.0506,
+        0.1
+      ],
+      "size": [
+        0.4214,
+        0.0506,
+        0.2
+      ],
+      "triangles": 336,
+      "vertices": 647,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Item_Metal",
+        "HDOS_Item_Gold",
+        "HDOS_Item_Leather"
+      ],
+      "bytes": 28604
+    },
+    "rune_scimitar_drop": {
+      "file": "rune_scimitar_drop.glb",
+      "path": "/assets/models/items/rune_scimitar_drop.glb",
+      "category": "hero_weapon",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.265,
+        0,
+        -0.1534
+      ],
+      "boundsMax": [
+        0.265,
+        0.0521,
+        0.1534
+      ],
+      "size": [
+        0.53,
+        0.0521,
+        0.3068
+      ],
+      "triangles": 514,
+      "vertices": 965,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Metal",
+        "HDOS_Item_Leather"
+      ],
+      "bytes": 40124
+    },
+    "rune_2h_drop": {
+      "file": "rune_2h_drop.glb",
+      "path": "/assets/models/items/rune_2h_drop.glb",
+      "category": "hero_weapon",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2694,
+        0,
+        -0.1214
+      ],
+      "boundsMax": [
+        0.2694,
+        0.0439,
+        0.1214
+      ],
+      "size": [
+        0.5388,
+        0.0439,
+        0.2428
+      ],
+      "triangles": 368,
+      "vertices": 654,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Metal",
+        "HDOS_Item_Leather"
+      ],
+      "bytes": 28044
+    },
+    "rune_kiteshield_drop": {
+      "file": "rune_kiteshield_drop.glb",
+      "path": "/assets/models/items/rune_kiteshield_drop.glb",
+      "category": "hero_shield",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1844,
+        0,
+        -0.2312
+      ],
+      "boundsMax": [
+        0.1844,
+        0.1393,
+        0.2312
+      ],
+      "size": [
+        0.3688,
+        0.1393,
+        0.4624
+      ],
+      "triangles": 524,
+      "vertices": 1057,
+      "primitives": 1,
+      "materials": [
+        "HDOS_Item_Metal"
+      ],
+      "bytes": 42564
+    },
+    "anti_dragon_shield_drop": {
+      "file": "anti_dragon_shield_drop.glb",
+      "path": "/assets/models/items/anti_dragon_shield_drop.glb",
+      "category": "hero_shield",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.1844,
+        0,
+        -0.2303
+      ],
+      "boundsMax": [
+        0.1844,
+        0.1465,
+        0.2303
+      ],
+      "size": [
+        0.3688,
+        0.1465,
+        0.4606
+      ],
+      "triangles": 724,
+      "vertices": 1563,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Metal",
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 62984
+    },
+    "full_helm_drop": {
+      "file": "full_helm_drop.glb",
+      "path": "/assets/models/items/full_helm_drop.glb",
+      "category": "hero_armor",
+      "pivot": "ground_center_y0",
+      "tintable": true,
+      "boundsMin": [
+        -0.1651,
+        0,
+        -0.19
+      ],
+      "boundsMax": [
+        0.1651,
+        0.3796,
+        0.19
+      ],
+      "size": [
+        0.3302,
+        0.3796,
+        0.38
+      ],
+      "triangles": 788,
+      "vertices": 1357,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Stone",
+        "HDOS_Item_Metal"
+      ],
+      "bytes": 55872
+    },
+    "platebody_drop": {
+      "file": "platebody_drop.glb",
+      "path": "/assets/models/items/platebody_drop.glb",
+      "category": "hero_armor",
+      "pivot": "ground_center_y0",
+      "tintable": true,
+      "boundsMin": [
+        -0.2341,
+        0,
+        -0.2033
+      ],
+      "boundsMax": [
+        0.2341,
+        0.2076,
+        0.2033
+      ],
+      "size": [
+        0.4682,
+        0.2076,
+        0.4066
+      ],
+      "triangles": 792,
+      "vertices": 1618,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Item_Metal",
+        "HDOS_Item_Stone",
+        "HDOS_Item_Leather",
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 67236
+    },
+    "wizard_hat_drop": {
+      "file": "wizard_hat_drop.glb",
+      "path": "/assets/models/items/wizard_hat_drop.glb",
+      "category": "hero_armor",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.222,
+        0,
+        -0.222
+      ],
+      "boundsMax": [
+        0.222,
+        0.3888,
+        0.222
+      ],
+      "size": [
+        0.444,
+        0.3888,
+        0.444
+      ],
+      "triangles": 742,
+      "vertices": 1336,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Cloth",
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 54840
+    },
+    "cape_drop": {
+      "file": "cape_drop.glb",
+      "path": "/assets/models/items/cape_drop.glb",
+      "category": "hero_armor",
+      "pivot": "ground_center_y0",
+      "tintable": false,
+      "boundsMin": [
+        -0.2257,
+        0,
+        -0.2246
+      ],
+      "boundsMax": [
+        0.2257,
+        0.1381,
+        0.2246
+      ],
+      "size": [
+        0.4514,
+        0.1381,
+        0.4492
+      ],
+      "triangles": 1432,
+      "vertices": 2402,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Item_Cloth",
+        "HDOS_Item_Gold"
+      ],
+      "bytes": 97348
+    }
+  },
+  "totalTriangles": 25996,
+  "totalBytes": 2092320
+}

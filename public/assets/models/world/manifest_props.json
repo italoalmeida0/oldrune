@@ -1,0 +1,750 @@
+{
+  "version": 2,
+  "pack": "props",
+  "style": "HDOS_2008_2010_PBR",
+  "generator": "tools/blender/pack_props.py (Blender 4.5.9 LTS, 38-deg AutoSmooth + Multi-Slot PBR)",
+  "coordinateSystem": "glTF_Y_UP (1 unit = 1.0m = 1 OSRS tile; 1 plane = 2.80m)",
+  "materialPipeline": "HDOS Smooth PBR Vertex-Color (BYTE_COLOR CORNER color_srgb, Roughness 0.22-0.88, Metallic 0.0-0.86, hue-accurate Emission)",
+  "count": 24,
+  "models": {
+    "bar_counter": {
+      "file": "bar_counter.glb",
+      "path": "/assets/models/world/bar_counter.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -1.03,
+        0,
+        -0.41
+      ],
+      "boundsMax": [
+        1.03,
+        1.4389,
+        0.454
+      ],
+      "size": [
+        2.06,
+        1.4389,
+        0.864
+      ],
+      "triangles": 2656,
+      "vertices": 5074,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Iron",
+        "HDOS_Polished",
+        "HDOS_Emit_Gold"
+      ],
+      "bytes": 203972
+    },
+    "beer_keg": {
+      "file": "beer_keg.glb",
+      "path": "/assets/models/world/beer_keg.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.36,
+        0,
+        -0.46
+      ],
+      "boundsMax": [
+        0.36,
+        1.08,
+        0.555
+      ],
+      "size": [
+        0.72,
+        1.08,
+        1.015
+      ],
+      "triangles": 1688,
+      "vertices": 3056,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold",
+        "HDOS_Polished"
+      ],
+      "bytes": 124428
+    },
+    "dining_table_feast": {
+      "file": "dining_table_feast.glb",
+      "path": "/assets/models/world/dining_table_feast.glb",
+      "category": "interior",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.963,
+        0,
+        -0.4475
+      ],
+      "boundsMax": [
+        0.963,
+        1.1581,
+        0.4475
+      ],
+      "size": [
+        1.926,
+        1.1581,
+        0.895
+      ],
+      "triangles": 2514,
+      "vertices": 4928,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Iron",
+        "HDOS_Polished",
+        "HDOS_Emit_Gold"
+      ],
+      "bytes": 197880
+    },
+    "bed_medieval": {
+      "file": "bed_medieval.glb",
+      "path": "/assets/models/world/bed_medieval.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.652,
+        0,
+        -1.0285
+      ],
+      "boundsMax": [
+        0.652,
+        1.44,
+        1.0247
+      ],
+      "size": [
+        1.304,
+        1.44,
+        2.0532
+      ],
+      "triangles": 1188,
+      "vertices": 2369,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 94676
+    },
+    "wardrobe": {
+      "file": "wardrobe.glb",
+      "path": "/assets/models/world/wardrobe.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.63,
+        0,
+        -0.31
+      ],
+      "boundsMax": [
+        0.63,
+        2.19,
+        0.3472
+      ],
+      "size": [
+        1.26,
+        2.19,
+        0.6572
+      ],
+      "triangles": 1372,
+      "vertices": 2630,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 106180
+    },
+    "grandfather_clock": {
+      "file": "grandfather_clock.glb",
+      "path": "/assets/models/world/grandfather_clock.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.3472,
+        0,
+        -0.2381
+      ],
+      "boundsMax": [
+        0.3472,
+        2.5,
+        0.2389
+      ],
+      "size": [
+        0.6944,
+        2.5,
+        0.477
+      ],
+      "triangles": 1476,
+      "vertices": 2680,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Polished",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 109612
+    },
+    "weapon_rack": {
+      "file": "weapon_rack.glb",
+      "path": "/assets/models/world/weapon_rack.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.8626,
+        0,
+        -0.32
+      ],
+      "boundsMax": [
+        0.8626,
+        1.82,
+        0.3739
+      ],
+      "size": [
+        1.7252,
+        1.82,
+        0.6939
+      ],
+      "triangles": 1064,
+      "vertices": 2140,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Steel",
+        "HDOS_Metal_Gold",
+        "HDOS_Polished"
+      ],
+      "bytes": 87688
+    },
+    "armor_stand": {
+      "file": "armor_stand.glb",
+      "path": "/assets/models/world/armor_stand.glb",
+      "category": "interior",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.4853,
+        0,
+        -0.44
+      ],
+      "boundsMax": [
+        0.4831,
+        2.0401,
+        0.44
+      ],
+      "size": [
+        0.9684,
+        2.0401,
+        0.88
+      ],
+      "triangles": 1388,
+      "vertices": 2739,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Steel",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 111212
+    },
+    "pottery_wheel": {
+      "file": "pottery_wheel.glb",
+      "path": "/assets/models/world/pottery_wheel.glb",
+      "category": "station",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.55,
+        0,
+        -0.38
+      ],
+      "boundsMax": [
+        0.54,
+        1.13,
+        0.38
+      ],
+      "size": [
+        1.09,
+        1.13,
+        0.76
+      ],
+      "triangles": 1276,
+      "vertices": 2393,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Stone",
+        "HDOS_Polished"
+      ],
+      "bytes": 98012
+    },
+    "pottery_oven": {
+      "file": "pottery_oven.glb",
+      "path": "/assets/models/world/pottery_oven.glb",
+      "category": "station",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.69,
+        0,
+        -0.6727
+      ],
+      "boundsMax": [
+        0.868,
+        1.68,
+        0.8604
+      ],
+      "size": [
+        1.558,
+        1.68,
+        1.5331
+      ],
+      "triangles": 1274,
+      "vertices": 2114,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron",
+        "HDOS_Emit_Fire",
+        "HDOS_Polished"
+      ],
+      "bytes": 88112
+    },
+    "shop_sign_sword": {
+      "file": "shop_sign_sword.glb",
+      "path": "/assets/models/world/shop_sign_sword.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.6,
+        0,
+        -0.2
+      ],
+      "boundsMax": [
+        0.6054,
+        2.3,
+        0.2
+      ],
+      "size": [
+        1.2054,
+        2.3,
+        0.4
+      ],
+      "triangles": 1062,
+      "vertices": 2302,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Steel"
+      ],
+      "bytes": 94452
+    },
+    "shop_sign_staff": {
+      "file": "shop_sign_staff.glb",
+      "path": "/assets/models/world/shop_sign_staff.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.6,
+        0,
+        -0.2
+      ],
+      "boundsMax": [
+        0.6054,
+        2.3,
+        0.2
+      ],
+      "size": [
+        1.2054,
+        2.3,
+        0.4
+      ],
+      "triangles": 1182,
+      "vertices": 2230,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold",
+        "HDOS_Emit_Cyan"
+      ],
+      "bytes": 92684
+    },
+    "shop_sign_shield": {
+      "file": "shop_sign_shield.glb",
+      "path": "/assets/models/world/shop_sign_shield.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.6,
+        0,
+        -0.2
+      ],
+      "boundsMax": [
+        0.6054,
+        2.3,
+        0.2
+      ],
+      "size": [
+        1.2054,
+        2.3,
+        0.4
+      ],
+      "triangles": 958,
+      "vertices": 2059,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold",
+        "HDOS_Metal_Steel"
+      ],
+      "bytes": 85080
+    },
+    "shop_sign_inn": {
+      "file": "shop_sign_inn.glb",
+      "path": "/assets/models/world/shop_sign_inn.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.6,
+        0,
+        -0.2
+      ],
+      "boundsMax": [
+        0.6054,
+        2.3,
+        0.2
+      ],
+      "size": [
+        1.2054,
+        2.3,
+        0.4
+      ],
+      "triangles": 1566,
+      "vertices": 3648,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold",
+        "HDOS_Polished"
+      ],
+      "bytes": 145940
+    },
+    "shop_sign_general": {
+      "file": "shop_sign_general.glb",
+      "path": "/assets/models/world/shop_sign_general.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.6,
+        0,
+        -0.2
+      ],
+      "boundsMax": [
+        0.6054,
+        2.3,
+        0.2
+      ],
+      "size": [
+        1.2054,
+        2.3,
+        0.4
+      ],
+      "triangles": 1374,
+      "vertices": 2921,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold",
+        "HDOS_Polished"
+      ],
+      "bytes": 118616
+    },
+    "dock_bollard": {
+      "file": "dock_bollard.glb",
+      "path": "/assets/models/world/dock_bollard.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.34,
+        0,
+        -0.2803
+      ],
+      "boundsMax": [
+        0.4844,
+        0.91,
+        0.5025
+      ],
+      "size": [
+        0.8244,
+        0.91,
+        0.7828
+      ],
+      "triangles": 1110,
+      "vertices": 2099,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 84500
+    },
+    "anchor_iron": {
+      "file": "anchor_iron.glb",
+      "path": "/assets/models/world/anchor_iron.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.7392,
+        0,
+        -0.7486
+      ],
+      "boundsMax": [
+        0.6181,
+        1.1187,
+        0.7486
+      ],
+      "size": [
+        1.3573,
+        1.1187,
+        1.4972
+      ],
+      "triangles": 1324,
+      "vertices": 2538,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Metal_Iron",
+        "HDOS_Wood"
+      ],
+      "bytes": 101580
+    },
+    "fishing_crates": {
+      "file": "fishing_crates.glb",
+      "path": "/assets/models/world/fishing_crates.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.6741,
+        0,
+        -0.3927
+      ],
+      "boundsMax": [
+        0.7937,
+        0.8151,
+        0.6053
+      ],
+      "size": [
+        1.4678,
+        0.8151,
+        0.998
+      ],
+      "triangles": 2552,
+      "vertices": 5671,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Polished"
+      ],
+      "bytes": 221756
+    },
+    "banana_crate": {
+      "file": "banana_crate.glb",
+      "path": "/assets/models/world/banana_crate.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.6126,
+        0,
+        -0.3896
+      ],
+      "boundsMax": [
+        0.6919,
+        0.9353,
+        0.6227
+      ],
+      "size": [
+        1.3045,
+        0.9353,
+        1.0123
+      ],
+      "triangles": 2590,
+      "vertices": 5963,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage",
+        "HDOS_Polished"
+      ],
+      "bytes": 233444
+    },
+    "cauldron_witch": {
+      "file": "cauldron_witch.glb",
+      "path": "/assets/models/world/cauldron_witch.glb",
+      "category": "station",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.5977,
+        0,
+        -0.5858
+      ],
+      "boundsMax": [
+        0.6255,
+        1.2028,
+        0.5911
+      ],
+      "size": [
+        1.2232,
+        1.2028,
+        1.1769
+      ],
+      "triangles": 1744,
+      "vertices": 2382,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Emit_Fire",
+        "HDOS_Metal_Iron",
+        "HDOS_Emit_Emerald"
+      ],
+      "bytes": 101620
+    },
+    "scarecrow": {
+      "file": "scarecrow.glb",
+      "path": "/assets/models/world/scarecrow.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.7431,
+        0,
+        -0.3432
+      ],
+      "boundsMax": [
+        0.7431,
+        2.1357,
+        0.3477
+      ],
+      "size": [
+        1.4862,
+        2.1357,
+        0.6909
+      ],
+      "triangles": 1170,
+      "vertices": 2239,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 90764
+    },
+    "beehive": {
+      "file": "beehive.glb",
+      "path": "/assets/models/world/beehive.glb",
+      "category": "prop",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.4,
+        0,
+        -0.39
+      ],
+      "boundsMax": [
+        0.4,
+        1.2075,
+        0.45
+      ],
+      "size": [
+        0.8,
+        1.2075,
+        0.84
+      ],
+      "triangles": 1960,
+      "vertices": 3852,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage",
+        "HDOS_Polished"
+      ],
+      "bytes": 153640
+    },
+    "forge_bellows": {
+      "file": "forge_bellows.glb",
+      "path": "/assets/models/world/forge_bellows.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.41,
+        0,
+        -0.56
+      ],
+      "boundsMax": [
+        0.656,
+        1.15,
+        0.86
+      ],
+      "size": [
+        1.066,
+        1.15,
+        1.42
+      ],
+      "triangles": 990,
+      "vertices": 1998,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 81140
+    },
+    "gravestone_angel": {
+      "file": "gravestone_angel.glb",
+      "path": "/assets/models/world/gravestone_angel.glb",
+      "category": "prop",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.5304,
+        0,
+        -0.37
+      ],
+      "boundsMax": [
+        0.5304,
+        2.2009,
+        0.37
+      ],
+      "size": [
+        1.0608,
+        2.2009,
+        0.74
+      ],
+      "triangles": 1076,
+      "vertices": 2165,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Foliage"
+      ],
+      "bytes": 86616
+    }
+  },
+  "totalTriangles": 36554,
+  "totalBytes": 2913604
+}

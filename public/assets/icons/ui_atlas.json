@@ -1,0 +1,618 @@
+{
+  "image": "ui_atlas.png",
+  "width": 280,
+  "height": 252,
+  "cellWidth": 28,
+  "cellHeight": 28,
+  "count": 85,
+  "frames": {
+    "skill_attack": {
+      "x": 0,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_hitpoints": {
+      "x": 28,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_mining": {
+      "x": 56,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_strength": {
+      "x": 84,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_agility": {
+      "x": 112,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_smithing": {
+      "x": 140,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_defence": {
+      "x": 168,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_herblore": {
+      "x": 196,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_fishing": {
+      "x": 224,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_ranged": {
+      "x": 252,
+      "y": 0,
+      "w": 28,
+      "h": 28
+    },
+    "skill_thieving": {
+      "x": 0,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_cooking": {
+      "x": 28,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_prayer": {
+      "x": 56,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_crafting": {
+      "x": 84,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_firemaking": {
+      "x": 112,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_magic": {
+      "x": 140,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_fletching": {
+      "x": 168,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_woodcutting": {
+      "x": 196,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_runecrafting": {
+      "x": 224,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_slayer": {
+      "x": 252,
+      "y": 28,
+      "w": 28,
+      "h": 28
+    },
+    "skill_farming": {
+      "x": 0,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "skill_construction": {
+      "x": 28,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "skill_hunter": {
+      "x": 56,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_thick_skin": {
+      "x": 84,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_burst_of_strength": {
+      "x": 112,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_clarity_of_thought": {
+      "x": 140,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_sharp_eye": {
+      "x": 168,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_mystic_will": {
+      "x": 196,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_rock_skin": {
+      "x": 224,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_superhuman_strength": {
+      "x": 252,
+      "y": 56,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_improved_reflexes": {
+      "x": 0,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_rapid_restore": {
+      "x": 28,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_rapid_heal": {
+      "x": 56,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_protect_item": {
+      "x": 84,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_hawk_eye": {
+      "x": 112,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_mystic_lore": {
+      "x": 140,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_steel_skin": {
+      "x": 168,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_ultimate_strength": {
+      "x": 196,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_incredible_reflexes": {
+      "x": 224,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_protect_from_magic": {
+      "x": 252,
+      "y": 84,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_protect_from_missiles": {
+      "x": 0,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "prayer_protect_from_melee": {
+      "x": 28,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_home_teleport": {
+      "x": 56,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_wind_strike": {
+      "x": 84,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_confuse": {
+      "x": 112,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_water_strike": {
+      "x": 140,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_earth_strike": {
+      "x": 168,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_weaken": {
+      "x": 196,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_fire_strike": {
+      "x": 224,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_wind_bolt": {
+      "x": 252,
+      "y": 112,
+      "w": 28,
+      "h": 28
+    },
+    "spell_bind": {
+      "x": 0,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_low_alchemy": {
+      "x": 28,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_water_bolt": {
+      "x": 56,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_varrock_teleport": {
+      "x": 84,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_earth_bolt": {
+      "x": 112,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_lumbridge_teleport": {
+      "x": 140,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_fire_bolt": {
+      "x": 168,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_falador_teleport": {
+      "x": 196,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_crumble_undead": {
+      "x": 224,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_superheat_item": {
+      "x": 252,
+      "y": 140,
+      "w": 28,
+      "h": 28
+    },
+    "spell_high_alchemy": {
+      "x": 0,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_combat": {
+      "x": 28,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_skills": {
+      "x": 56,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_quests": {
+      "x": 84,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_inventory": {
+      "x": 112,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_equipment": {
+      "x": 140,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_prayer": {
+      "x": 168,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_magic": {
+      "x": 196,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_clan": {
+      "x": 224,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_friends": {
+      "x": 252,
+      "y": 168,
+      "w": 28,
+      "h": 28
+    },
+    "tab_account": {
+      "x": 0,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "tab_logout": {
+      "x": 28,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "tab_settings": {
+      "x": 56,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "tab_emotes": {
+      "x": 84,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "tab_music": {
+      "x": 112,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "orb_hp": {
+      "x": 140,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "orb_prayer": {
+      "x": 168,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "orb_run": {
+      "x": 196,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "orb_spec": {
+      "x": 224,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "orb_xp": {
+      "x": 252,
+      "y": 196,
+      "w": 28,
+      "h": 28
+    },
+    "orb_worldmap": {
+      "x": 0,
+      "y": 224,
+      "w": 28,
+      "h": 28
+    },
+    "orb_compass_n": {
+      "x": 28,
+      "y": 224,
+      "w": 28,
+      "h": 28
+    },
+    "hitsplat_red": {
+      "x": 56,
+      "y": 224,
+      "w": 28,
+      "h": 28
+    },
+    "hitsplat_blue": {
+      "x": 84,
+      "y": 224,
+      "w": 28,
+      "h": 28
+    },
+    "hitsplat_green": {
+      "x": 112,
+      "y": 224,
+      "w": 28,
+      "h": 28
+    }
+  },
+  "description": "Open OldRune Crisp 28x28 Pixel-Art UI Atlas (23 Skills, 19 Prayers, 19 Spells, 14 Stone Tabs, 7 Orbs + 3 Hitsplats)",
+  "categories": {
+    "skills": [
+      "skill_attack",
+      "skill_hitpoints",
+      "skill_mining",
+      "skill_strength",
+      "skill_agility",
+      "skill_smithing",
+      "skill_defence",
+      "skill_herblore",
+      "skill_fishing",
+      "skill_ranged",
+      "skill_thieving",
+      "skill_cooking",
+      "skill_prayer",
+      "skill_crafting",
+      "skill_firemaking",
+      "skill_magic",
+      "skill_fletching",
+      "skill_woodcutting",
+      "skill_runecrafting",
+      "skill_slayer",
+      "skill_farming",
+      "skill_construction",
+      "skill_hunter"
+    ],
+    "prayers": [
+      "prayer_thick_skin",
+      "prayer_burst_of_strength",
+      "prayer_clarity_of_thought",
+      "prayer_sharp_eye",
+      "prayer_mystic_will",
+      "prayer_rock_skin",
+      "prayer_superhuman_strength",
+      "prayer_improved_reflexes",
+      "prayer_rapid_restore",
+      "prayer_rapid_heal",
+      "prayer_protect_item",
+      "prayer_hawk_eye",
+      "prayer_mystic_lore",
+      "prayer_steel_skin",
+      "prayer_ultimate_strength",
+      "prayer_incredible_reflexes",
+      "prayer_protect_from_magic",
+      "prayer_protect_from_missiles",
+      "prayer_protect_from_melee"
+    ],
+    "spells": [
+      "spell_home_teleport",
+      "spell_wind_strike",
+      "spell_confuse",
+      "spell_water_strike",
+      "spell_earth_strike",
+      "spell_weaken",
+      "spell_fire_strike",
+      "spell_wind_bolt",
+      "spell_bind",
+      "spell_low_alchemy",
+      "spell_water_bolt",
+      "spell_varrock_teleport",
+      "spell_earth_bolt",
+      "spell_lumbridge_teleport",
+      "spell_fire_bolt",
+      "spell_falador_teleport",
+      "spell_crumble_undead",
+      "spell_superheat_item",
+      "spell_high_alchemy"
+    ],
+    "tabs": [
+      "tab_combat",
+      "tab_skills",
+      "tab_quests",
+      "tab_inventory",
+      "tab_equipment",
+      "tab_prayer",
+      "tab_magic",
+      "tab_clan",
+      "tab_friends",
+      "tab_account",
+      "tab_logout",
+      "tab_settings",
+      "tab_emotes",
+      "tab_music"
+    ],
+    "orbs": [
+      "orb_hp",
+      "orb_prayer",
+      "orb_run",
+      "orb_spec",
+      "orb_xp",
+      "orb_worldmap",
+      "orb_compass_n",
+      "hitsplat_red",
+      "hitsplat_blue",
+      "hitsplat_green"
+    ]
+  }
+}

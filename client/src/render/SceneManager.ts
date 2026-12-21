@@ -1,0 +1,1148 @@
+// PixiJS 3D (@pixi/3d) WebGPU + WebGL2 Dual-Backend Scene Host,
+// Real-Time Texel-Snapped PCF Sun Shadows (2048px/1024px), Procedural rg11b10ufloat HDR IBL,
+// Subtle BloomEffect on HDOS Ultra, 6-Light Dynamic Warm Pool, Sky Dome & OSRS 37° Orbit Camera!
+
+import { Application, CubeTexture, Point, RenderTexture, RendererType } from 'pixi.js';
+import type { WebGLRenderer } from 'pixi.js';
+import {
+  AmbientLight,
+  ColorCubeTexture,
+  Container3D,
+  DirectionalLight,
+  Ray,
+  Vector3,
+  View3D,
+} from '@pixi/3d';
+import type { Camera3D, Fog, Hemisphere } from '@pixi/3d';
+import { BloomEffect, RenderGraphDebugger, SsaoEffect } from '@pixi/3d/extras';
+import { FLOOR_HEIGHT, Plane, WorldMapData, getTileHeight, getZoneAt } from '../../../shared/index.js';
+import {
+  GraphicsQuality,
+  hexToSrgbTuple,
+  lerpRgbTuple,
+  rgbTupleToHex,
+} from './materials.js';
+import {
+  DynamicLightPool,
+  EnvCubePreset,
+  HdosSkyDome,
+  createHdosHdrCubeTexture,
+  resolveBiomeAtmosphere,
+} from './SkyAndWater.js';
+
+export const OSRS_CAMERA_FOV = 37;
+export const OSRS_MIN_PITCH_RAD = (18.0 * Math.PI) / 180;
+export const OSRS_MAX_PITCH_RAD = (78.0 * Math.PI) / 180;
+export const OSRS_DEFAULT_PITCH_RAD = (35.0 * Math.PI) / 180;
+export const OSRS_MIN_ZOOM = 5.5;
+export const OSRS_MAX_ZOOM = 58.0;
+export const OSRS_DEFAULT_ZOOM = 19.5;
+
+export interface OsrsCameraOverride {
+  pitchDeg?: number;
+  yawDeg?: number;
+  dist?: number;
+  targetOffsetX?: number;
+  targetOffsetY?: number;
+  targetOffsetZ?: number;
+  targetX?: number;
+  targetY?: number;
+  targetZ?: number;
+  fov?: number;
+  immediate?: boolean;
+}
+
+export interface OsrsCameraState {
+  pitchDeg: number;
+  yawDeg: number;
+  dist: number;
+  targetZoom: number;
+  fov: number;
+  focusTarget: { x: number; y: number; z: number };
+  cameraPos: { x: number; y: number; z: number };
+  targetOffset: { x: number; y: number; z: number };
+  lockedTarget: boolean;
+  fog: { near: number; far: number; isUnderground: boolean };
+}
+
+const SUN_OFFSET_X = -42;
+const SUN_OFFSET_Y = 68;
+const SUN_OFFSET_Z = -36;
+
+export interface CameraConfig {
+  cameraSpeed: number;
+  classicBlackSkybox: boolean;
+  graphicsQuality: GraphicsQuality;
+}
+
+export interface ScreenProjectionOut {
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
+export class SceneManager {
+  public readonly app = new Application();
+  public readonly view: View3D;
+  public readonly worldRoot: Container3D;
+  public readonly camera: Camera3D;
+  public readonly canvas: HTMLCanvasElement;
+  public readonly skyDome: HdosSkyDome;
+  public readonly lightPool: DynamicLightPool;
+  public readonly ready: Promise<void>;
+
+  public initialized = false;
+  public isWebGPU = false;
+  public canDrawFloat = false;
+  public backendName: 'webgpu' | 'webgl2' | 'init' = 'init';
+
+  private readonly sunLight: DirectionalLight;
+  private readonly ambientLight: AmbientLight;
+  private readonly fog: Fog;
+  private readonly hemiEnv: Hemisphere;
+  private hdrCubeTexture: CubeTexture | null = null;
+  private flatEnvCubeTexture: CubeTexture | null = null;
+  private undergroundEnvCubeTexture: CubeTexture | null = null;
+  private readonly biomeEnvCubeTextures = new Map<EnvCubePreset, CubeTexture>();
+  private ssaoEffect: SsaoEffect | null = null;
+  private bloomEffect: BloomEffect | null = null;
+  private readonly graphDebugger: RenderGraphDebugger;
+
+  // Throttled RenderGraphDebugger metrics cache (never capture every frame!)
+  private lastGraphSampleMs = 0;
+  private cachedDrawCalls = 0;
+  private cachedTriangles = 0;
+
+  // Camera orbit state (exact OSRS axes: yaw=0 -> North -Z, East +X!)
+  private yaw = 0;
+  private targetYaw = 0;
+  private snappingNorth = false;
+  private pitch = OSRS_DEFAULT_PITCH_RAD;
+  private zoom = OSRS_DEFAULT_ZOOM;
+  private targetZoom = OSRS_DEFAULT_ZOOM;
+
+  // Smoothed camera look-at target (chest height of local player)
+  public readonly focusTarget = new Vector3(205.5, 1.25, 204.5);
+  private readonly desiredFocus = new Vector3(205.5, 1.25, 204.5);
+  private baseFocusX = 205.5;
+  private baseFocusY = 1.25;
+  private baseFocusZ = 204.5;
+  private focusInitialized = false;
+  private activePlane: Plane = 0;
+
+  // Non-intrusive QA camera-match override state (window.__osrsCamera) — zero effect during normal play!
+  private overrideTarget: { x: number; y: number | null; z: number } | null = null;
+  private targetOffsetX = 0;
+  private targetOffsetY = 0;
+  private targetOffsetZ = 0;
+
+  // Reusable scratch math objects (zero per-frame allocs!)
+  private readonly projIn = new Vector3();
+  private readonly projOut = new Point();
+  private readonly rayPt = new Point();
+  private readonly sunLookTarget = new Vector3();
+  private readonly visibleBatchUids = new Set<number>();
+
+  // Smooth biome atmosphere interpolation (sRGB [0..1] triplets)
+  private readonly curZenith: [number, number, number] = hexToSrgbTuple('#498ADB');
+  private readonly tgtZenith: [number, number, number] = hexToSrgbTuple('#498ADB');
+  private readonly curMidSky: [number, number, number] = hexToSrgbTuple('#84BBE9');
+  private readonly tgtMidSky: [number, number, number] = hexToSrgbTuple('#84BBE9');
+  private readonly curHorizon: [number, number, number] = hexToSrgbTuple('#D4E8F7');
+  private readonly tgtHorizon: [number, number, number] = hexToSrgbTuple('#D4E8F7');
+  private readonly curFogColor: [number, number, number] = hexToSrgbTuple('#C2DDF0');
+  private readonly tgtFogColor: [number, number, number] = hexToSrgbTuple('#C2DDF0');
+  private readonly curSunColor: [number, number, number] = hexToSrgbTuple('#FFF3D6');
+  private readonly tgtSunColor: [number, number, number] = hexToSrgbTuple('#FFF3D6');
+  private readonly curHemiSky: [number, number, number] = hexToSrgbTuple('#B8DCFF');
+  private readonly tgtHemiSky: [number, number, number] = hexToSrgbTuple('#B8DCFF');
+  private readonly curHemiGround: [number, number, number] = hexToSrgbTuple('#6D6B48');
+  private readonly tgtHemiGround: [number, number, number] = hexToSrgbTuple('#6D6B48');
+  private readonly curAmbientColor: [number, number, number] = hexToSrgbTuple('#FFFFFF');
+  private readonly tgtAmbientColor: [number, number, number] = hexToSrgbTuple('#FFFFFF');
+
+  private curFogStart = 68;
+  private tgtFogStart = 68;
+  private curFogEnd = 145;
+  private tgtFogEnd = 145;
+  private curSunIntensity = 2.1;
+  private tgtSunIntensity = 2.1;
+  private curHemiIntensity = 0.95;
+  private tgtHemiIntensity = 0.95;
+  private curAmbientBoost = 0;
+  private tgtAmbientBoost = 0;
+  private curCloudOpacity = 0.52;
+  private tgtCloudOpacity = 0.52;
+  private isUnderground = false;
+  private currentEnvPreset: EnvCubePreset = 'day';
+
+  // Controls state
+  private isOrbitDragging = false;
+  private isTouchOrbiting = false;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
+  private readonly keysDown = new Set<string>();
+  private config: CameraConfig = {
+    cameraSpeed: 1.0,
+    classicBlackSkybox: false,
+    graphicsQuality: 'hdos_ultra',
+  };
+  private disposed = false;
+
+  private readonly boundPointerDown: (e: PointerEvent) => void;
+  private readonly boundPointerMove: (e: PointerEvent) => void;
+  private readonly boundPointerUp: (e: PointerEvent) => void;
+  private readonly boundWheel: (e: WheelEvent) => void;
+  private readonly boundKeyDown: (e: KeyboardEvent) => void;
+  private readonly boundKeyUp: (e: KeyboardEvent) => void;
+  private readonly boundBlur: () => void;
+  private readonly boundVisibilityChange: () => void;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    // Prevent browser scroll/pinch-zoom from hijacking mobile touch camera & tap controls! (#638)
+    this.canvas.style.touchAction = 'none';
+
+    // Single linear fog object mutated in-place (zero shader recompiles across biome transitions!)
+    this.fog = {
+      type: 'linear',
+      color: rgbTupleToHex(this.curFogColor),
+      near: this.curFogStart,
+      far: this.curFogEnd,
+    };
+
+    // Hemisphere intensity in @pixi/3d = Three.js intensity / Math.PI!
+    this.hemiEnv = {
+      skyColor: rgbTupleToHex(this.curHemiSky),
+      groundColor: rgbTupleToHex(this.curHemiGround),
+      intensity: this.curHemiIntensity / Math.PI,
+    };
+
+    const w = Math.max(1, canvas.clientWidth || window.innerWidth);
+    const h = Math.max(1, canvas.clientHeight || window.innerHeight);
+
+    // Synchronous View3D setup: all 13 render subsystems can attach under worldRoot immediately!
+    this.view = new View3D({
+      width: w,
+      height: h,
+      autoResize: true,
+      toneMapping: 'aces',
+      exposure: 1.06,
+      shadowQuality: 'high', // 2048px soft CSM shadows for hdos_ultra!
+      shadowFilter: 'pcf-high',
+      environment: this.hemiEnv,
+      background: rgbTupleToHex(this.curFogColor),
+      fog: this.fog,
+      cull: 'gpu',
+    });
+    // CRITICAL: disable Pixi 3D pointer raycast since GameRenderer runs our 0.047ms analytical heightfield picker!
+    this.view.eventMode = 'none';
+
+    this.camera = this.view.camera;
+    this.camera.fov = OSRS_CAMERA_FOV;
+    this.camera.near = 0.5;
+    this.camera.far = 420;
+
+    // CRITICAL: NEVER clear or hide view.root (it owns view.camera). Put all level content under worldRoot!
+    this.worldRoot = new Container3D({ label: 'OSRS_WorldRoot', parent: this.view.root });
+
+    // Procedural GLSL+WGSL Sky Dome + 4-Octave FBM Clouds
+    this.skyDome = new HdosSkyDome();
+    this.worldRoot.addChild(this.skyDome.mesh);
+
+    // Dynamic 14-light warm campfire/torch/furnace/lava pool (@pixi/3d MAX_LIGHTS = 32, zero extra draw calls!)
+    this.lightPool = new DynamicLightPool(14);
+    this.worldRoot.addChild(this.lightPool.group);
+
+    // Official Cascaded Shadow Maps (2 cascades, staggered far update [1, 2], crisp near character/prop shadows!)
+    // CRITICAL: @pixi/3d shadow.bias is POSITIVE, and `cascades` & `bounds` are mutually exclusive!
+    this.sunLight = new DirectionalLight({
+      label: 'HDOS_Sun',
+      color: 0xfff3d6,
+      intensity: 2.65,
+      castShadow: true,
+      shadow: {
+        cascades: 2,
+        maxDistance: 64,
+        lambda: 0.65,
+        update: [1, 2],
+        bias: 0.0005,
+      },
+    });
+    this.sunLight.position.set(205.5 + SUN_OFFSET_X, SUN_OFFSET_Y, 204.5 + SUN_OFFSET_Z);
+    this.sunLight.lookAt({ x: 205.5, y: 1.25, z: 204.5 });
+    this.worldRoot.addChild(this.sunLight);
+
+    // Subtle ambient fill so outdoor sun shadows stay bold, dark & grounded (never washed out!)
+    this.ambientLight = new AmbientLight({
+      label: 'HDOS_AmbientFill',
+      color: 0xffffff,
+      intensity: 0.15,
+    });
+    this.worldRoot.addChild(this.ambientLight);
+
+    this.graphDebugger = new RenderGraphDebugger({ view: this.view });
+
+    // Bind authentic OSRS desktop mouse camera controls (Right-click NEVER hijacked; touch handled by GameRenderer!)
+    this.boundPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
+        e.preventDefault();
+        this.isOrbitDragging = true;
+        this.snappingNorth = false;
+        this.lastPointerX = e.clientX;
+        this.lastPointerY = e.clientY;
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic events
+        }
+      }
+    };
+
+    this.boundPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !this.isOrbitDragging) return;
+      const dx = e.clientX - this.lastPointerX;
+      const dy = e.clientY - this.lastPointerY;
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+
+      this.orbitByPixels(dx, dy);
+    };
+
+    this.boundPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !this.isOrbitDragging) return;
+      if (e.button === 1 || e.button === 0) {
+        this.isOrbitDragging = false;
+        try {
+          if (this.canvas.hasPointerCapture(e.pointerId)) {
+            this.canvas.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore
+        }
+      }
+    };
+
+    this.boundWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      // Proportional zoom step feels crisp across the full RuneLite/HDOS 5.5m..46m zoom range! (#689)
+      const step = Math.sign(e.deltaY) * Math.max(1.25, this.targetZoom * 0.095);
+      this.targetZoom = Math.max(OSRS_MIN_ZOOM, Math.min(OSRS_MAX_ZOOM, this.targetZoom + step));
+    };
+
+    this.boundKeyDown = (e: KeyboardEvent) => {
+      if (this.isTypingInInput(e.target)) return;
+      if (
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'KeyW' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyD'
+      ) {
+        this.keysDown.add(e.code);
+        this.snappingNorth = false;
+      }
+    };
+
+    this.boundKeyUp = (e: KeyboardEvent) => {
+      this.keysDown.delete(e.code);
+    };
+
+    this.boundBlur = () => {
+      this.keysDown.clear();
+      this.isOrbitDragging = false;
+      this.isTouchOrbiting = false;
+    };
+
+    this.boundVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.keysDown.clear();
+        this.isOrbitDragging = false;
+        this.isTouchOrbiting = false;
+      }
+    };
+
+    this.canvas.addEventListener('pointerdown', this.boundPointerDown);
+    window.addEventListener('pointermove', this.boundPointerMove);
+    window.addEventListener('pointerup', this.boundPointerUp);
+    window.addEventListener('pointercancel', this.boundPointerUp);
+    this.canvas.addEventListener('wheel', this.boundWheel, { passive: false });
+    window.addEventListener('keydown', this.boundKeyDown);
+    window.addEventListener('keyup', this.boundKeyUp);
+    window.addEventListener('blur', this.boundBlur);
+    document.addEventListener('visibilitychange', this.boundVisibilityChange);
+
+    this.updateCameraTransform();
+    this.ready = this.initRenderer(canvas);
+  }
+
+  private async initRenderer(canvas: HTMLCanvasElement): Promise<void> {
+    // @pixi/3d requires WebGPU 'indirect-first-instance'; reject software fallback adapters (SwiftShader/llvmpipe)
+    // so hardware WebGL2 GPUs are ALWAYS preferred over crashing software WebGPU!
+    let useWebGpu = false;
+    try {
+      const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+      if (adapter) {
+        const probe = adapter as unknown as {
+          isFallbackAdapter?: boolean;
+          info?: { vendor?: string; architecture?: string; device?: string; description?: string };
+        };
+        const meta = `${probe.info?.vendor ?? ''} ${probe.info?.architecture ?? ''} ${probe.info?.device ?? ''} ${probe.info?.description ?? ''}`;
+        const isSoftware =
+          Boolean(probe.isFallbackAdapter) ||
+          /swiftshader|llvmpipe|lavapipe|softpipe|software|cpu|warp|basic render/i.test(meta);
+        useWebGpu = !isSoftware && adapter.features.has('indirect-first-instance');
+      }
+    } catch {
+      useWebGpu = false;
+    }
+
+    if (this.disposed) return;
+
+    const w = Math.max(1, canvas.clientWidth || window.innerWidth);
+    const h = Math.max(1, canvas.clientHeight || window.innerHeight);
+
+    await this.app.init({
+      canvas,
+      preference: useWebGpu ? ['webgpu', 'webgl'] : ['webgl'],
+      width: w,
+      height: h,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      // autoDensity: false preserves main.ts CSS sizing for Fixed (512x334) vs Resizable modes!
+      autoDensity: false,
+      antialias: true,
+      powerPreference: 'high-performance',
+      autoStart: false,
+      webgl: { failIfMajorPerformanceCaveat: false },
+    });
+
+    if (this.disposed) {
+      this.app.destroy();
+      return;
+    }
+
+    this.isWebGPU = this.app.renderer.type === RendererType.WEBGPU;
+    this.backendName = this.isWebGPU ? 'webgpu' : 'webgl2';
+    this.canDrawFloat = this.isWebGPU
+      ? true
+      : Boolean((this.app.renderer as WebGLRenderer).context.extensions.colorBufferFloat);
+
+    // Sync canvas size if viewport resized/rotated while async WebGL/WebGPU init was in flight (#642)
+    const liveW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
+    const liveH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
+    if (liveW !== w || liveH !== h) {
+      this.app.renderer.resize(liveW, liveH, Math.min(window.devicePixelRatio || 1, 2));
+      this.view.setSize(liveW, liveH);
+      this.view.autoResize = true;
+    }
+
+    // Upgrade lighting environment to procedural 32x32 rg11b10ufloat HDR IBL + zero-recompile ColorCubeTexture
+    // presets + Half-Res SsaoEffect (depth-only on WebGL2 to preserve MSAA!) + BloomEffect!
+    if (this.canDrawFloat) {
+      this.hdrCubeTexture = createHdosHdrCubeTexture(32);
+      this.flatEnvCubeTexture = ColorCubeTexture.from(0x566473, 255, 'osrs-classic-env');
+      this.undergroundEnvCubeTexture = ColorCubeTexture.from(0x344258, 255, 'osrs-cavern-env');
+      this.biomeEnvCubeTextures.set('cavern', this.undergroundEnvCubeTexture);
+      this.biomeEnvCubeTextures.set('volcanic', ColorCubeTexture.from(0x3e1e16, 255, 'osrs-kbd-env'));
+      this.biomeEnvCubeTextures.set('tzhaar', ColorCubeTexture.from(0x4c2214, 255, 'osrs-tzhaar-env'));
+      this.biomeEnvCubeTextures.set('glacial', ColorCubeTexture.from(0x284660, 255, 'osrs-gwd-env'));
+      this.biomeEnvCubeTextures.set('slayer', ColorCubeTexture.from(0x301e34, 255, 'osrs-slayer-env'));
+      this.biomeEnvCubeTextures.set('mole', ColorCubeTexture.from(0x36291e, 255, 'osrs-mole-env'));
+      this.biomeEnvCubeTextures.set('taverley', ColorCubeTexture.from(0x1f2f44, 255, 'osrs-taverley-env'));
+      this.biomeEnvCubeTextures.set('barrows', ColorCubeTexture.from(0x1e3830, 255, 'osrs-barrows-env'));
+      this.biomeEnvCubeTextures.set('zanaris', ColorCubeTexture.from(0x285e76, 255, 'osrs-zanaris-env'));
+      this.ssaoEffect = new SsaoEffect({
+        radius: 0.55,
+        intensity: 1.35,
+        samples: 8,
+        resolution: 0.5,
+        fadeDistance: [32, 60],
+        sceneNormals: this.isWebGPU,
+      });
+      this.bloomEffect = new BloomEffect({
+        threshold: 1.02,
+        intensity: 0.42,
+        radius: 0.65,
+        levels: 4,
+        resolution: 0.5,
+      });
+      const isUltra = this.config.graphicsQuality === 'hdos_ultra';
+      this.ssaoEffect.enabled = isUltra;
+      this.bloomEffect.enabled = isUltra;
+      this.view.passes = [this.ssaoEffect, this.bloomEffect];
+    }
+
+    this.app.stage.addChild(this.view);
+    this.initialized = true;
+    this.applyGraphicsQuality(this.config.graphicsQuality);
+  }
+
+  private isTypingInInput(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  public isDraggingCamera(): boolean {
+    return this.isOrbitDragging || this.isTouchOrbiting;
+  }
+
+  public setTouchOrbitActive(active: boolean): void {
+    this.isTouchOrbiting = active;
+  }
+
+  public orbitByPixels(dx: number, dy: number): void {
+    if (dx === 0 && dy === 0) return;
+    this.snappingNorth = false;
+    const sens = ((0.35 * Math.PI) / 180) * this.config.cameraSpeed;
+    this.yaw -= dx * sens;
+    this.pitch = Math.max(OSRS_MIN_PITCH_RAD, Math.min(OSRS_MAX_PITCH_RAD, this.pitch + dy * sens));
+  }
+
+  public zoomByDelta(deltaMeters: number): void {
+    if (!Number.isFinite(deltaMeters) || deltaMeters === 0) return;
+    this.targetZoom = Math.max(OSRS_MIN_ZOOM, Math.min(OSRS_MAX_ZOOM, this.targetZoom + deltaMeters));
+  }
+
+  public setConfig(partial: Partial<CameraConfig>): void {
+    const prevQuality = this.config.graphicsQuality;
+    const prevBlack = this.config.classicBlackSkybox;
+    this.config = { ...this.config, ...partial };
+    if (partial.graphicsQuality && partial.graphicsQuality !== prevQuality) {
+      this.applyGraphicsQuality(partial.graphicsQuality);
+    } else if (partial.classicBlackSkybox !== undefined && partial.classicBlackSkybox !== prevBlack) {
+      this.syncEnvironmentCube();
+    }
+  }
+
+  private syncEnvironmentCube(): void {
+    if (this.canDrawFloat && this.hdrCubeTexture && this.flatEnvCubeTexture && this.undergroundEnvCubeTexture) {
+      // Keep view.environment a CubeTexture across all presets & zones -> ZERO shader recompiles!
+      if (this.config.graphicsQuality === 'classic_2007') {
+        this.view.environment = this.flatEnvCubeTexture;
+      } else if (this.config.classicBlackSkybox) {
+        this.view.environment = this.undergroundEnvCubeTexture;
+      } else {
+        const biomeCube = this.biomeEnvCubeTextures.get(this.currentEnvPreset);
+        if (biomeCube) {
+          this.view.environment = biomeCube;
+        } else if (this.isUnderground) {
+          this.view.environment = this.undergroundEnvCubeTexture;
+        } else {
+          this.view.environment = this.hdrCubeTexture;
+        }
+      }
+    } else {
+      this.view.environment = this.hemiEnv;
+    }
+  }
+
+  public applyGraphicsQuality(q: GraphicsQuality): void {
+    this.config.graphicsQuality = q;
+    if (q === 'classic_2007') {
+      this.view.toneMapping = 'none';
+      this.view.exposure = 1.0;
+      this.sunLight.castShadow = false;
+      this.ambientLight.intensity = 0.42;
+      this.lightPool.setEnabled(false);
+      if (this.ssaoEffect) this.ssaoEffect.enabled = false;
+      if (this.bloomEffect) this.bloomEffect.enabled = false;
+    } else if (q === 'hdos_high') {
+      this.view.toneMapping = 'aces';
+      this.view.exposure = 1.05;
+      this.view.shadowQuality = 'medium'; // 1024px CSM
+      this.view.shadowFilter = 'pcf';
+      this.sunLight.castShadow = true;
+      this.ambientLight.intensity = 0.16;
+      this.lightPool.setEnabled(true);
+      if (this.ssaoEffect) this.ssaoEffect.enabled = false;
+      if (this.bloomEffect) this.bloomEffect.enabled = false;
+    } else {
+      // hdos_ultra (default)
+      this.view.toneMapping = 'aces';
+      this.view.exposure = 1.06;
+      this.view.shadowQuality = 'high'; // 2048px 9-tap soft CSM
+      this.view.shadowFilter = 'pcf-high';
+      this.sunLight.castShadow = true;
+      this.ambientLight.intensity = 0.15;
+      this.lightPool.setEnabled(true);
+      if (this.ssaoEffect) this.ssaoEffect.enabled = true;
+      if (this.bloomEffect) this.bloomEffect.enabled = true;
+    }
+    this.syncEnvironmentCube();
+  }
+
+  public getConfig(): CameraConfig {
+    return { ...this.config };
+  }
+
+  public getFogState(): {
+    skyRgb: readonly [number, number, number];
+    fogRgb: readonly [number, number, number];
+    fogNear: number;
+    fogFar: number;
+    isUnderground: boolean;
+  } {
+    return {
+      skyRgb: this.curMidSky,
+      fogRgb: this.curFogColor,
+      fogNear: this.curFogStart,
+      fogFar: this.curFogEnd,
+      isUnderground: this.isUnderground,
+    };
+  }
+
+  public getYaw(): number {
+    return this.yaw;
+  }
+
+  public getPitch(): number {
+    return this.pitch;
+  }
+
+  public getZoom(): number {
+    return this.zoom;
+  }
+
+  public setZoom(dist: number): void {
+    this.targetZoom = Math.max(OSRS_MIN_ZOOM, Math.min(OSRS_MAX_ZOOM, dist));
+  }
+
+  /**
+   * Exact camera-match debug pose helper (powers window.__osrsCamera for 1:1 osrs.world side-by-side QA!).
+   * Leaves gameplay completely untouched unless explicitly invoked.
+   */
+  public setCameraOverride(opts: OsrsCameraOverride, worldMap?: WorldMapData): OsrsCameraState {
+    const immediate = opts.immediate !== false;
+    this.snappingNorth = false;
+    if (typeof opts.pitchDeg === 'number' && Number.isFinite(opts.pitchDeg)) {
+      const clampedDeg = Math.max(8, Math.min(85, opts.pitchDeg));
+      this.pitch = (clampedDeg * Math.PI) / 180;
+    }
+    if (typeof opts.yawDeg === 'number' && Number.isFinite(opts.yawDeg)) {
+      this.yaw = (opts.yawDeg * Math.PI) / 180;
+      this.targetYaw = this.yaw;
+    }
+    if (typeof opts.dist === 'number' && Number.isFinite(opts.dist)) {
+      const clampedDist = Math.max(3, Math.min(115, opts.dist));
+      this.targetZoom = clampedDist;
+      if (immediate) this.zoom = clampedDist;
+    }
+    if (typeof opts.targetOffsetX === 'number' && Number.isFinite(opts.targetOffsetX)) {
+      this.targetOffsetX = opts.targetOffsetX;
+    }
+    if (typeof opts.targetOffsetY === 'number' && Number.isFinite(opts.targetOffsetY)) {
+      this.targetOffsetY = opts.targetOffsetY;
+    }
+    if (typeof opts.targetOffsetZ === 'number' && Number.isFinite(opts.targetOffsetZ)) {
+      this.targetOffsetZ = opts.targetOffsetZ;
+    }
+    if (typeof opts.fov === 'number' && Number.isFinite(opts.fov)) {
+      this.camera.fov = Math.max(20, Math.min(75, opts.fov));
+    }
+
+    const hasAbsX = typeof opts.targetX === 'number' && Number.isFinite(opts.targetX);
+    const hasAbsZ = typeof opts.targetZ === 'number' && Number.isFinite(opts.targetZ);
+    const hasAbsY = typeof opts.targetY === 'number' && Number.isFinite(opts.targetY);
+    if (hasAbsX || hasAbsZ || hasAbsY) {
+      const nextX = hasAbsX ? opts.targetX! : (this.overrideTarget?.x ?? this.desiredFocus.x);
+      const nextZ = hasAbsZ ? opts.targetZ! : (this.overrideTarget?.z ?? this.desiredFocus.z);
+      const nextY = hasAbsY ? opts.targetY! : (this.overrideTarget?.y ?? null);
+      this.overrideTarget = { x: nextX, y: nextY, z: nextZ };
+      const resolvedY =
+        nextY !== null
+          ? nextY + this.targetOffsetY
+          : (worldMap ? getTileHeight(worldMap, this.activePlane, nextX, nextZ) : 0) + 1.1 + this.targetOffsetY;
+      this.desiredFocus.set(nextX + this.targetOffsetX, resolvedY, nextZ + this.targetOffsetZ);
+      if (immediate) {
+        this.focusTarget.copyFrom(this.desiredFocus);
+        this.focusInitialized = true;
+      }
+      if (worldMap) {
+        this.applyAtmosphereForTile(nextX, nextZ, immediate);
+      }
+    } else {
+      const resolvedY =
+        this.overrideTarget && this.overrideTarget.y !== null
+          ? this.overrideTarget.y + this.targetOffsetY
+          : this.baseFocusY + this.targetOffsetY;
+      const baseX = this.overrideTarget ? this.overrideTarget.x : this.baseFocusX;
+      const baseZ = this.overrideTarget ? this.overrideTarget.z : this.baseFocusZ;
+      this.desiredFocus.set(baseX + this.targetOffsetX, resolvedY, baseZ + this.targetOffsetZ);
+      if (immediate) {
+        this.focusTarget.copyFrom(this.desiredFocus);
+      }
+    }
+
+    if (immediate) {
+      this.applyAdaptiveFog();
+    }
+    this.updateCameraTransform();
+    return this.getCameraState();
+  }
+
+  private applyAdaptiveFog(): void {
+    if (this.isUnderground) {
+      this.fog.near = Math.max(this.curFogStart, this.zoom + 4.0);
+      this.fog.far = Math.max(this.curFogEnd, this.zoom + 28.0);
+    } else {
+      const extraZoom = Math.max(0, this.zoom - OSRS_DEFAULT_ZOOM);
+      this.fog.near = this.curFogStart + extraZoom * 1.15;
+      this.fog.far = this.curFogEnd + extraZoom * 1.5;
+    }
+  }
+
+  public clearCameraOverride(): OsrsCameraState {
+    this.overrideTarget = null;
+    this.targetOffsetX = 0;
+    this.targetOffsetY = 0;
+    this.targetOffsetZ = 0;
+    this.camera.fov = OSRS_CAMERA_FOV;
+    this.pitch = Math.max(OSRS_MIN_PITCH_RAD, Math.min(OSRS_MAX_PITCH_RAD, this.pitch));
+    this.targetZoom = Math.max(OSRS_MIN_ZOOM, Math.min(OSRS_MAX_ZOOM, this.targetZoom));
+    this.zoom = Math.max(OSRS_MIN_ZOOM, Math.min(OSRS_MAX_ZOOM, this.zoom));
+    this.updateCameraTransform();
+    return this.getCameraState();
+  }
+
+  public getCameraState(): OsrsCameraState {
+    return {
+      pitchDeg: (this.pitch * 180) / Math.PI,
+      yawDeg: (this.yaw * 180) / Math.PI,
+      dist: this.zoom,
+      targetZoom: this.targetZoom,
+      fov: this.camera.fov,
+      focusTarget: {
+        x: this.focusTarget.x,
+        y: this.focusTarget.y,
+        z: this.focusTarget.z,
+      },
+      cameraPos: {
+        x: this.camera.position.x,
+        y: this.camera.position.y,
+        z: this.camera.position.z,
+      },
+      targetOffset: {
+        x: this.targetOffsetX,
+        y: this.targetOffsetY,
+        z: this.targetOffsetZ,
+      },
+      lockedTarget: this.overrideTarget !== null,
+      fog: {
+        near: this.fog.near ?? this.curFogStart,
+        far: this.fog.far ?? this.curFogEnd,
+        isUnderground: this.isUnderground,
+      },
+    };
+  }
+
+  private applyAtmosphereForTile(x: number, z: number, snap = false): void {
+    const zone = getZoneAt(Math.floor(x), Math.floor(z));
+    const atmo = resolveBiomeAtmosphere(zone.biome, zone.id, this.config.classicBlackSkybox);
+    hexToSrgbTuple(atmo.zenithHex, this.tgtZenith);
+    hexToSrgbTuple(atmo.midSkyHex, this.tgtMidSky);
+    hexToSrgbTuple(atmo.horizonHex, this.tgtHorizon);
+    hexToSrgbTuple(atmo.fogHex, this.tgtFogColor);
+    this.tgtFogStart = atmo.fogStart;
+    this.tgtFogEnd = atmo.fogEnd;
+    hexToSrgbTuple(atmo.sunColor, this.tgtSunColor);
+    this.tgtSunIntensity =
+      this.config.graphicsQuality === 'classic_2007' ? atmo.sunIntensity * 0.62 : atmo.sunIntensity * 1.25;
+    hexToSrgbTuple(atmo.hemiSky, this.tgtHemiSky);
+    hexToSrgbTuple(atmo.hemiGround, this.tgtHemiGround);
+    this.tgtHemiIntensity = atmo.hemiIntensity;
+    hexToSrgbTuple(atmo.ambientColor ?? '#FFFFFF', this.tgtAmbientColor);
+    this.tgtAmbientBoost = atmo.ambientBoost ?? 0;
+    this.tgtCloudOpacity = this.config.graphicsQuality === 'classic_2007' ? 0 : atmo.cloudOpacity;
+    const nextPreset: EnvCubePreset = atmo.envPreset ?? (atmo.isUnderground ? 'cavern' : 'day');
+    if (this.isUnderground !== atmo.isUnderground || this.currentEnvPreset !== nextPreset) {
+      this.isUnderground = atmo.isUnderground;
+      this.currentEnvPreset = nextPreset;
+      this.syncEnvironmentCube();
+    } else {
+      this.isUnderground = atmo.isUnderground;
+      this.currentEnvPreset = nextPreset;
+    }
+    if (snap) {
+      this.curFogStart = this.tgtFogStart;
+      this.curFogEnd = this.tgtFogEnd;
+    }
+  }
+
+  public resetNorth(): void {
+    this.setYaw(0);
+  }
+
+  public setYaw(yawRad: number): void {
+    const twoPi = Math.PI * 2;
+    let delta = (yawRad - this.yaw) % twoPi;
+    if (delta > Math.PI) delta -= twoPi;
+    if (delta < -Math.PI) delta += twoPi;
+    this.targetYaw = this.yaw + delta;
+    this.snappingNorth = true;
+  }
+
+  public setFocusImmediate(x: number, y: number, z: number): void {
+    this.baseFocusX = x;
+    this.baseFocusY = y + 1.1;
+    this.baseFocusZ = z;
+    this.desiredFocus.set(x + this.targetOffsetX, y + 1.1 + this.targetOffsetY, z + this.targetOffsetZ);
+    this.focusTarget.copyFrom(this.desiredFocus);
+    this.focusInitialized = true;
+    this.updateCameraTransform();
+  }
+
+  public setFocusTarget(worldMap: WorldMapData, x: number, z: number, plane: Plane, snap = false): void {
+    this.activePlane = plane;
+    this.baseFocusX = x;
+    this.baseFocusY = getTileHeight(worldMap, plane, x, z) + 1.1;
+    this.baseFocusZ = z;
+    const targetX = this.overrideTarget ? this.overrideTarget.x : x;
+    const targetZ = this.overrideTarget ? this.overrideTarget.z : z;
+    const groundY =
+      this.overrideTarget && this.overrideTarget.y !== null
+        ? this.overrideTarget.y - 1.1
+        : getTileHeight(worldMap, plane, targetX, targetZ);
+    this.desiredFocus.set(
+      targetX + this.targetOffsetX,
+      groundY + 1.1 + this.targetOffsetY,
+      targetZ + this.targetOffsetZ
+    );
+    const dx = this.focusTarget.x - this.desiredFocus.x;
+    const dy = this.focusTarget.y - this.desiredFocus.y;
+    const dz = this.focusTarget.z - this.desiredFocus.z;
+    if (!this.focusInitialized || snap || dx * dx + dy * dy + dz * dz > 14 * 14) {
+      this.focusTarget.copyFrom(this.desiredFocus);
+      this.focusInitialized = true;
+    }
+
+    this.applyAtmosphereForTile(targetX, targetZ, false);
+  }
+
+  public update(dt: number, elapsedSec = 0): void {
+    const clampedDt = Math.min(dt, 0.1);
+
+    const yawRate = ((110 * Math.PI) / 180) * this.config.cameraSpeed;
+    const pitchRate = ((75 * Math.PI) / 180) * this.config.cameraSpeed;
+
+    if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) {
+      this.yaw += yawRate * clampedDt;
+    }
+    if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) {
+      this.yaw -= yawRate * clampedDt;
+    }
+    if (this.keysDown.has('ArrowUp') || this.keysDown.has('KeyW')) {
+      this.pitch = Math.min(OSRS_MAX_PITCH_RAD, this.pitch + pitchRate * clampedDt);
+    }
+    if (this.keysDown.has('ArrowDown') || this.keysDown.has('KeyS')) {
+      this.pitch = Math.max(OSRS_MIN_PITCH_RAD, this.pitch - pitchRate * clampedDt);
+    }
+
+    if (this.snappingNorth) {
+      const diff = this.targetYaw - this.yaw;
+      if (Math.abs(diff) < 0.005) {
+        const twoPi = Math.PI * 2;
+        const wrapped = ((this.targetYaw % twoPi) + twoPi) % twoPi;
+        this.yaw = wrapped > Math.PI ? wrapped - twoPi : wrapped;
+        this.targetYaw = this.yaw;
+        this.snappingNorth = false;
+      } else {
+        this.yaw += diff * (1 - Math.exp(-12 * clampedDt));
+      }
+    }
+
+    // Unconditionally frame-rate-invariant exponential smoothing (ZERO overshoot or snap on dt hitches!)
+    this.zoom += (this.targetZoom - this.zoom) * (1 - Math.exp(-14 * clampedDt));
+    const focusAlpha = 1 - Math.exp(-16 * clampedDt);
+    this.focusTarget.x += (this.desiredFocus.x - this.focusTarget.x) * focusAlpha;
+    this.focusTarget.y += (this.desiredFocus.y - this.focusTarget.y) * focusAlpha;
+    this.focusTarget.z += (this.desiredFocus.z - this.focusTarget.z) * focusAlpha;
+
+    // Smooth atmospheric lighting & sky transition between biomes (zero shader recompiles!)
+    const a = Math.min(1, clampedDt * 3.2);
+    lerpRgbTuple(this.curZenith, this.tgtZenith, a);
+    lerpRgbTuple(this.curMidSky, this.tgtMidSky, a);
+    lerpRgbTuple(this.curHorizon, this.tgtHorizon, a);
+    lerpRgbTuple(this.curFogColor, this.tgtFogColor, a);
+    lerpRgbTuple(this.curSunColor, this.tgtSunColor, a);
+    lerpRgbTuple(this.curHemiSky, this.tgtHemiSky, a);
+    lerpRgbTuple(this.curHemiGround, this.tgtHemiGround, a);
+    lerpRgbTuple(this.curAmbientColor, this.tgtAmbientColor, a);
+
+    this.curFogStart += (this.tgtFogStart - this.curFogStart) * a;
+    this.curFogEnd += (this.tgtFogEnd - this.curFogEnd) * a;
+    this.curSunIntensity += (this.tgtSunIntensity - this.curSunIntensity) * a;
+    this.curHemiIntensity += (this.tgtHemiIntensity - this.curHemiIntensity) * a;
+    this.curAmbientBoost += (this.tgtAmbientBoost - this.curAmbientBoost) * a;
+    this.curCloudOpacity += (this.tgtCloudOpacity - this.curCloudOpacity) * a;
+
+    const fogHex = rgbTupleToHex(this.curFogColor);
+    this.fog.color = fogHex;
+    // Zoom-adaptive long-vista fog (#689/#716): pulling camera out to 58m+ shifts outdoor fog smoothly back so
+    // rolling hills & distant landmarks (~90-120m) stay vivid while underground dungeons keep strict void isolation!
+    this.applyAdaptiveFog();
+    this.view.background = fogHex;
+
+    this.hemiEnv.skyColor = rgbTupleToHex(this.curHemiSky);
+    this.hemiEnv.groundColor = rgbTupleToHex(this.curHemiGround);
+    this.hemiEnv.intensity = this.curHemiIntensity / Math.PI;
+
+    const baseAmbient =
+      this.config.graphicsQuality === 'classic_2007'
+        ? 0.42
+        : this.config.graphicsQuality === 'hdos_high'
+          ? 0.16
+          : 0.15;
+    this.ambientLight.color = rgbTupleToHex(this.curAmbientColor);
+    this.ambientLight.intensity = baseAmbient + this.curAmbientBoost;
+
+    this.sunLight.color = rgbTupleToHex(this.curSunColor);
+    this.sunLight.intensity = this.curSunIntensity;
+
+    // Keep directional sun aimed along exact RS2 sunlit diagonal (CSM auto-fits cascades to camera frustum!)
+    this.sunLight.position.set(
+      this.focusTarget.x + SUN_OFFSET_X,
+      this.focusTarget.y + SUN_OFFSET_Y,
+      this.focusTarget.z + SUN_OFFSET_Z
+    );
+    this.sunLookTarget.set(this.focusTarget.x, this.focusTarget.y, this.focusTarget.z);
+    this.sunLight.lookAt(this.sunLookTarget);
+
+    this.updateCameraTransform();
+
+    const showSkyDome =
+      !this.isUnderground && !this.config.classicBlackSkybox && this.config.graphicsQuality !== 'classic_2007';
+    this.skyDome.update(
+      elapsedSec,
+      this.camera.position.x,
+      this.camera.position.z,
+      this.curZenith,
+      this.curMidSky,
+      this.curHorizon,
+      this.curCloudOpacity,
+      showSkyDome
+    );
+
+    this.lightPool.update(elapsedSec, this.focusTarget.x, this.focusTarget.z, this.activePlane);
+  }
+
+  private updateCameraTransform(): void {
+    const horizDist = Math.cos(this.pitch) * this.zoom;
+    const vertDist = Math.sin(this.pitch) * this.zoom;
+    const camX = this.focusTarget.x + Math.sin(this.yaw) * horizDist;
+    const camY = this.focusTarget.y + vertDist;
+    const camZ = this.focusTarget.z + Math.cos(this.yaw) * horizDist;
+
+    this.camera.position.set(camX, camY, camZ);
+    this.camera.lookAt(this.focusTarget);
+  }
+
+  /**
+   * Zero-allocation world-to-screen projection in logical CSS pixels matching OverlayCanvas 1:1.
+   */
+  public projectWorldToScreen(
+    x: number,
+    y: number,
+    z: number,
+    out: ScreenProjectionOut = { x: 0, y: 0, visible: false }
+  ): ScreenProjectionOut {
+    if (!this.initialized) {
+      out.x = -9999;
+      out.y = -9999;
+      out.visible = false;
+      return out;
+    }
+    const p = this.view.worldToScreen(this.projIn.set(x, y, z), this.projOut);
+    if (!p) {
+      out.x = -9999;
+      out.y = -9999;
+      out.visible = false;
+      return out;
+    }
+    out.x = p.x;
+    out.y = p.y;
+    out.visible = true;
+    return out;
+  }
+
+  /**
+   * Zero-allocation screen-to-ray from DOM clientX/clientY for the 0.047ms analytical heightfield picker.
+   */
+  public screenToRay(clientX: number, clientY: number, outRay = new Ray()): Ray | null {
+    if (!this.initialized) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    // Map client CSS coords into Pixi logical screen space cleanly
+    const scaleX = this.view.width / rect.width;
+    const scaleY = this.view.height / rect.height;
+    this.rayPt.set((clientX - rect.left) * scaleX, (clientY - rect.top) * scaleY);
+    return this.view.screenToRay(this.rayPt, outRay);
+  }
+
+  /**
+   * Throttled (>= 250ms) RenderGraphDebugger stats snapshot for HUD / window.__GIELINOR_DEBUG__.
+   */
+  public getRenderStats(): { drawCalls: number; triangles: number; backend: 'webgpu' | 'webgl2' | 'init' } {
+    const now = performance.now();
+    if (this.initialized && now - this.lastGraphSampleMs >= 250) {
+      this.lastGraphSampleMs = now;
+      try {
+        const snap = this.graphDebugger.capture();
+        if (snap) {
+          // Filter out hidden off-region BatchedMesh3Ds & 0-instance culled commands so stats reflect ACTUAL GPU draws!
+          this.visibleBatchUids.clear();
+          const meshPipe = (
+            this.view as unknown as {
+              _meshPipe?: { batches?: Array<{ uid: number; renderData?: { _worldVisible?: number } }> };
+            }
+          )._meshPipe;
+          if (meshPipe?.batches) {
+            for (let i = 0; i < meshPipe.batches.length; i++) {
+              const mb = meshPipe.batches[i];
+              if (!mb.renderData || mb.renderData._worldVisible !== 0) {
+                this.visibleBatchUids.add(mb.uid);
+              }
+            }
+          }
+          const filterByVis = this.visibleBatchUids.size > 0;
+          let draws = 0;
+          let tris = 0;
+          for (let b = 0; b < snap.batches.length; b++) {
+            const batch = snap.batches[b];
+            if (filterByVis && !this.visibleBatchUids.has(batch.id)) continue;
+            for (let p = 0; p < batch.passes.length; p++) {
+              const pass = batch.passes[p];
+              for (let d = 0; d < pass.draws.length; d++) {
+                const draw = pass.draws[d];
+                const instCount = draw.drawnInstanceCount ?? draw.sourceInstanceCount;
+                if (instCount <= 0) continue;
+                draws++;
+                tris += draw.drawnTriangleCount ?? draw.sourceTriangleCount ?? 0;
+              }
+            }
+          }
+          this.cachedDrawCalls = draws;
+          this.cachedTriangles = tris;
+        }
+      } catch {
+        // Ignore if graph not yet built on first frame
+      }
+    }
+    return {
+      drawCalls: this.cachedDrawCalls,
+      triangles: this.cachedTriangles,
+      backend: this.backendName,
+    };
+  }
+
+  /**
+   * Single-renderer offscreen View3D + RenderTexture helpers for 3D Character Makeover Preview!
+   * CRITICAL: Shares the exact GPU GeometryAtlas with the main world renderer (zero extra WebGL/WebGPU context!).
+   */
+  public createOffscreenPreviewView(width: number, height: number): {
+    previewView: View3D;
+    renderTexture: RenderTexture;
+  } {
+    const w = Math.max(1, Math.round(width));
+    const h = Math.max(1, Math.round(height));
+    const previewView = new View3D({
+      width: w,
+      height: h,
+      toneMapping: 'aces',
+      exposure: 1.08,
+      background: 0x1b1712,
+      environment: {
+        skyColor: 0xcfe5ff,
+        groundColor: 0x6e5e48,
+        intensity: 0.85 / Math.PI,
+      },
+      cull: 'off',
+    });
+    previewView.eventMode = 'none';
+    previewView.camera.fov = 34;
+    previewView.camera.near = 0.1;
+    previewView.camera.far = 20;
+
+    const renderTexture = RenderTexture.create({
+      width: w,
+      height: h,
+      antialias: true,
+    });
+    return { previewView, renderTexture };
+  }
+
+  public renderOffscreenView(previewView: View3D, target: RenderTexture): boolean {
+    if (!this.initialized || this.disposed) return false;
+    this.app.renderer.render({ container: previewView, target, clear: true });
+    return true;
+  }
+
+  public async extractRenderTextureToCanvas(
+    target: RenderTexture,
+    destCanvas: HTMLCanvasElement
+  ): Promise<boolean> {
+    if (!this.initialized || this.disposed) return false;
+    const ctx2d = destCanvas.getContext('2d');
+    if (!ctx2d) return false;
+    const extracted = await this.app.renderer.extract.canvas({ target });
+    if (this.disposed) return false;
+    ctx2d.clearRect(0, 0, destCanvas.width, destCanvas.height);
+    ctx2d.drawImage(extracted as HTMLCanvasElement, 0, 0, destCanvas.width, destCanvas.height);
+    return true;
+  }
+
+  public resize(width?: number, height?: number): void {
+    const w = Math.max(1, Math.round(width ?? (this.canvas.clientWidth || window.innerWidth)));
+    const h = Math.max(1, Math.round(height ?? (this.canvas.clientHeight || window.innerHeight)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (this.initialized) {
+      this.app.renderer.resize(w, h, dpr);
+    }
+    this.view.setSize(w, h);
+    this.view.autoResize = true;
+  }
+
+  public render(): void {
+    if (!this.initialized || this.disposed) return;
+    this.app.render();
+  }
+
+  public getElevationForPlane(worldMap: WorldMapData, x: number, z: number, plane: Plane): number {
+    return getTileHeight(worldMap, plane, x, z) - plane * FLOOR_HEIGHT + plane * FLOOR_HEIGHT;
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    this.canvas.removeEventListener('pointerdown', this.boundPointerDown);
+    window.removeEventListener('pointermove', this.boundPointerMove);
+    window.removeEventListener('pointerup', this.boundPointerUp);
+    window.removeEventListener('pointercancel', this.boundPointerUp);
+    this.canvas.removeEventListener('wheel', this.boundWheel);
+    window.removeEventListener('keydown', this.boundKeyDown);
+    window.removeEventListener('keyup', this.boundKeyUp);
+    window.removeEventListener('blur', this.boundBlur);
+    document.removeEventListener('visibilitychange', this.boundVisibilityChange);
+    this.skyDome.dispose();
+    this.lightPool.dispose();
+    this.hdrCubeTexture?.destroy(true);
+    this.hdrCubeTexture = null;
+    this.flatEnvCubeTexture?.destroy(true);
+    this.flatEnvCubeTexture = null;
+    for (const [preset, tex] of this.biomeEnvCubeTextures) {
+      if (preset !== 'cavern') {
+        tex.destroy(true);
+      }
+    }
+    this.biomeEnvCubeTextures.clear();
+    this.undergroundEnvCubeTexture?.destroy(true);
+    this.undergroundEnvCubeTexture = null;
+    this.view.destroy({ children: true });
+    if (this.initialized) {
+      this.app.destroy(false);
+    }
+  }
+}

@@ -1,0 +1,373 @@
+{
+  "version": 1,
+  "pack": "stage4_kingdom_landmarks",
+  "style": "HDOS_2008_2010_PBR",
+  "generator": "tools/blender/pack_world_kingdoms.py (Blender 4.5.9 LTS, 38-deg AutoSmooth + Multi-Slot PBR)",
+  "count": 12,
+  "models": {
+    "snow_pine": {
+      "file": "snow_pine.glb",
+      "path": "/assets/models/world/snow_pine.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.5127,
+        0,
+        -1.6369
+      ],
+      "boundsMax": [
+        1.679,
+        5.2663,
+        1.6369
+      ],
+      "size": [
+        3.1917,
+        5.2663,
+        3.2738
+      ],
+      "triangles": 1648,
+      "vertices": 2788,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Snow",
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 113396
+    },
+    "crystal_spire_prif": {
+      "file": "crystal_spire_prif.glb",
+      "path": "/assets/models/world/crystal_spire_prif.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.68,
+        0,
+        -1.4549
+      ],
+      "boundsMax": [
+        1.68,
+        7.68,
+        1.4549
+      ],
+      "size": [
+        3.36,
+        7.68,
+        2.9098
+      ],
+      "triangles": 1190,
+      "vertices": 2412,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Polished",
+        "HDOS_Metal_Gold",
+        "HDOS_Emit_Cyan",
+        "HDOS_Crystal"
+      ],
+      "bytes": 98432
+    },
+    "ectofuntus": {
+      "file": "ectofuntus.glb",
+      "path": "/assets/models/world/ectofuntus.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -1.74,
+        0,
+        -1.74
+      ],
+      "boundsMax": [
+        1.74,
+        3.6257,
+        1.74
+      ],
+      "size": [
+        3.48,
+        3.6257,
+        3.48
+      ],
+      "triangles": 1596,
+      "vertices": 1792,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Green"
+      ],
+      "bytes": 76460
+    },
+    "barrows_mound": {
+      "file": "barrows_mound.glb",
+      "path": "/assets/models/world/barrows_mound.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -2.5796,
+        0,
+        -2.2397
+      ],
+      "boundsMax": [
+        2.5796,
+        2.9219,
+        2.42
+      ],
+      "size": [
+        5.1592,
+        2.9219,
+        4.6597
+      ],
+      "triangles": 852,
+      "vertices": 1706,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Foliage",
+        "HDOS_Stone",
+        "HDOS_Emit_Green"
+      ],
+      "bytes": 69836
+    },
+    "agility_pyramid": {
+      "file": "agility_pyramid.glb",
+      "path": "/assets/models/world/agility_pyramid.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -2.5386,
+        0,
+        -2.5386
+      ],
+      "boundsMax": [
+        2.5386,
+        4.66,
+        2.5386
+      ],
+      "size": [
+        5.0772,
+        4.66,
+        5.0772
+      ],
+      "triangles": 1188,
+      "vertices": 2470,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Gold",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 99396
+    },
+    "gnome_grand_tree": {
+      "file": "gnome_grand_tree.glb",
+      "path": "/assets/models/world/gnome_grand_tree.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -2.7278,
+        0,
+        -2.7593
+      ],
+      "boundsMax": [
+        2.7157,
+        7.8751,
+        2.7164
+      ],
+      "size": [
+        5.4435,
+        7.8751,
+        5.4757
+      ],
+      "triangles": 1920,
+      "vertices": 4095,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Emit_Gold",
+        "HDOS_Foliage"
+      ],
+      "bytes": 162240
+    },
+    "castle_wars_banner": {
+      "file": "castle_wars_banner.glb",
+      "path": "/assets/models/world/castle_wars_banner.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -1.0047,
+        0,
+        -0.64
+      ],
+      "boundsMax": [
+        1.0047,
+        3.92,
+        0.64
+      ],
+      "size": [
+        2.0094,
+        3.92,
+        1.28
+      ],
+      "triangles": 832,
+      "vertices": 1759,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold",
+        "HDOS_Wood"
+      ],
+      "bytes": 72528
+    },
+    "desert_obelisk": {
+      "file": "desert_obelisk.glb",
+      "path": "/assets/models/world/desert_obelisk.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.78,
+        0,
+        -0.78
+      ],
+      "boundsMax": [
+        0.78,
+        4.62,
+        0.78
+      ],
+      "size": [
+        1.56,
+        4.62,
+        1.56
+      ],
+      "triangles": 656,
+      "vertices": 1348,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 55744
+    },
+    "dead_morytania_tree": {
+      "file": "dead_morytania_tree.glb",
+      "path": "/assets/models/world/dead_morytania_tree.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.6348,
+        0,
+        -1.3863
+      ],
+      "boundsMax": [
+        1.6972,
+        5.0513,
+        1.5662
+      ],
+      "size": [
+        3.332,
+        5.0513,
+        2.9525
+      ],
+      "triangles": 854,
+      "vertices": 1577,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 64116
+    },
+    "jungle_fern_giant": {
+      "file": "jungle_fern_giant.glb",
+      "path": "/assets/models/world/jungle_fern_giant.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.4391,
+        0,
+        -1.3205
+      ],
+      "boundsMax": [
+        1.5062,
+        1.1421,
+        1.306
+      ],
+      "size": [
+        2.9453,
+        1.1421,
+        2.6265
+      ],
+      "triangles": 1120,
+      "vertices": 2172,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Foliage"
+      ],
+      "bytes": 88048
+    },
+    "ice_crystal_rock": {
+      "file": "ice_crystal_rock.glb",
+      "path": "/assets/models/world/ice_crystal_rock.glb",
+      "category": "nature",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.424,
+        0,
+        -1.193
+      ],
+      "boundsMax": [
+        1.3603,
+        3.5472,
+        1.193
+      ],
+      "size": [
+        2.7843,
+        3.5472,
+        2.386
+      ],
+      "triangles": 414,
+      "vertices": 963,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Snow",
+        "HDOS_Crystal",
+        "HDOS_Emit_Cyan"
+      ],
+      "bytes": 41456
+    },
+    "clue_casket": {
+      "file": "clue_casket.glb",
+      "path": "/assets/models/world/clue_casket.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.6202,
+        0,
+        -0.4202
+      ],
+      "boundsMax": [
+        0.6202,
+        1.148,
+        0.5258
+      ],
+      "size": [
+        1.2404,
+        1.148,
+        0.946
+      ],
+      "triangles": 874,
+      "vertices": 1811,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Emit_Gold",
+        "HDOS_Crystal"
+      ],
+      "bytes": 74804
+    }
+  },
+  "totalTriangles": 13144,
+  "totalBytes": 1016456
+}

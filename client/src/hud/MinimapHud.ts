@@ -1,0 +1,1337 @@
+// Authentic 2007 OSRS Minimap, Compass, 4 Curved Data Orbs, XP Counter/Drops & World Map Globe
+
+import {
+  HintArrowState,
+  OVERLAY_COLORS,
+  PLANES,
+  Plane,
+  TUTORIAL_SPAWN,
+  TileOverlay,
+  TileOverlayId,
+  TileUnderlayId,
+  UNDERLAY_COLORS,
+  WORLD_SIZE,
+} from '../../../shared/types.js';
+import { getZoneAt, getTileIndex, WorldMapData } from '../../../shared/worldMap.js';
+import { NPC_SPAWNS } from '../../../shared/npcs.js';
+import { QUESTS } from '../../../shared/quests.js';
+import { SKILL_META, skillIdFromIndex } from '../../../shared/skills.js';
+import type { XpDropEvent } from '../../../shared/types.js';
+import {
+  GOLD_CROWN_SVG,
+  type ContextMenuOption,
+  type HoverTargetInfo,
+  type MinimapEntitySnapshot,
+  type TelemetrySnapshot,
+} from './hudTypes.js';
+import { drawMapFacilityIcon, MapFacilityKind, spriteAtlas } from './spriteAtlas.js';
+
+export interface MinimapCallbacks {
+  onWalkTile: (x: number, z: number) => void;
+  onCompassReset: () => void;
+  onSetCameraYaw?: (yawRad: number) => void;
+  onToggleQuickPrayers: () => void;
+  onOpenQuickPrayerSetup?: () => void;
+  onToggleRun: () => void;
+  onToggleSpec: () => void;
+  onCurePoison?: () => void;
+  onOpenWorldMap: () => void;
+  onOpenAdminPanel?: () => void;
+  onOpenContextMenu?: (clientX: number, clientY: number, options: ContextMenuOption[]) => void;
+  onHoverChange?: (hover: HoverTargetInfo | null) => void;
+  onSfx?: (sound: string) => void;
+}
+
+interface BakedFacility {
+  kind: MapFacilityKind;
+  x: number;
+  z: number;
+}
+
+const MINIMAP_DIA = 146;
+const MINIMAP_HALF = MINIMAP_DIA / 2;
+const MINIMAP_MAX_DIST_SQ = (MINIMAP_HALF + 4) * (MINIMAP_HALF + 4);
+const PX_PER_TILE = 4; // ~18 tiles radius visible around center
+const MAX_MINIMAP_PLAYERS = 96;
+const MAX_MINIMAP_NPCS = 64;
+const MAX_MINIMAP_GROUND = 48;
+const MAX_MINIMAP_PRIORITY_PLAYERS = 64;
+const MAX_XP_DROP_NODES = 12;
+
+function hexToAbgr32(hex: string): number {
+  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  const v = parseInt(clean, 16);
+  const r = (v >> 16) & 0xff;
+  const g = (v >> 8) & 0xff;
+  const b = v & 0xff;
+  return ((0xff << 24) | (b << 16) | (g << 8) | r) >>> 0;
+}
+
+function buildAbgrTable(colors: Record<number, string>, fallbackHex: string): Uint32Array {
+  const lut = new Uint32Array(256);
+  const fb = hexToAbgr32(fallbackHex);
+  lut.fill(fb);
+  for (const [k, hex] of Object.entries(colors)) {
+    const idx = Number(k);
+    if (idx >= 0 && idx < 256) lut[idx] = hexToAbgr32(hex);
+  }
+  return lut;
+}
+
+export class MinimapHud {
+  readonly root: HTMLDivElement;
+  readonly xpTrackerEl: HTMLDivElement;
+  readonly xpDropsLayer: HTMLDivElement;
+  readonly zoneCaptionEl: HTMLDivElement;
+  readonly telemetryEl: HTMLDivElement;
+  readonly adminOrbEl: HTMLButtonElement;
+  readonly wildernessBadgeEl: HTMLDivElement;
+  readonly multiCombatBadgeEl: HTMLDivElement;
+  readonly pkSkullBadgeEl: HTMLDivElement;
+
+  private readonly mapCanvas: HTMLCanvasElement;
+  private readonly compassCanvas: HTMLCanvasElement;
+  private readonly mapCtx: CanvasRenderingContext2D | null;
+  private readonly compassCtx: CanvasRenderingContext2D | null;
+  private readonly telOnlineValEl: HTMLElement;
+  private readonly telFpsValEl: HTMLElement;
+  private readonly telTickValEl: HTMLElement;
+  private showPerformanceStats = false;
+  private readonly wildernessLevelTextEl: HTMLSpanElement;
+  private readonly wildernessRangeTextEl: HTMLSpanElement;
+  private readonly multiCombatImg: HTMLImageElement;
+  private readonly pkSkullImg: HTMLImageElement;
+
+  private readonly hpOrbEl: HTMLDivElement;
+  private readonly hpFillEl: HTMLDivElement;
+  private readonly hpValEl: HTMLSpanElement;
+  private readonly hpIconImg: HTMLImageElement;
+
+  private readonly prayerOrbEl: HTMLDivElement;
+  private readonly prayerFillEl: HTMLDivElement;
+  private readonly prayerValEl: HTMLSpanElement;
+  private readonly prayerIconImg: HTMLImageElement;
+
+  private readonly runOrbEl: HTMLDivElement;
+  private readonly runFillEl: HTMLDivElement;
+  private readonly runValEl: HTMLSpanElement;
+  private readonly runIconImg: HTMLImageElement;
+
+  private readonly specOrbEl: HTMLDivElement;
+  private readonly specFillEl: HTMLDivElement;
+  private readonly specValEl: HTMLSpanElement;
+  private readonly specIconImg: HTMLImageElement;
+
+  private readonly xpOrbEl: HTMLButtonElement;
+  private readonly xpIconImg: HTMLImageElement;
+  private readonly worldMapIconImg: HTMLImageElement;
+  private readonly xpTotalSpan: HTMLSpanElement;
+  private readonly xpSessionSpan: HTMLSpanElement;
+
+  private planeCanvases: HTMLCanvasElement[] = [];
+  private planeFacilities: BakedFacility[][] = [];
+  private mapSize = WORLD_SIZE;
+  private bakeScale = 2;
+
+  private snapshot: MinimapEntitySnapshot = {
+    selfX: TUTORIAL_SPAWN.x,
+    selfZ: TUTORIAL_SPAWN.z,
+    plane: 0,
+    cameraYawRad: 0,
+    players: [],
+    npcs: [],
+    groundItems: [],
+  };
+  private smoothPosInitialized = false;
+  private walkFlag: { x: number; z: number; plane: Plane } | null = null;
+  private hintArrow: HintArrowState | null = null;
+  private xpTrackerVisible = true;
+  private totalXpVal = 0;
+  private sessionXpVal = 0;
+  private isPoisoned = false;
+  private specHasWeapon = false;
+  private specWeaponName = '';
+  private specEnergyCost = 0;
+
+  private telemetry: TelemetrySnapshot = { onlineCount: 1, fps: 60, tickMs: 0 };
+  private lastCompassYaw = Number.NaN;
+  private lastWildernessLevel = -1;
+  private lastWildernessCombat = -1;
+  private lastSkulled = false;
+  private lastMultiCombat = false;
+  private lastTelZone = '';
+  private lastTelPlane = -1;
+  private lastTelOnline = -1;
+  private lastTelFps = -1;
+  private lastTelTick = '';
+  private lastFpsDomUpdateMs = 0;
+
+  constructor(
+    minimapAnchor: HTMLElement,
+    hudShell: HTMLElement,
+    private readonly cb: MinimapCallbacks
+  ) {
+    this.root = document.createElement('div');
+    this.root.className = 'osrs-minimap-frame';
+
+    // 1. Circular Stone Bezel + Minimap Canvas
+    const ring = document.createElement('div');
+    ring.className = 'osrs-minimap-ring';
+
+    this.mapCanvas = document.createElement('canvas');
+    this.mapCanvas.width = MINIMAP_DIA;
+    this.mapCanvas.height = MINIMAP_DIA;
+    this.mapCanvas.className = 'osrs-minimap-canvas osrs-crisp';
+    this.mapCanvas.title = 'Click to walk';
+    this.mapCanvas.addEventListener('click', (e) => this.handleMinimapClick(e));
+    this.mapCtx = this.mapCanvas.getContext('2d');
+    ring.appendChild(this.mapCanvas);
+    this.root.appendChild(ring);
+
+    // 2. Compass Orb (Top-Left of Minimap Ring)
+    const compassBtn = document.createElement('button');
+    compassBtn.type = 'button';
+    compassBtn.className = 'osrs-compass-orb';
+    compassBtn.title = 'Look North';
+    this.compassCanvas = document.createElement('canvas');
+    this.compassCanvas.width = 30;
+    this.compassCanvas.height = 30;
+    this.compassCanvas.className = 'osrs-crisp';
+    this.compassCtx = this.compassCanvas.getContext('2d');
+    compassBtn.appendChild(this.compassCanvas);
+    compassBtn.addEventListener('click', () => {
+      this.cb.onSfx?.('ui_click');
+      this.cb.onCompassReset();
+    });
+    compassBtn.addEventListener('mouseenter', () =>
+      this.cb.onHoverChange?.({ verb: 'Look North', targetKind: 'none', moreOptionsCount: 3 })
+    );
+    compassBtn.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
+    compassBtn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
+        { verb: 'Look North', onSelect: () => this.cb.onCompassReset() },
+        { verb: 'Look East', onSelect: () => this.cb.onSetCameraYaw?.(-Math.PI / 2) },
+        { verb: 'Look South', onSelect: () => this.cb.onSetCameraYaw?.(Math.PI) },
+        { verb: 'Look West', onSelect: () => this.cb.onSetCameraYaw?.(Math.PI / 2) },
+      ]);
+    });
+    this.root.appendChild(compassBtn);
+
+    // 3. XP Counter Orb (Left of Compass)
+    this.xpOrbEl = document.createElement('button');
+    this.xpOrbEl.type = 'button';
+    this.xpOrbEl.className = 'osrs-xp-orb active';
+    this.xpOrbEl.title = 'Toggle XP Drops & Counter';
+    this.xpIconImg = document.createElement('img');
+    this.xpIconImg.className = 'osrs-crisp';
+    this.xpIconImg.style.width = '22px';
+    this.xpIconImg.style.height = '22px';
+    this.xpOrbEl.appendChild(this.xpIconImg);
+    this.xpOrbEl.addEventListener('click', () => {
+      this.cb.onSfx?.('ui_click');
+      this.xpTrackerVisible = !this.xpTrackerVisible;
+      this.xpOrbEl.classList.toggle('active', this.xpTrackerVisible);
+      this.xpTrackerEl.style.display = this.xpTrackerVisible ? 'flex' : 'none';
+    });
+    this.xpOrbEl.addEventListener('mouseenter', () =>
+      this.cb.onHoverChange?.({ verb: this.xpTrackerVisible ? 'Hide' : 'Show', targetName: 'XP drops', targetKind: 'none', moreOptionsCount: 1 })
+    );
+    this.xpOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
+    this.xpOrbEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
+        {
+          verb: this.xpTrackerVisible ? 'Hide' : 'Show',
+          targetName: 'XP drops',
+          onSelect: () => {
+            this.xpTrackerVisible = !this.xpTrackerVisible;
+            this.xpOrbEl.classList.toggle('active', this.xpTrackerVisible);
+            this.xpTrackerEl.style.display = this.xpTrackerVisible ? 'flex' : 'none';
+          },
+        },
+        {
+          verb: 'Reset',
+          targetName: 'Session XP',
+          onSelect: () => {
+            this.sessionXpVal = 0;
+            this.xpSessionSpan.textContent = '';
+          },
+        },
+      ]);
+    });
+    this.root.appendChild(this.xpOrbEl);
+
+    // 4. World Map Globe Orb (Bottom-Right)
+    const worldMapBtn = document.createElement('button');
+    worldMapBtn.type = 'button';
+    worldMapBtn.className = 'osrs-worldmap-orb';
+    worldMapBtn.title = 'Open World Map (M)';
+    this.worldMapIconImg = document.createElement('img');
+    this.worldMapIconImg.className = 'osrs-crisp';
+    this.worldMapIconImg.style.width = '24px';
+    this.worldMapIconImg.style.height = '24px';
+    worldMapBtn.appendChild(this.worldMapIconImg);
+    worldMapBtn.addEventListener('click', () => {
+      this.cb.onSfx?.('ui_click');
+      this.cb.onOpenWorldMap();
+    });
+    worldMapBtn.addEventListener('mouseenter', () =>
+      this.cb.onHoverChange?.({ verb: 'Open', targetName: 'World Map', targetKind: 'none' })
+    );
+    worldMapBtn.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
+    worldMapBtn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
+        { verb: 'Open', targetName: 'World Map', onSelect: () => this.cb.onOpenWorldMap() },
+      ]);
+    });
+    this.root.appendChild(worldMapBtn);
+
+    // 5. Four Curved Data Orbs on Left Arc
+    const mkOrb = (
+      cls: string,
+      fillColor: string,
+      title: string,
+      onClick?: () => void
+    ): { pill: HTMLDivElement; fill: HTMLDivElement; val: HTMLSpanElement; img: HTMLImageElement } => {
+      const pill = document.createElement('div');
+      pill.className = `osrs-orb-pill ${cls}`;
+      pill.title = title;
+
+      const val = document.createElement('span');
+      val.className = 'osrs-orb-value';
+      val.textContent = '10';
+
+      const circle = document.createElement('div');
+      circle.className = 'osrs-orb-circle';
+
+      const fill = document.createElement('div');
+      fill.className = 'osrs-orb-fill';
+      fill.style.background = fillColor;
+
+      const img = document.createElement('img');
+      img.className = 'osrs-orb-icon osrs-crisp';
+
+      circle.appendChild(fill);
+      circle.appendChild(img);
+      pill.appendChild(val);
+      pill.appendChild(circle);
+
+      if (onClick) {
+        pill.addEventListener('click', () => {
+          this.cb.onSfx?.('ui_click');
+          onClick();
+        });
+      }
+      this.root.appendChild(pill);
+      return { pill, fill, val, img };
+    };
+
+    const hp = mkOrb('orb-hp', '#B81D1D', 'Hitpoints', () => {
+      if (this.isPoisoned) this.cb.onCurePoison?.();
+    });
+    this.hpOrbEl = hp.pill;
+    this.hpFillEl = hp.fill;
+    this.hpValEl = hp.val;
+    this.hpIconImg = hp.img;
+    this.hpOrbEl.addEventListener('mouseenter', () => {
+      if (this.isPoisoned) {
+        this.cb.onHoverChange?.({ verb: 'Cure', targetName: 'Poison', targetKind: 'none' });
+      }
+    });
+    this.hpOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
+    this.hpOrbEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (this.isPoisoned) {
+        this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
+          { verb: 'Cure', targetName: 'Poison', onSelect: () => this.cb.onCurePoison?.() },
+        ]);
+      }
+    });
+
+    const prayer = mkOrb('orb-prayer', '#29B8C8', 'Click to toggle Quick-Prayers (Right-click to Setup)', () =>
+      this.cb.onToggleQuickPrayers()
+    );
+    this.prayerOrbEl = prayer.pill;
+    this.prayerFillEl = prayer.fill;
+    this.prayerValEl = prayer.val;
+    this.prayerIconImg = prayer.img;
+    this.prayerOrbEl.addEventListener('mouseenter', () =>
+      this.cb.onHoverChange?.({ verb: 'Activate', targetName: 'Quick-prayers', targetKind: 'none', moreOptionsCount: 1 })
+    );
+    this.prayerOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
+    this.prayerOrbEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
+        { verb: 'Activate', targetName: 'Quick-prayers', onSelect: () => this.cb.onToggleQuickPrayers() },
+        { verb: 'Setup', targetName: 'Quick-prayers', onSelect: () => this.cb.onOpenQuickPrayerSetup?.() },
+      ]);
+    });
+
+    const run = mkOrb('orb-run', '#C8A828', 'Click to toggle Run / Walk', () =>
+      this.cb.onToggleRun()
+    );
+    this.runOrbEl = run.pill;
+    this.runFillEl = run.fill;
+    this.runValEl = run.val;
+    this.runIconImg = run.img;
+    this.runOrbEl.addEventListener('mouseenter', () =>
+      this.cb.onHoverChange?.({ verb: 'Toggle', targetName: 'Run', targetKind: 'none' })
+    );
+    this.runOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
+    this.runOrbEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
+        { verb: 'Toggle', targetName: 'Run', onSelect: () => this.cb.onToggleRun() },
+      ]);
+    });
+
+    const spec = mkOrb('orb-spec', '#2D9EC4', 'Click to toggle Special Attack', () =>
+      this.cb.onToggleSpec()
+    );
+    this.specOrbEl = spec.pill;
+    this.specFillEl = spec.fill;
+    this.specValEl = spec.val;
+    this.specIconImg = spec.img;
+    this.specOrbEl.classList.add('no-spec');
+    this.specOrbEl.addEventListener('mouseenter', () =>
+      this.cb.onHoverChange?.({
+        verb: this.specHasWeapon ? 'Use' : 'Check',
+        targetName: this.specHasWeapon
+          ? `${this.specWeaponName} (${this.specEnergyCost}%)`
+          : 'Special Attack',
+        targetKind: 'none',
+      })
+    );
+    this.specOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
+    this.specOrbEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
+        {
+          verb: 'Use',
+          targetName: this.specHasWeapon
+            ? `${this.specWeaponName} (${this.specEnergyCost}%)`
+            : 'Special Attack',
+          onSelect: () => this.cb.onToggleSpec(),
+        },
+      ]);
+    });
+
+    minimapAnchor.appendChild(this.root);
+
+    // 6. Total XP Tracker Pill + Floating XP Drops Layer
+    this.xpTrackerEl = document.createElement('div');
+    this.xpTrackerEl.className = 'osrs-xp-tracker';
+    this.xpTrackerEl.innerHTML = `<span class="osrs-p11 osrs-shadow" style="color:#FF981F;font-weight:700">Total XP:</span>`;
+    this.xpTotalSpan = document.createElement('span');
+    this.xpTotalSpan.className = 'osrs-b12 osrs-shadow';
+    this.xpTotalSpan.style.color = '#FFFFFF';
+    this.xpTotalSpan.textContent = '1,154';
+    this.xpSessionSpan = document.createElement('span');
+    this.xpSessionSpan.className = 'osrs-p11 osrs-shadow';
+    this.xpSessionSpan.style.color = '#00FF80';
+    this.xpSessionSpan.style.marginLeft = '4px';
+    this.xpTrackerEl.append(this.xpTotalSpan, this.xpSessionSpan);
+    hudShell.appendChild(this.xpTrackerEl);
+
+    this.xpDropsLayer = document.createElement('div');
+    this.xpDropsLayer.className = 'osrs-xp-drops-layer';
+    hudShell.appendChild(this.xpDropsLayer);
+
+    // 7a. Sleek minimal zone caption under minimap (clean default HUD — e.g. "Lumbridge" or "Lumbridge (F1)")
+    this.zoneCaptionEl = document.createElement('div');
+    this.zoneCaptionEl.className = 'osrs-zone-caption osrs-p11 osrs-shadow';
+    hudShell.appendChild(this.zoneCaptionEl);
+
+    // 7b. Subtle optional performance stats pill (OFF by default — enabled via Settings -> Display -> Show Performance Stats)
+    this.telemetryEl = document.createElement('div');
+    this.telemetryEl.className = 'osrs-telemetry-pill hidden';
+    const fpsWrap = document.createElement('span');
+    this.telFpsValEl = document.createElement('strong');
+    this.telFpsValEl.className = 'ok';
+    fpsWrap.append(this.telFpsValEl, document.createTextNode(' FPS'));
+    const sep1 = document.createElement('span');
+    sep1.className = 'sep';
+    sep1.textContent = '·';
+    const tickWrap = document.createElement('span');
+    this.telTickValEl = document.createElement('strong');
+    this.telTickValEl.className = 'ok';
+    tickWrap.appendChild(this.telTickValEl);
+    const sep2 = document.createElement('span');
+    sep2.className = 'sep';
+    sep2.textContent = '·';
+    const onlineWrap = document.createElement('span');
+    this.telOnlineValEl = document.createElement('strong');
+    this.telOnlineValEl.className = 'ok';
+    onlineWrap.append(this.telOnlineValEl, document.createTextNode(' online'));
+    this.telemetryEl.append(fpsWrap, sep1, tickWrap, sep2, onlineWrap);
+    hudShell.appendChild(this.telemetryEl);
+
+    // 7c. Admin Panel Golden Crown button (visible strictly when server grants isAdmin === true!)
+    this.adminOrbEl = document.createElement('button');
+    this.adminOrbEl.type = 'button';
+    this.adminOrbEl.className = 'osrs-admin-orb osrs-stone-btn hidden';
+    this.adminOrbEl.title = 'Open Admin Panel';
+    this.adminOrbEl.innerHTML = `${GOLD_CROWN_SVG}<span>Admin</span>`;
+    this.adminOrbEl.addEventListener('click', () => {
+      this.cb.onSfx?.('ui_click');
+      this.cb.onOpenAdminPanel?.();
+    });
+    hudShell.appendChild(this.adminOrbEl);
+
+    // 8. Classic Wilderness Skull Level Badge + Combat Range + Multi-Combat Crossed Swords + PK Skull!
+    this.wildernessBadgeEl = document.createElement('div');
+    this.wildernessBadgeEl.className = 'osrs-wilderness-badge hidden';
+    const skullSpan = document.createElement('span');
+    skullSpan.style.color = '#E8E4DA';
+    skullSpan.style.fontSize = '14px';
+    skullSpan.textContent = '☠';
+    this.wildernessLevelTextEl = document.createElement('span');
+    this.wildernessRangeTextEl = document.createElement('span');
+    this.wildernessRangeTextEl.className = 'osrs-wilderness-range';
+    this.wildernessBadgeEl.append(skullSpan, this.wildernessLevelTextEl, this.wildernessRangeTextEl);
+    hudShell.appendChild(this.wildernessBadgeEl);
+
+    this.multiCombatBadgeEl = document.createElement('div');
+    this.multiCombatBadgeEl.className = 'osrs-multicombat-badge hidden';
+    this.multiCombatBadgeEl.title = 'Multi-way Combat Zone';
+    this.multiCombatImg = document.createElement('img');
+    this.multiCombatImg.className = 'osrs-crisp';
+    this.multiCombatImg.style.width = '24px';
+    this.multiCombatImg.style.height = '24px';
+    this.multiCombatBadgeEl.appendChild(this.multiCombatImg);
+    hudShell.appendChild(this.multiCombatBadgeEl);
+
+    this.pkSkullBadgeEl = document.createElement('div');
+    this.pkSkullBadgeEl.className = 'osrs-pkskull-badge hidden';
+    this.pkSkullBadgeEl.title = 'PK Skulled — You will lose all items on death (except 1 with Protect Item)';
+    this.pkSkullImg = document.createElement('img');
+    this.pkSkullImg.className = 'osrs-crisp';
+    this.pkSkullImg.style.width = '22px';
+    this.pkSkullImg.style.height = '22px';
+    this.pkSkullBadgeEl.appendChild(this.pkSkullImg);
+    hudShell.appendChild(this.pkSkullBadgeEl);
+
+    this.refreshIcons();
+    spriteAtlas.onReady(() => this.refreshIcons());
+    this.drawCompass(0);
+    this.renderTelemetry(true);
+  }
+
+  private refreshIcons(): void {
+    this.hpIconImg.src = spriteAtlas.getUiIconUrl('orb_hp');
+    this.prayerIconImg.src = spriteAtlas.getUiIconUrl('orb_prayer');
+    this.runIconImg.src = spriteAtlas.getUiIconUrl('orb_run');
+    this.specIconImg.src = spriteAtlas.getUiIconUrl('orb_spec');
+    this.xpIconImg.src = spriteAtlas.getUiIconUrl('orb_xp');
+    this.worldMapIconImg.src = spriteAtlas.getUiIconUrl('orb_worldmap');
+    this.multiCombatImg.src = spriteAtlas.getUiIconUrl('status_multicombat');
+    this.pkSkullImg.src = spriteAtlas.getUiIconUrl('status_pk_skull');
+  }
+
+  setWorldMap(map: WorldMapData): void {
+    this.bakeAllPlanes(map);
+    this.renderMinimap();
+    this.renderTelemetry();
+  }
+
+  private bakeAllPlanes(map: WorldMapData): void {
+    this.planeCanvases = [];
+    this.planeFacilities = [];
+    this.mapSize = map.size || WORLD_SIZE;
+    // Use 1px/tile ImageData buffer on >=512 worlds (bakes 1024x1024x3 in <20ms instead of 2s!)
+    this.bakeScale = this.mapSize >= 512 ? 1 : 2;
+    const scale = this.bakeScale;
+    const w = this.mapSize * scale;
+    const h = this.mapSize * scale;
+    const ulLut = buildAbgrTable(UNDERLAY_COLORS as Record<number, string>, '#4D7A32');
+    const ovLut = buildAbgrTable(OVERLAY_COLORS as Record<number, string>, '#787670');
+    const oceanAbgr = hexToAbgr32(OVERLAY_COLORS[TileOverlay.WATER_OCEAN] ?? '#2E6FA3');
+    const voidAbgr = hexToAbgr32('#000000');
+
+    for (let p = 0; p < PLANES; p++) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+
+      // Fast Uint32Array ImageData terrain fill
+      const imgData = ctx.createImageData(w, h);
+      const px32 = new Uint32Array(imgData.data.buffer);
+      px32.fill(p === 0 ? oceanAbgr : voidAbgr);
+
+      const planeOffset = getTileIndex(p, 0, 0);
+      for (let z = 0; z < this.mapSize; z++) {
+        const rowBase = planeOffset + z * this.mapSize;
+        for (let x = 0; x < this.mapSize; x++) {
+          const idx = rowBase + x;
+          const ov = map.overlays[idx] as TileOverlayId;
+          const ul = map.underlays[idx] as TileUnderlayId;
+          if (p > 0 && ov === TileOverlay.NONE && map.buildingIds[idx] === 0) {
+            continue;
+          }
+          const col32 = ov !== TileOverlay.NONE ? ovLut[ov] : ulLut[ul];
+          if (scale === 1) {
+            px32[z * w + x] = col32;
+          } else {
+            const dy = z * 2 * w + x * 2;
+            px32[dy] = col32;
+            px32[dy + 1] = col32;
+            px32[dy + w] = col32;
+            px32[dy + w + 1] = col32;
+          }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      // Thin tile-edge walls (cardinal + NW_DIAG / NE_DIAG chamfers + hedges, low stone, archways, stiles!)
+      for (const wall of map.walls) {
+        if (wall.plane !== p) continue;
+        const kind = String(wall.kind);
+        const edge = String(wall.edge);
+        const isDoor =
+          kind === 'door_wood' ||
+          kind === 'gate_wood' ||
+          kind === 'gate_iron' ||
+          kind === 'toll_gate' ||
+          kind === 'portcullis';
+        ctx.fillStyle = isDoor
+          ? '#FF2424'
+          : kind === 'wall_hedge'
+            ? '#2A5E1E'
+            : kind === 'stile'
+              ? '#B0844A'
+              : kind === 'wall_fence'
+                ? '#C4A876'
+                : kind === 'wall_low_stone'
+                  ? '#B6B2A8'
+                  : kind === 'wall_archway'
+                    ? '#D8D2C6'
+                    : kind === 'wall_sandstone'
+                      ? '#F0DFB8'
+                      : kind === 'wall_gothic'
+                        ? '#A4A2AC'
+                        : '#F0ECE4';
+        const px = wall.x * scale;
+        const pz = wall.z * scale;
+        if (scale === 1) {
+          ctx.fillRect(px, pz, 1, 1);
+        } else if (edge === 'NW_DIAG') {
+          ctx.fillRect(px, pz, 1, 1);
+          ctx.fillRect(px + scale - 1, pz + scale - 1, 1, 1);
+        } else if (edge === 'NE_DIAG') {
+          ctx.fillRect(px + scale - 1, pz, 1, 1);
+          ctx.fillRect(px, pz + scale - 1, 1, 1);
+        } else {
+          if (edge === 'N') ctx.fillRect(px, pz, scale, 1);
+          else if (edge === 'S') ctx.fillRect(px, pz + scale - 1, scale, 1);
+          else if (edge === 'W') ctx.fillRect(px, pz, 1, scale);
+          else if (edge === 'E') ctx.fillRect(px + scale - 1, pz, 1, scale);
+        }
+      }
+
+      // Deduplicated facility icons for this plane (rendered upright at 60 FPS inside circular minimap!)
+      const facs: BakedFacility[] = [];
+      const seenFac = new Set<string>();
+      const addFac = (kind: MapFacilityKind, fx: number, fz: number, cellSpan = 8) => {
+        const key = `${kind}:${Math.floor(fx / cellSpan)}:${Math.floor(fz / cellSpan)}`;
+        if (seenFac.has(key)) return;
+        seenFac.add(key);
+        facs.push({ kind, x: fx, z: fz });
+      };
+
+      // Notable objects: leafy tree rosettes, wheat, rocks, stairs, banks, altars, wilderness ditch + facilities!
+      for (const obj of map.objects) {
+        if (obj.plane !== p) continue;
+        const px = obj.x * scale;
+        const pz = obj.z * scale;
+        const cx = px + (obj.width * scale) / 2;
+        const cz = pz + (obj.depth * scale) / 2;
+        const fx = obj.x + obj.width * 0.5;
+        const fz = obj.z + obj.depth * 0.5;
+        const cat = String(obj.category);
+        const nm = (obj.name || '').toLowerCase();
+        const mod = (obj.modelId || '').toLowerCase();
+
+        if (cat === 'stairs' || cat === 'ladder' || cat === 'trapdoor') {
+          ctx.fillStyle = '#FF2828';
+          ctx.fillRect(px - 1, pz - 1, Math.max(2, scale + 2), Math.max(2, scale + 2));
+          ctx.fillStyle = '#FFE040';
+          ctx.fillRect(px, pz, Math.max(1, scale), Math.max(1, scale));
+          if (cat === 'trapdoor' || nm.includes('dungeon') || nm.includes('cave') || nm.includes('hole')) {
+            addFac('dungeon', fx, fz, 10);
+          }
+        } else if (cat === 'tree') {
+          const r = scale === 1 ? Math.max(1.1, Math.min(2.1, obj.width * 0.6)) : Math.max(2, Math.min(3.4, obj.width * scale * 0.65));
+          ctx.fillStyle = '#142B0C';
+          ctx.beginPath();
+          ctx.arc(cx, cz, r + 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = mod.includes('dead')
+            ? '#5E5346'
+            : mod.includes('snow')
+              ? '#D8E6F0'
+              : mod.includes('palm') || mod.includes('banana')
+                ? '#4CA632'
+                : '#2E6E1E';
+          ctx.beginPath();
+          ctx.arc(cx, cz, r, 0, Math.PI * 2);
+          ctx.fill();
+          if (!mod.includes('dead') && !mod.includes('snow')) {
+            ctx.fillStyle = '#5BB43A';
+            ctx.fillRect(Math.round(cx - 0.5), Math.round(cz - 0.5), 1, 1);
+          }
+        } else if (cat === 'wheat') {
+          ctx.fillStyle = '#D9B63E';
+          ctx.fillRect(px, pz, scale, scale);
+        } else if (cat === 'rock') {
+          ctx.fillStyle = '#524F4A';
+          ctx.fillRect(px, pz, scale, scale);
+          addFac('mining', fx, fz, 18);
+        } else if (cat === 'bank_booth' || cat === 'bank_chest') {
+          ctx.fillStyle = '#FFD030';
+          ctx.fillRect(px, pz, Math.max(1, scale), Math.max(1, scale));
+          addFac('bank', fx, fz, 12);
+        } else if (cat === 'ge_booth') {
+          ctx.fillStyle = '#FFD030';
+          ctx.fillRect(px, pz, Math.max(1, scale), Math.max(1, scale));
+          addFac('ge', fx, fz, 16);
+        } else if (cat === 'altar' || cat === 'godsword_altar') {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(px, pz, Math.max(1, scale), Math.max(1, scale));
+          addFac(nm.includes('rune') || mod.includes('rune') ? 'rc_altar' : 'altar', fx, fz, 10);
+        } else if (cat === 'furnace') {
+          addFac('furnace', fx, fz, 10);
+        } else if (cat === 'anvil') {
+          addFac('anvil', fx, fz, 10);
+        } else if (cat === 'range' || nm.includes('range') || nm.includes('stove')) {
+          addFac('cooking', fx, fz, 10);
+        } else if (cat === 'fishing_spot' || nm.includes('fishing spot')) {
+          addFac('fishing', fx, fz, 14);
+        } else if (nm.includes('spinning wheel')) {
+          addFac('spinning', fx, fz, 10);
+        } else if (nm.includes('pottery')) {
+          addFac('pottery', fx, fz, 10);
+        } else if (nm.includes('windmill') || nm.includes('hopper')) {
+          addFac('windmill', fx, fz, 14);
+        } else if (nm.includes('canoe')) {
+          addFac('canoe', fx, fz, 12);
+        } else if (nm.includes('mysterious ruins') || nm.includes('runecraft') || cat === 'fairy_ring') {
+          addFac('rc_altar', fx, fz, 12);
+        } else if (cat === 'sarcophagus' || cat === 'mole_hill' || cat === 'slayer_pillar') {
+          addFac('dungeon', fx, fz, cat === 'slayer_pillar' ? 16 : 10);
+        } else if (cat === 'tzhaar_vent') {
+          const isEntrance = nm.includes('entrance') || nm.includes('cave') || nm.includes('exit');
+          addFac(isEntrance ? 'dungeon' : 'furnace', fx, fz, isEntrance ? 10 : 14);
+        } else if (cat === 'barrows_chest') {
+          ctx.fillStyle = '#FFD030';
+          ctx.fillRect(px, pz, Math.max(1, scale), Math.max(1, scale));
+          addFac('ge', fx, fz, 12);
+        } else if (cat === 'wilderness_ditch') {
+          ctx.fillStyle = '#E82020';
+          ctx.fillRect(px, pz, Math.max(1, obj.width * scale), Math.max(1, scale));
+        }
+      }
+
+      // Notable NPC facility icons on plane (shops, all dynamic quest starts, tanner, hairdresser, charter ships)
+      const questStartNpcIds = new Set(QUESTS.map((q) => q.startNpcId.toLowerCase()));
+      for (const npc of NPC_SPAWNS) {
+        if (npc.plane !== p) continue;
+        const type = npc.typeId.toLowerCase();
+        const fx = npc.x + 0.5;
+        const fz = npc.z + 0.5;
+        if (type.includes('tanner') || type.includes('ellis')) addFac('tanner', fx, fz, 10);
+        else if (type.includes('hairdresser')) addFac('hairdresser', fx, fz, 10);
+        else if (type.includes('thessalia') || type.includes('makeover')) addFac('makeover', fx, fz, 10);
+        else if (type.includes('seaman') || type.includes('captain') || type.includes('customs')) addFac('ship', fx, fz, 12);
+        else if (type.includes('shop') || type.includes('store') || type.includes('merchant')) addFac('shop_general', fx, fz, 12);
+        else if (type.includes('magic') && type.includes('shop')) addFac('shop_magic', fx, fz, 12);
+        else if (type.includes('aubury') || type.includes('betty')) addFac('shop_magic', fx, fz, 12);
+        else if (type.includes('sword') || type.includes('horvik') || type.includes('scavvo') || type.includes('lowe')) addFac('shop_sword', fx, fz, 12);
+        else if (type.includes('bartender') || type.includes('barmaid')) addFac('shop_pub', fx, fz, 12);
+        if (questStartNpcIds.has(type)) {
+          addFac('quest', fx, fz, 10);
+        }
+      }
+
+      this.planeCanvases.push(c);
+      this.planeFacilities.push(facs);
+    }
+  }
+
+  updateVitals(v: {
+    hp: number;
+    maxHp: number;
+    prayer: number;
+    maxPrayer: number;
+    runEnergy: number; // 0..10000
+    specEnergy: number; // 0..100
+    runEnabled: boolean;
+    specArmed: boolean;
+    prayersActive: boolean;
+    poisoned?: boolean;
+    hasSpecWeapon?: boolean;
+    specName?: string;
+    specCost?: number;
+  }): void {
+    const pctColor = (pct: number): string => {
+      if (pct >= 0.7) return '#00FF00';
+      if (pct >= 0.35) return '#FFFF00';
+      return '#FF3030';
+    };
+
+    const hpPct = Math.max(0, Math.min(1, v.hp / Math.max(1, v.maxHp)));
+    this.isPoisoned = !!v.poisoned;
+    this.hpValEl.textContent = `${v.hp}`;
+    this.hpValEl.style.color = pctColor(hpPct);
+    this.hpFillEl.style.height = `${Math.round(hpPct * 100)}%`;
+    this.hpFillEl.style.background = v.poisoned ? '#24A824' : '#B81D1D';
+    this.hpOrbEl.classList.toggle('poisoned', this.isPoisoned);
+    this.hpOrbEl.title = this.isPoisoned
+      ? `Hitpoints: ${v.hp} / ${v.maxHp} (POISONED — Click to drink antipoison!)`
+      : `Hitpoints: ${v.hp} / ${v.maxHp}`;
+
+    const prPct = Math.max(0, Math.min(1, v.prayer / Math.max(1, v.maxPrayer)));
+    this.prayerValEl.textContent = `${v.prayer}`;
+    this.prayerValEl.style.color = pctColor(prPct);
+    this.prayerFillEl.style.height = `${Math.round(prPct * 100)}%`;
+    this.prayerOrbEl.classList.toggle('active-glow', v.prayersActive);
+    this.prayerOrbEl.title = `Prayer: ${v.prayer} / ${v.maxPrayer} (Click for Quick-Prayers)`;
+
+    const runInt = Math.floor(Math.max(0, Math.min(10000, v.runEnergy)) / 100);
+    const runPct = runInt / 100;
+    this.runValEl.textContent = `${runInt}`;
+    this.runValEl.style.color = pctColor(runPct);
+    this.runFillEl.style.height = `${runInt}%`;
+    this.runFillEl.style.background = v.runEnabled ? '#E8C838' : '#8A7838';
+    this.runOrbEl.classList.toggle('run-active', v.runEnabled);
+    this.runOrbEl.title = `Run Energy: ${runInt}% (${v.runEnabled ? 'Running' : 'Walking'})`;
+
+    const specInt = Math.max(0, Math.min(100, Math.round(v.specEnergy)));
+    if (v.hasSpecWeapon !== undefined) {
+      this.specHasWeapon = v.hasSpecWeapon;
+      this.specWeaponName = v.specName ?? '';
+      this.specEnergyCost = v.specCost ?? 0;
+    }
+    const specReady = this.specHasWeapon && specInt >= (this.specEnergyCost || 25);
+    this.specValEl.textContent = `${specInt}`;
+    this.specValEl.style.color = this.specHasWeapon ? pctColor(specInt / 100) : '#A8A295';
+    this.specFillEl.style.height = `${specInt}%`;
+    this.specFillEl.style.background = v.specArmed && this.specHasWeapon
+      ? '#4EE2FF'
+      : specReady
+        ? '#2D9EC4'
+        : '#3A5E6A';
+    this.specOrbEl.classList.toggle('active-glow', v.specArmed && this.specHasWeapon);
+    this.specOrbEl.classList.toggle('has-spec', this.specHasWeapon);
+    this.specOrbEl.classList.toggle('ready-spec', specReady);
+    this.specOrbEl.classList.toggle('no-spec', !this.specHasWeapon);
+    this.specOrbEl.title = this.specHasWeapon
+      ? `Special Attack: ${specInt}% — ${this.specWeaponName} (${this.specEnergyCost}% cost)${
+          v.specArmed ? ' [ARMED]' : specReady ? ' [READY]' : ''
+        }`
+      : `Special Attack: ${specInt}% (Wield a special attack weapon to activate)`;
+  }
+
+  setTotalXp(totalXp: number): void {
+    this.totalXpVal = Math.max(0, Math.floor(totalXp));
+    this.xpTotalSpan.textContent = this.totalXpVal.toLocaleString('en-US');
+  }
+
+  pushXpDrops(drops: readonly XpDropEvent[]): void {
+    if (!this.xpTrackerVisible || drops.length === 0) return;
+    const count = Math.min(drops.length, MAX_XP_DROP_NODES);
+    for (let idx = 0; idx < count; idx++) {
+      const drop = drops[idx];
+      const xpVal = drop.xpTenths / 10;
+      if (xpVal <= 0) continue;
+      this.sessionXpVal += xpVal;
+      this.xpSessionSpan.textContent = `(+${Math.floor(this.sessionXpVal).toLocaleString('en-US')})`;
+      while (this.xpDropsLayer.childElementCount >= MAX_XP_DROP_NODES) {
+        this.xpDropsLayer.firstElementChild?.remove();
+      }
+      const skillId = skillIdFromIndex(drop.skillIndex);
+      const row = document.createElement('div');
+      row.className = 'osrs-xp-drop-item';
+      row.style.top = `${idx * 18}px`;
+      row.title = `${SKILL_META[skillId].name}: +${xpVal} XP`;
+
+      const icon = document.createElement('img');
+      icon.className = 'osrs-crisp';
+      icon.style.width = '16px';
+      icon.style.height = '16px';
+      icon.src = spriteAtlas.getUiIconUrl(`skill_${skillId}`);
+
+      const txt = document.createElement('span');
+      txt.textContent = `+${Number.isInteger(xpVal) ? xpVal : xpVal.toFixed(1)}`;
+
+      row.appendChild(icon);
+      row.appendChild(txt);
+      this.xpDropsLayer.appendChild(row);
+      window.setTimeout(() => row.remove(), 2250);
+    }
+  }
+
+  setWalkFlag(x: number, z: number, plane: Plane): void {
+    this.walkFlag = { x, z, plane };
+    this.renderMinimap();
+  }
+
+  clearWalkFlag(): void {
+    this.walkFlag = null;
+  }
+
+  setHintArrow(hint: HintArrowState | null): void {
+    this.hintArrow = hint;
+    this.renderMinimap();
+  }
+
+  setFps(fps: number): void {
+    this.telemetry.fps = fps;
+    this.renderTelemetry(false);
+  }
+
+  setTelemetry(t: Partial<TelemetrySnapshot>): void {
+    let nonFpsChanged = false;
+    if (t.onlineCount !== undefined && t.onlineCount !== this.telemetry.onlineCount) {
+      this.telemetry.onlineCount = t.onlineCount;
+      nonFpsChanged = true;
+    }
+    if (t.tickMs !== undefined && t.tickMs !== this.telemetry.tickMs) {
+      this.telemetry.tickMs = t.tickMs;
+      nonFpsChanged = true;
+    }
+    if (t.pingMs !== undefined) {
+      this.telemetry.pingMs = t.pingMs;
+    }
+    if (t.fps !== undefined) {
+      this.telemetry.fps = t.fps;
+    }
+    this.renderTelemetry(nonFpsChanged);
+  }
+
+  updateEntities(snap: MinimapEntitySnapshot): void {
+    // Preserve smooth 60-FPS interpolated selfX/selfZ from updateSmoothCamera() so integer tick
+    // frames NEVER snap the minimap forward by 1-3 tiles mid-stride! Only snap on init, plane
+    // change, or teleport (>6.5 tiles).
+    const jumpDist = Math.hypot(snap.selfX - this.snapshot.selfX, snap.selfZ - this.snapshot.selfZ);
+    const shouldSnapPos =
+      !this.smoothPosInitialized || snap.plane !== this.snapshot.plane || jumpDist > 6.5;
+
+    if (shouldSnapPos) {
+      this.snapshot.selfX = snap.selfX;
+      this.snapshot.selfZ = snap.selfZ;
+      this.snapshot.plane = snap.plane;
+      this.snapshot.cameraYawRad = snap.cameraYawRad;
+      if (this.walkFlag && this.walkFlag.plane !== snap.plane) {
+        this.walkFlag = null;
+      }
+    }
+    this.snapshot.selfId = snap.selfId;
+    this.snapshot.targetPlayerId = snap.targetPlayerId;
+    this.snapshot.players = snap.players;
+    this.snapshot.npcs = snap.npcs;
+    this.snapshot.groundItems = snap.groundItems;
+    this.snapshot.friendNames = snap.friendNames;
+    if (snap.multiCombat !== undefined) this.setMultiCombat(snap.multiCombat);
+    if (snap.skulled !== undefined) this.setPkSkulled(snap.skulled);
+
+    this.drawCompass(this.snapshot.cameraYawRad);
+    this.renderMinimap();
+    this.renderTelemetry(true);
+  }
+
+  updateSmoothCamera(selfX: number, selfZ: number, plane: Plane, cameraYawRad: number): void {
+    // Mutate in-place — ZERO per-frame object allocations at 60 FPS!
+    this.smoothPosInitialized = true;
+    this.snapshot.selfX = selfX;
+    this.snapshot.selfZ = selfZ;
+    this.snapshot.plane = plane;
+    this.snapshot.cameraYawRad = cameraYawRad;
+    if (
+      this.walkFlag &&
+      (this.walkFlag.plane !== plane ||
+        (Math.abs(this.walkFlag.x + 0.5 - selfX) <= 0.65 &&
+          Math.abs(this.walkFlag.z + 0.5 - selfZ) <= 0.65))
+    ) {
+      this.walkFlag = null;
+    }
+    this.drawCompass(cameraYawRad);
+    this.renderMinimap();
+  }
+
+  setWildernessLevel(level: number, combatLevel?: number, skulled?: boolean): void {
+    const cLvl = combatLevel ?? this.lastWildernessCombat;
+    if (level !== this.lastWildernessLevel || cLvl !== this.lastWildernessCombat) {
+      this.lastWildernessLevel = level;
+      this.lastWildernessCombat = cLvl;
+      if (level > 0) {
+        this.wildernessLevelTextEl.textContent = `Level: ${level}`;
+        if (cLvl > 0) {
+          const minCb = Math.max(3, cLvl - level);
+          const maxCb = Math.min(126, cLvl + level);
+          this.wildernessRangeTextEl.textContent = `(${minCb}-${maxCb})`;
+          this.wildernessRangeTextEl.style.display = 'inline';
+        } else {
+          this.wildernessRangeTextEl.style.display = 'none';
+        }
+        this.wildernessBadgeEl.classList.remove('hidden');
+      } else {
+        this.wildernessBadgeEl.classList.add('hidden');
+      }
+    }
+    if (skulled !== undefined) {
+      this.setPkSkulled(skulled);
+    }
+  }
+
+  setMultiCombat(active: boolean): void {
+    if (active === this.lastMultiCombat) return;
+    this.lastMultiCombat = active;
+    this.multiCombatBadgeEl.classList.toggle('hidden', !active);
+  }
+
+  setPkSkulled(skulled: boolean): void {
+    if (skulled === this.lastSkulled) return;
+    this.lastSkulled = skulled;
+    this.pkSkullBadgeEl.classList.toggle('hidden', !skulled);
+  }
+
+  setShowPerformanceStats(show: boolean): void {
+    this.showPerformanceStats = show;
+    this.telemetryEl.classList.toggle('hidden', !show);
+    if (show) {
+      this.renderTelemetry(true);
+    }
+  }
+
+  setIsAdmin(isAdmin: boolean): void {
+    this.adminOrbEl.classList.toggle('hidden', !isAdmin);
+  }
+
+  private renderTelemetry(force = false): void {
+    const now = performance.now();
+    const shouldRefreshFps = force || now - this.lastFpsDomUpdateMs >= 200;
+    if (!force && !shouldRefreshFps) return;
+
+    const zoneName = getZoneAt(Math.round(this.snapshot.selfX), Math.round(this.snapshot.selfZ)).name;
+    if (zoneName !== this.lastTelZone || this.snapshot.plane !== this.lastTelPlane) {
+      this.lastTelZone = zoneName;
+      this.lastTelPlane = this.snapshot.plane;
+      this.zoneCaptionEl.textContent =
+        this.snapshot.plane > 0 ? `${zoneName} (F${this.snapshot.plane})` : zoneName;
+    }
+
+    if (!this.showPerformanceStats) return;
+
+    if (this.telemetry.onlineCount !== this.lastTelOnline) {
+      this.lastTelOnline = this.telemetry.onlineCount;
+      this.telOnlineValEl.textContent = this.telemetry.onlineCount.toLocaleString('en-US');
+    }
+    const fpsInt = Math.round(this.telemetry.fps);
+    if (shouldRefreshFps && fpsInt !== this.lastTelFps) {
+      this.lastFpsDomUpdateMs = now;
+      this.lastTelFps = fpsInt;
+      this.telFpsValEl.textContent = `${fpsInt}`;
+      this.telFpsValEl.className = fpsInt >= 45 ? 'ok' : 'warn';
+    } else if (shouldRefreshFps) {
+      this.lastFpsDomUpdateMs = now;
+    }
+    const tickStr = `${this.telemetry.tickMs.toFixed(1)}ms`;
+    if (tickStr !== this.lastTelTick) {
+      this.lastTelTick = tickStr;
+      this.telTickValEl.textContent = tickStr;
+      this.telTickValEl.className =
+        this.telemetry.tickMs <= 50 ? 'ok' : this.telemetry.tickMs <= 100 ? 'warn' : 'bad';
+    }
+  }
+
+  private handleMinimapClick(e: MouseEvent): void {
+    const rect = this.mapCanvas.getBoundingClientRect();
+    const sx = ((e.clientX - rect.left) / rect.width) * MINIMAP_DIA - MINIMAP_HALF;
+    const sy = ((e.clientY - rect.top) / rect.height) * MINIMAP_DIA - MINIMAP_HALF;
+    if (sx * sx + sy * sy > (MINIMAP_HALF - 2) * (MINIMAP_HALF - 2)) return;
+
+    // Undo rotation (+cameraYawRad) via -cameraYawRad to get world pixel delta
+    const cos = Math.cos(this.snapshot.cameraYawRad);
+    const sin = Math.sin(this.snapshot.cameraYawRad);
+    const rx = sx * cos + sy * sin;
+    const rz = -sx * sin + sy * cos;
+
+    const tx = Math.max(0, Math.min(this.mapSize - 1, Math.floor(this.snapshot.selfX + rx / PX_PER_TILE)));
+    const tz = Math.max(0, Math.min(this.mapSize - 1, Math.floor(this.snapshot.selfZ + rz / PX_PER_TILE)));
+
+    this.walkFlag = { x: tx, z: tz, plane: this.snapshot.plane };
+    this.cb.onSfx?.('ui_click');
+    this.cb.onWalkTile(tx, tz);
+    this.renderMinimap();
+  }
+
+  private drawCompass(yawRad: number): void {
+    if (Math.abs(yawRad - this.lastCompassYaw) < 1e-4) return;
+    this.lastCompassYaw = yawRad;
+    const ctx = this.compassCtx;
+    if (!ctx) return;
+    const W = 30;
+    const H = 30;
+    const cx = 15;
+    const cy = 15;
+    ctx.clearRect(0, 0, W, H);
+
+    // Classic aged parchment dial with dark carved bronze ring
+    ctx.fillStyle = '#C9B88E';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#5C4A2E';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(yawRad);
+
+    // Four cardinal tick notches (authentic OSRS compass face)
+    ctx.fillStyle = '#7A1818';
+    ctx.fillRect(-0.5, -13, 1.5, 3);
+    ctx.fillStyle = '#5E4B2F';
+    ctx.fillRect(-0.5, 10, 1.5, 3);
+    ctx.fillRect(10, -0.5, 3, 1.5);
+    ctx.fillRect(-13, -0.5, 3, 1.5);
+
+    // Red North half of compass star needle
+    ctx.fillStyle = '#CC1A1A';
+    ctx.strokeStyle = '#1C140C';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -10.5);
+    ctx.lineTo(3.5, 0);
+    ctx.lineTo(-3.5, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Steel-ivory South half
+    ctx.fillStyle = '#E8E4D8';
+    ctx.beginPath();
+    ctx.moveTo(0, 10.5);
+    ctx.lineTo(3.5, 0);
+    ctx.lineTo(-3.5, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Crisp black 'N' with light halo at North edge (always legible!)
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#E6D6AE';
+    ctx.strokeText('N', 0, -6.5);
+    ctx.fillStyle = '#111111';
+    ctx.fillText('N', 0, -6.5);
+
+    ctx.restore();
+
+    // Center gold pin
+    ctx.fillStyle = '#D9A426';
+    ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+  }
+
+  private drawMinimapDot(
+    ctx: CanvasRenderingContext2D,
+    wx: number,
+    wz: number,
+    selfX: number,
+    selfZ: number,
+    color: string
+  ): boolean {
+    const dx = (wx + 0.5 - selfX) * PX_PER_TILE;
+    const dz = (wz + 0.5 - selfZ) * PX_PER_TILE;
+    if (dx * dx + dz * dz > MINIMAP_MAX_DIST_SQ) return false;
+    const rx = Math.round(dx);
+    const rz = Math.round(dz);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(rx - 1, rz - 1, 4, 4);
+    ctx.fillStyle = color;
+    ctx.fillRect(rx - 2, rz - 2, 3, 3);
+    return true;
+  }
+
+  private renderMinimap(): void {
+    const ctx = this.mapCtx;
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.save();
+    ctx.clearRect(0, 0, MINIMAP_DIA, MINIMAP_DIA);
+    ctx.beginPath();
+    ctx.arc(MINIMAP_HALF, MINIMAP_HALF, MINIMAP_HALF - 1, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.fillStyle =
+      this.snapshot.plane === 0
+        ? OVERLAY_COLORS[TileOverlay.WATER_OCEAN] ?? '#2E6FA3'
+        : '#000000';
+    ctx.fillRect(0, 0, MINIMAP_DIA, MINIMAP_DIA);
+
+    const { selfX, selfZ, plane, cameraYawRad, selfId, targetPlayerId, friendNames } = this.snapshot;
+    const planeCanvas = this.planeCanvases[plane];
+
+    ctx.save();
+    ctx.translate(MINIMAP_HALF, MINIMAP_HALF);
+    ctx.rotate(cameraYawRad);
+
+    // Draw prebaked terrain + thin walls + doors + stairs for active plane
+    if (planeCanvas) {
+      const mapScale = PX_PER_TILE / this.bakeScale;
+      ctx.drawImage(
+        planeCanvas,
+        -selfX * PX_PER_TILE,
+        -selfZ * PX_PER_TILE,
+        this.mapSize * this.bakeScale * mapScale,
+        this.mapSize * this.bakeScale * mapScale
+      );
+    }
+
+    // Upright circular OSRS facility icons (Bank $, Quest Star, Altar, Furnace, Anvil, Shop, etc.)
+    const facilities = this.planeFacilities[plane];
+    if (facilities) {
+      const facMaxSq = (MINIMAP_HALF - 3) * (MINIMAP_HALF - 3);
+      for (let i = 0; i < facilities.length; i++) {
+        const f = facilities[i];
+        const dx = (f.x - selfX) * PX_PER_TILE;
+        const dz = (f.z - selfZ) * PX_PER_TILE;
+        if (dx * dx + dz * dz > facMaxSq) continue;
+        ctx.save();
+        ctx.translate(Math.round(dx), Math.round(dz));
+        ctx.rotate(-cameraYawRad);
+        drawMapFacilityIcon(ctx, f.kind, 0, 0, 5.5);
+        ctx.restore();
+      }
+    }
+
+    // 1. Ground items (Red, hard-capped for 10k hotspot safety, zero allocs)
+    const groundItems = this.snapshot.groundItems;
+    let drawn = 0;
+    for (let i = 0; i < groundItems.length && drawn < MAX_MINIMAP_GROUND; i++) {
+      const g = groundItems[i];
+      if (g.plane !== plane) continue;
+      if (this.drawMinimapDot(ctx, g.x, g.z, selfX, selfZ, '#FF0000')) drawn++;
+    }
+
+    // 2. NPCs (Yellow, hard-capped, zero allocs)
+    const npcs = this.snapshot.npcs;
+    drawn = 0;
+    for (let i = 0; i < npcs.length && drawn < MAX_MINIMAP_NPCS; i++) {
+      const n = npcs[i];
+      if (n.plane !== plane || n.dead) continue;
+      if (this.drawMinimapDot(ctx, n.x, n.z, selfX, selfZ, '#FFFF00')) drawn++;
+    }
+
+    // 3a. Other Players (White, hard-capped <= 96; defer friends & target to pass 3b on top!)
+    const players = this.snapshot.players;
+    const hasFriends = friendNames !== undefined && friendNames.size > 0;
+    drawn = 0;
+    for (let i = 0; i < players.length && drawn < MAX_MINIMAP_PLAYERS; i++) {
+      const p = players[i];
+      if (p.plane !== plane || p.dead) continue;
+      if (selfId !== undefined && p.id === selfId) continue;
+      if (targetPlayerId !== undefined && p.id === targetPlayerId) continue;
+      if (hasFriends && p.name && friendNames.has(p.name.toLowerCase())) continue;
+      if (this.drawMinimapDot(ctx, p.x, p.z, selfX, selfZ, '#FFFFFF')) drawn++;
+    }
+
+    // 3b. Priority overlay pass: Friends (Green) & Combat Target (Cyan/White) ALWAYS drawn on top!
+    if (hasFriends || targetPlayerId !== undefined) {
+      let prioDrawn = 0;
+      for (let i = 0; i < players.length && prioDrawn < MAX_MINIMAP_PRIORITY_PLAYERS; i++) {
+        const p = players[i];
+        if (p.plane !== plane || p.dead) continue;
+        if (selfId !== undefined && p.id === selfId) continue;
+        const isTarget = targetPlayerId !== undefined && p.id === targetPlayerId;
+        const isFriend = hasFriends && !!p.name && friendNames.has(p.name.toLowerCase());
+        if (!isTarget && !isFriend) continue;
+        if (this.drawMinimapDot(ctx, p.x, p.z, selfX, selfZ, isFriend ? '#00FF00' : '#FFFFFF')) {
+          prioDrawn++;
+        }
+      }
+    }
+
+    // Red Walking Flag (centered on tile!)
+    if (this.walkFlag && this.walkFlag.plane === plane) {
+      const fx = Math.round((this.walkFlag.x + 0.5 - selfX) * PX_PER_TILE);
+      const fz = Math.round((this.walkFlag.z + 0.5 - selfZ) * PX_PER_TILE);
+      ctx.save();
+      ctx.translate(fx, fz);
+      ctx.rotate(-cameraYawRad); // Keep flag upright!
+      ctx.fillStyle = '#C8C8C8';
+      ctx.fillRect(0, -10, 1, 10);
+      ctx.fillStyle = '#E81A1A';
+      ctx.beginPath();
+      ctx.moveTo(1, -10);
+      ctx.lineTo(8, -7);
+      ctx.lineTo(1, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Yellow Tutorial Hint Arrow (on target tile or clamped to circular rim)
+    if (
+      this.hintArrow &&
+      this.hintArrow.type !== 'none' &&
+      this.hintArrow.x !== undefined &&
+      this.hintArrow.z !== undefined &&
+      (this.hintArrow.plane === undefined || this.hintArrow.plane === plane)
+    ) {
+      let hx = (this.hintArrow.x + 0.5 - selfX) * PX_PER_TILE;
+      let hz = (this.hintArrow.z + 0.5 - selfZ) * PX_PER_TILE;
+      const dist = Math.hypot(hx, hz);
+      const maxR = MINIMAP_HALF - 10;
+      if (dist > maxR && dist > 0.01) {
+        hx = (hx / dist) * maxR;
+        hz = (hz / dist) * maxR;
+      }
+      const pulse = Math.floor(performance.now() / 320) % 2 === 0;
+      ctx.save();
+      ctx.translate(hx, hz);
+      ctx.rotate(-cameraYawRad); // Keep arrow upright!
+      ctx.fillStyle = pulse ? '#FFE600' : '#FFAA00';
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-5, -9);
+      ctx.lineTo(5, -9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Self White Dot dead-center
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(MINIMAP_HALF - 1, MINIMAP_HALF - 1, 4, 4);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(MINIMAP_HALF - 2, MINIMAP_HALF - 2, 3, 3);
+
+    ctx.restore();
+  }
+
+  destroy(): void {
+    this.root.remove();
+    this.xpTrackerEl.remove();
+    this.xpDropsLayer.remove();
+    this.zoneCaptionEl.remove();
+    this.telemetryEl.remove();
+    this.adminOrbEl.remove();
+    this.wildernessBadgeEl.remove();
+    this.multiCombatBadgeEl.remove();
+    this.pkSkullBadgeEl.remove();
+  }
+}

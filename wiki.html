@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Open OldRune Wiki — Complete Realm Database &amp; Guides</title>
+    <meta
+      name="description"
+      content="Official Open OldRune Wiki (oldrune.cc): searchable database of 854 items, 256 NPCs & bosses, 25 quests, 20 playable skills, 62 shops, 32 spells, 21 prayers, 36 sculpted dungeons, Home Teleport ritual & 2FA security guides."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Italo Almeida" />
+    <meta name="theme-color" content="#0b0d13" />
+    <link rel="canonical" href="https://oldrune.cc/wiki" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f6da8b'/%3E%3Cstop offset='100%25' stop-color='%23a6701e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4L56 14V34C56 48 45 57 32 61C19 57 8 48 8 34V14L32 4Z' fill='%23131620' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='M32 14L44 26L32 50L20 26L32 14Z' fill='url(%23g)' opacity='0.92'/%3E%3Cpath d='M32 21L38 27L32 41L26 27L32 21Z' fill='%23131620'/%3E%3C/svg%3E"
+    />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Open OldRune" />
+    <meta property="og:title" content="Open OldRune Wiki — Complete Realm Database &amp; Guides" />
+    <meta
+      property="og:description"
+      content="Search 854 items, monster drop tables, 25 quest walkthroughs, 20 skill unlock tables, 62 shops, 32 spells, 21 prayers, and all 36 dungeons in Open OldRune."
+    />
+    <meta property="og:url" content="https://oldrune.cc/wiki" />
+    <meta property="og:image" content="https://oldrune.cc/media/hero-lumbridge.jpg" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
+    <meta property="og:image:alt" content="Open OldRune Wiki — Official 3D Fantasy MMORPG Knowledge Base" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Open OldRune Wiki — Complete Realm Database &amp; Guides" />
+    <meta
+      name="twitter:description"
+      content="Search items, drop tables, quest walkthroughs, skill guides, shops, spells, prayers, and all 36 dungeons in Open OldRune."
+    />
+    <meta name="twitter:image" content="https://oldrune.cc/media/hero-lumbridge.jpg" />
+    <meta name="twitter:image:alt" content="Open OldRune Wiki — Official 3D Fantasy MMORPG Knowledge Base" />
+
+    <!-- Structured Data (JSON-LD: WebSite + CollectionPage) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://oldrune.cc/#website",
+            "name": "Open OldRune",
+            "url": "https://oldrune.cc/",
+            "inLanguage": "en",
+            "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+          },
+          {
+            "@type": "CollectionPage",
+            "@id": "https://oldrune.cc/wiki#page",
+            "name": "Open OldRune Wiki",
+            "url": "https://oldrune.cc/wiki",
+            "description": "Complete searchable knowledge base for Open OldRune covering 854 items, 256 NPCs and bosses, 25 quests, 20 playable skills, 62 shops, 32 spells, 21 prayers, and 36 dungeons.",
+            "inLanguage": "en",
+            "isPartOf": {
+              "@id": "https://oldrune.cc/#website"
+            },
+            "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "author": {
+              "@type": "Person",
+              "name": "Italo Almeida"
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="wiki-app">
+      <div class="wiki-boot-loading">
+        <div class="wiki-boot-crest">✦</div>
+        <h1>Open OldRune Wiki</h1>
+        <p>Unrolling the ancient scrolls of Open OldRune…</p>
+      </div>
+    </div>
+    <script type="module" src="/client/src/wiki/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "pack": "hero_landmarks",
+  "style": "HDOS_2008_2010_PBR",
+  "generator": "tools/blender/pack_landmarks.py (Blender 4.5.9 LTS, 38-deg AutoSmooth + Multi-Slot PBR)",
+  "count": 12,
+  "models": {
+    "lumbridge_gatehouse_tower": {
+      "file": "lumbridge_gatehouse_tower.glb",
+      "path": "/assets/models/world/lumbridge_gatehouse_tower.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.74,
+        0,
+        -1.74
+      ],
+      "boundsMax": [
+        1.74,
+        7.39,
+        1.74
+      ],
+      "size": [
+        3.48,
+        7.39,
+        3.48
+      ],
+      "triangles": 4160,
+      "vertices": 8260,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Iron",
+        "HDOS_Wood",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 326544
+    },
+    "lumbridge_signpost": {
+      "file": "lumbridge_signpost.glb",
+      "path": "/assets/models/world/lumbridge_signpost.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.8762,
+        0,
+        -0.8582
+      ],
+      "boundsMax": [
+        0.8942,
+        2.515,
+        0.8222
+      ],
+      "size": [
+        1.7704,
+        2.515,
+        1.6804
+      ],
+      "triangles": 576,
+      "vertices": 1286,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Wood",
+        "HDOS_Metal_Iron",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 53952
+    },
+    "varrock_fountain": {
+      "file": "varrock_fountain.glb",
+      "path": "/assets/models/world/varrock_fountain.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.82,
+        0,
+        -1.82
+      ],
+      "boundsMax": [
+        1.82,
+        3.22,
+        1.82
+      ],
+      "size": [
+        3.64,
+        3.22,
+        3.64
+      ],
+      "triangles": 1276,
+      "vertices": 2577,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Metal_Bronze"
+      ],
+      "bytes": 103712
+    },
+    "ge_grand_booth_ring": {
+      "file": "ge_grand_booth_ring.glb",
+      "path": "/assets/models/world/ge_grand_booth_ring.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -2.1,
+        0,
+        -2.1
+      ],
+      "boundsMax": [
+        2.1,
+        3.38,
+        2.1
+      ],
+      "size": [
+        4.2,
+        3.38,
+        4.2
+      ],
+      "triangles": 1128,
+      "vertices": 2348,
+      "primitives": 6,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Metal_Gold",
+        "HDOS_Emit_Cyan",
+        "HDOS_Emit_Gold",
+        "HDOS_Polished",
+        "HDOS_Wood"
+      ],
+      "bytes": 97200
+    },
+    "falador_knight_fountain": {
+      "file": "falador_knight_fountain.glb",
+      "path": "/assets/models/world/falador_knight_fountain.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.62,
+        0,
+        -1.62
+      ],
+      "boundsMax": [
+        1.62,
+        3.66,
+        1.62
+      ],
+      "size": [
+        3.24,
+        3.66,
+        3.24
+      ],
+      "triangles": 1100,
+      "vertices": 2057,
+      "primitives": 5,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Metal_Iron",
+        "HDOS_Wood",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 85876
+    },
+    "falador_party_chest": {
+      "file": "falador_party_chest.glb",
+      "path": "/assets/models/world/falador_party_chest.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -0.7502,
+        0,
+        -0.43
+      ],
+      "boundsMax": [
+        0.8102,
+        2.58,
+        0.46
+      ],
+      "size": [
+        1.5604,
+        2.58,
+        0.89
+      ],
+      "triangles": 1168,
+      "vertices": 2546,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Wood",
+        "HDOS_Metal_Gold",
+        "HDOS_Polished"
+      ],
+      "bytes": 101940
+    },
+    "alkharid_dome_spire": {
+      "file": "alkharid_dome_spire.glb",
+      "path": "/assets/models/world/alkharid_dome_spire.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.8,
+        0,
+        -1.8
+      ],
+      "boundsMax": [
+        1.8,
+        4.46,
+        1.8
+      ],
+      "size": [
+        3.6,
+        4.46,
+        3.6
+      ],
+      "triangles": 1260,
+      "vertices": 2477,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Metal_Gold"
+      ],
+      "bytes": 100020
+    },
+    "draynor_manor_fountain": {
+      "file": "draynor_manor_fountain.glb",
+      "path": "/assets/models/world/draynor_manor_fountain.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.32,
+        0,
+        -1.32
+      ],
+      "boundsMax": [
+        1.3566,
+        2.2195,
+        1.32
+      ],
+      "size": [
+        2.6766,
+        2.2195,
+        2.64
+      ],
+      "triangles": 544,
+      "vertices": 1036,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Foliage",
+        "HDOS_Wood"
+      ],
+      "bytes": 43708
+    },
+    "wizards_tower_spire": {
+      "file": "wizards_tower_spire.glb",
+      "path": "/assets/models/world/wizards_tower_spire.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.9917,
+        0,
+        -1.9997
+      ],
+      "boundsMax": [
+        1.9917,
+        6.3038,
+        1.9997
+      ],
+      "size": [
+        3.9834,
+        6.3038,
+        3.9994
+      ],
+      "triangles": 976,
+      "vertices": 1604,
+      "primitives": 4,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Polished",
+        "HDOS_Metal_Gold",
+        "HDOS_Emit_Cyan"
+      ],
+      "bytes": 67984
+    },
+    "chaos_altar_wildy": {
+      "file": "chaos_altar_wildy.glb",
+      "path": "/assets/models/world/chaos_altar_wildy.glb",
+      "category": "landmark",
+      "pivot": "ground_center_front_posZ",
+      "boundsMin": [
+        -1.26,
+        0,
+        -0.62
+      ],
+      "boundsMax": [
+        1.26,
+        1.5002,
+        0.62
+      ],
+      "size": [
+        2.52,
+        1.5002,
+        1.24
+      ],
+      "triangles": 676,
+      "vertices": 1396,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Red",
+        "HDOS_Metal_Iron"
+      ],
+      "bytes": 57684
+    },
+    "volcano_crater_vent": {
+      "file": "volcano_crater_vent.glb",
+      "path": "/assets/models/world/volcano_crater_vent.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -1.4966,
+        0,
+        -1.4856
+      ],
+      "boundsMax": [
+        1.562,
+        2.6956,
+        1.4856
+      ],
+      "size": [
+        3.0586,
+        2.6956,
+        2.9712
+      ],
+      "triangles": 658,
+      "vertices": 1342,
+      "primitives": 2,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Fire"
+      ],
+      "bytes": 54640
+    },
+    "runecraft_obelisk": {
+      "file": "runecraft_obelisk.glb",
+      "path": "/assets/models/world/runecraft_obelisk.glb",
+      "category": "landmark",
+      "pivot": "ground_center",
+      "boundsMin": [
+        -0.78,
+        0,
+        -0.78
+      ],
+      "boundsMax": [
+        0.78,
+        3.62,
+        0.78
+      ],
+      "size": [
+        1.56,
+        3.62,
+        1.56
+      ],
+      "triangles": 532,
+      "vertices": 915,
+      "primitives": 3,
+      "materials": [
+        "HDOS_Stone",
+        "HDOS_Emit_Cyan",
+        "HDOS_Foliage"
+      ],
+      "bytes": 39448
+    }
+  },
+  "totalTriangles": 14054,
+  "totalBytes": 1132708
+}
