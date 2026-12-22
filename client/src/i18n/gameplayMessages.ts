@@ -19244,6 +19244,47 @@ export const EXACT_MAP: ExactTranslationMap = {
     'pt-BR': 'Seu inventário está cheio — os itens restantes permanecem guardados em segurança.',
     es: 'Tu inventario está lleno — los objetos restantes permanecen guardados a salvo.',
   },
+  // Wave 19: Hans, Wise Old Man, Wine, Curry, Chocolate Dust, Shark Fishing
+  "Servant of the Duke of Lumbridge. Ask about your adventure or claim an Explorer's ring 1!": {
+    'pt-BR': "Servo do Duke of Lumbridge. Pergunte sobre sua aventura ou resgate um Explorer's ring 1!",
+    es: "¡Sirviente del Duke of Lumbridge. Pregunta por tu aventura o reclama un Explorer's ring 1!",
+  },
+  'Your unfermented wine finishes fermenting into a fine Jug of wine! (+200 Cooking XP)': {
+    'pt-BR': 'Seu vinho não fermentado termina de fermentar em um excelente Jug of wine! (+200 XP de Culinária)',
+    es: '¡Tu vino sin fermentar termina de fermentar en un excelente Jug of wine! (+200 XP de Cocina)',
+  },
+  'Oh dear, your wine turned sour into a Jug of bad wine.': {
+    'pt-BR': 'Ah não, seu vinho azedou e virou um Jug of bad wine.',
+    es: 'Oh no, tu vino se agrió y se convirtió en un Jug of bad wine.',
+  },
+  'You shave the chocolate bar into fine chocolate dust.': {
+    'pt-BR': 'Você raspa a barra de chocolate em fino Chocolate dust.',
+    es: 'Rallas la barra de chocolate hasta obtener fino Chocolate dust.',
+  },
+  'You squeeze the grapes into the jug of water to make an Unfermented wine. It will finish fermenting shortly (or click Drink/Eat to ferment now!).': {
+    'pt-BR': 'Você espreme as uvas no jarro de água para fazer um Unfermented wine. Ele terminará de fermentar em breve (ou clique em Beber/Comer para fermentar agora!).',
+    es: 'Exprimes las uvas en la jarra de agua para hacer un Unfermented wine. Terminará de fermentar pronto (¡o haz clic en Beber/Comer para fermentar ahora!).',
+  },
+  'You season and simmer the stew into a fiery Curry! (+280 Cooking XP)': {
+    'pt-BR': 'Você tempera e cozinha o ensopado em um Curry ardente! (+280 XP de Culinária)',
+    es: '¡Sazonas y cueces el estofado hasta lograr un Curry picante! (+280 XP de Cocina)',
+  },
+  'You drink the bad wine. Ugh, it tastes awful!': {
+    'pt-BR': 'Você bebe o vinho azedo. Eca, tem um gosto horrível!',
+    es: '¡Bebes el vino agrio. Puaj, sabe horrible!',
+  },
+  'You catch a raw shark!': {
+    'pt-BR': 'Você pesca um Raw shark!',
+    es: '¡Pescas un Raw shark!',
+  },
+  "Hans hands you an Explorer's ring 1 in recognition of completing all 4 classic Lumbridge quests!": {
+    'pt-BR': "Hans entrega a você um Explorer's ring 1 pelo reconhecimento de completar todas as 4 missões clássicas de Lumbridge!",
+    es: "¡Hans te entrega un Explorer's ring 1 en reconocimiento por completar las 4 misiones clásicas de Lumbridge!",
+  },
+  'You are a brand new adventurer in Gielinor — you arrived today!': {
+    'pt-BR': 'Você é um aventureiro recém-chegado em Gielinor — você chegou hoje!',
+    es: '¡Eres un aventurero recién llegado a Gielinor — llegaste hoy!',
+  },
 };
 
 // ============================================================================
@@ -20503,6 +20544,65 @@ export const PATTERN_RULES: readonly PatternTranslationRule[] = [
       `Depositou ${dep} gp em Death's Coffer (Saldo: ${bal} gp).`,
     es: (_, dep, bal) =>
       `Depositaste ${dep} gp en Death's Coffer (Saldo: ${bal} gp).`,
+  },
+  // --------------------------------------------------------------------------
+  // Wave 19: Wine Fermentation, Herblore, Energy Potions & Skillcape Purchases
+  // --------------------------------------------------------------------------
+  {
+    pattern: /^Your wine finishes fermenting: (\d+) Jug\(s\) of wine \(\+([\d,]+) Cooking XP\) and (\d+) Jug\(s\) of bad wine\.$/,
+    'pt-BR': (_, good, xp, bad) =>
+      `Seu vinho terminou de fermentar: ${good} Jug(s) of wine (+${xp} XP de Culinária) e ${bad} Jug(s) of bad wine.`,
+    es: (_, good, xp, bad) =>
+      `Tu vino terminó de fermentar: ${good} Jug(s) of wine (+${xp} XP de Cocina) y ${bad} Jug(s) of bad wine.`,
+  },
+  {
+    pattern: /^Your wine finishes fermenting into (\d+) fine Jugs? of wine! \(\+([\d,]+) Cooking XP\)$/,
+    'pt-BR': (_, good, xp) =>
+      `Seu vinho terminou de fermentar em ${good} excelente${good === '1' ? '' : 's'} Jug${good === '1' ? '' : 's'} of wine! (+${xp} XP de Culinária)`,
+    es: (_, good, xp) =>
+      `¡Tu vino terminó de fermentar en ${good} excelente${good === '1' ? '' : 's'} Jug${good === '1' ? '' : 's'} of wine! (+${xp} XP de Cocina)`,
+  },
+  {
+    pattern: /^Oh dear, (\d+) jugs? of wine went sour into Jug of bad wine\.$/,
+    'pt-BR': (_, bad) =>
+      `Ah não, ${bad} jarro${bad === '1' ? '' : 's'} de vinho azed${bad === '1' ? 'ou' : 'aram'} e vir${bad === '1' ? 'ou' : 'aram'} Jug of bad wine.`,
+    es: (_, bad) =>
+      `Oh no, ${bad} jarra${bad === '1' ? '' : 's'} de vino se agri${bad === '1' ? 'ó' : 'aron'} en Jug of bad wine.`,
+  },
+  {
+    pattern: /^You brew a fresh (.+)! \(\+([\d.,]+) Herblore XP\)$/,
+    'pt-BR': (_, potion, xp) =>
+      `Você prepara um(a) ${potion} fresco(a)! (+${xp} XP de Herbologia)`,
+    es: (_, potion, xp) =>
+      `¡Preparas un(a) ${potion} fresco(a)! (+${xp} XP de Herboristería)`,
+  },
+  {
+    pattern: /^You drink some of your (.+)\. \(\+(\d+)% run energy\)$/,
+    'pt-BR': (_, potion, pct) =>
+      `Você bebe um pouco da sua ${potion}. (+${pct}% energia de corrida)`,
+    es: (_, potion, pct) =>
+      `Bebes un poco de tu ${potion}. (+${pct}% energía de carrera)`,
+  },
+  {
+    pattern: /^Congratulations! You purchased the (.+) from the Wise Old Man for ([\d,]+) gp!$/,
+    'pt-BR': (_, cape, gp) =>
+      `Parabéns! Você comprou ${cape} do Wise Old Man por ${gp} gp!`,
+    es: (_, cape, gp) =>
+      `¡Felicidades! ¡Compraste ${cape} al Wise Old Man por ${gp} gp!`,
+  },
+  {
+    pattern: /^You have spent (\d+) days? in Gielinor since your arrival!$/,
+    'pt-BR': (_, days) =>
+      `Você passou ${days} ${days === '1' ? 'dia' : 'dias'} em Gielinor desde a sua chegada!`,
+    es: (_, days) =>
+      `¡Has pasado ${days} ${days === '1' ? 'día' : 'días'} en Gielinor desde tu llegada!`,
+  },
+  {
+    pattern: /^You arrived in Gielinor (\d+) days? ago([!.])$/,
+    'pt-BR': (_, days, punct) =>
+      `Você chegou em Gielinor há ${days} ${days === '1' ? 'dia' : 'dias'}${punct}`,
+    es: (_, days, punct) =>
+      `Llegaste a Gielinor hace ${days} ${days === '1' ? 'día' : 'días'}${punct}`,
   },
 ];
 

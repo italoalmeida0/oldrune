@@ -3,6 +3,12 @@
 
 export type WikiLocationKind = 'location' | 'dungeon';
 
+export interface WikiLocalizedText {
+  en: string;
+  'pt-BR': string;
+  es: string;
+}
+
 export interface WikiMeta {
   brand: string;
   domain: string;
@@ -18,6 +24,8 @@ export interface WikiMeta {
   };
   counts: {
     items: number;
+    obtainableItems: number;
+    unobtainableItems: number;
     npcs: number;
     bosses: number;
     quests: number;
@@ -29,6 +37,7 @@ export interface WikiMeta {
     prayers: number;
     locations: number;
     dungeons: number;
+    clueRewards: number;
   };
 }
 
@@ -52,7 +61,7 @@ export interface WikiItemBonuses {
 export interface WikiItemQuestUse {
   questId: string;
   questName: string;
-  role: 'required' | 'reward';
+  role: 'required' | 'reward' | 'obtained';
   qty: number;
 }
 
@@ -67,6 +76,8 @@ export interface WikiItemCreatedBy {
   level: number;
   xp: number;
   method: string;
+  methodPt?: string;
+  methodEs?: string;
   outputQty: number;
   inputs: WikiItemRecipeInput[];
 }
@@ -76,6 +87,8 @@ export interface WikiItemUsedInRecipe {
   level: number;
   xp: number;
   method: string;
+  methodPt?: string;
+  methodEs?: string;
   outputItemId: string;
   outputItemName: string;
   qty: number;
@@ -101,6 +114,53 @@ export interface WikiItemSpellUse {
   qty: number;
 }
 
+export interface WikiItemClueReward {
+  tier: 'Beginner';
+  chance: number;
+  oneIn: number;
+  minQty: number;
+  maxQty: number;
+}
+
+export interface WikiItemNpcGrant {
+  npcId: string;
+  npcName: string;
+  portrait: string;
+  locationId: string;
+  locationName: string;
+  locationKind: WikiLocationKind;
+  costGp?: number;
+  requirement?: string;
+  requirementPt?: string;
+  requirementEs?: string;
+  questId?: string;
+  questName?: string;
+}
+
+export interface WikiItemWorldGathering {
+  method: string;
+  methodPt: string;
+  methodEs: string;
+  skillId?: string;
+  reqLevel?: number;
+  xp?: number;
+  locationId?: string;
+  locationName?: string;
+  locationKind?: WikiLocationKind;
+  notes?: string;
+  notesPt?: string;
+  notesEs?: string;
+}
+
+export interface WikiItemDerivedFrom {
+  kind: 'potion_dose' | 'food_bite' | 'burnt_food' | 'unfermented' | 'container';
+  parentItemId: string;
+  parentItemName: string;
+  note: string;
+  notePt: string;
+  noteEs: string;
+}
+
 export interface WikiItem {
   id: string;
   numericId: number;
@@ -113,6 +173,8 @@ export interface WikiItem {
   stackable: boolean;
   tradeable: boolean;
   noteable: boolean;
+  obtainable: boolean;
+  unobtainableReason?: WikiLocalizedText;
   equipSlot: string | null;
   twoHanded: boolean;
   attackSpeed: number | null;
@@ -154,7 +216,12 @@ export interface WikiItem {
   usedInRecipes: WikiItemUsedInRecipe[];
   groundSpawns: WikiItemGroundSpawn[];
   usedBySpells: WikiItemSpellUse[];
+  clueRewards: WikiItemClueReward[];
+  npcGrants: WikiItemNpcGrant[];
+  worldGathering: WikiItemWorldGathering[];
+  derivedFrom: WikiItemDerivedFrom[];
   otherSources: string[];
+  otherSourcesLocalized?: WikiLocalizedText[];
 }
 
 export interface WikiNpcLocationLink {
@@ -310,6 +377,8 @@ export interface WikiQuest {
 export interface WikiLocationFacility {
   kind: string;
   label: string;
+  labelPt?: string;
+  labelEs?: string;
   count: number;
   coords: [number, number, number][];
 }
@@ -326,18 +395,38 @@ export interface WikiLocationNpcRef {
   count: number;
 }
 
+export interface WikiLocationTransport {
+  method: string;
+  methodPt?: string;
+  methodEs?: string;
+  requirement?: string;
+  requirementPt?: string;
+  requirementEs?: string;
+  notes?: string;
+  notesPt?: string;
+  notesEs?: string;
+}
+
 export interface WikiLocation {
   id: string;
   name: string;
   region: string;
   category: 'City' | 'Town' | 'Hub' | 'Island' | 'Wilderness' | 'Realm';
+  categoryPt: string;
+  categoryEs: string;
   image: string;
   safeZone: boolean;
   centerCoords: [number, number, number];
   summary: string;
+  summaryPt: string;
+  summaryEs: string;
   description: string;
+  descriptionPt: string;
+  descriptionEs: string;
   subAreas: string[];
-  transport: { method: string; requirement?: string; notes?: string }[];
+  subAreasPt: string[];
+  subAreasEs: string[];
+  transport: WikiLocationTransport[];
   facilities: WikiLocationFacility[];
   shops: { id: string; name: string; isGeneralStore: boolean; keeperName: string | null }[];
   npcs: WikiLocationNpcRef[];
@@ -363,6 +452,8 @@ export interface WikiLocation {
 export interface WikiSkillTrainingBracket {
   levelRange: string;
   method: string;
+  methodPt: string;
+  methodEs: string;
   xpPerAction: number;
   targetItemId?: string;
   targetItemName?: string;
@@ -372,6 +463,8 @@ export interface WikiSkillTrainingBracket {
   npcId?: string;
   npcName?: string;
   notes: string;
+  notesPt: string;
+  notesEs: string;
 }
 
 export interface WikiSkillMethod {
@@ -393,13 +486,28 @@ export interface WikiSkill {
   shortName: string;
   playable: boolean;
   summary: string;
+  summaryPt: string;
+  summaryEs: string;
   tips: string;
+  tipsPt: string;
+  tipsEs: string;
   trainingBrackets: WikiSkillTrainingBracket[];
   methods: WikiSkillMethod[];
   questXpRewards: { questId: string; questName: string; xp: number }[];
   categories: {
     name: string;
-    entries: { lvl: number; itemId: string; label: string; sub?: string }[];
+    namePt?: string;
+    nameEs?: string;
+    entries: {
+      lvl: number;
+      itemId: string;
+      label: string;
+      labelPt?: string;
+      labelEs?: string;
+      sub?: string;
+      subPt?: string;
+      subEs?: string;
+    }[];
   }[];
 }
 
@@ -497,6 +605,19 @@ export interface WikiDungeon {
   safeZone: boolean;
 }
 
+export interface WikiClueTableEntry {
+  tier: 'Beginner';
+  itemId: string;
+  itemName: string;
+  icon: [number, number];
+  value: number;
+  minQty: number;
+  maxQty: number;
+  weight: number;
+  chance: number;
+  oneIn: number;
+}
+
 export interface WikiData {
   meta: WikiMeta;
   items: WikiItem[];
@@ -508,4 +629,5 @@ export interface WikiData {
   spells: WikiSpell[];
   prayers: WikiPrayer[];
   dungeons: WikiDungeon[];
+  clueTable: WikiClueTableEntry[];
 }

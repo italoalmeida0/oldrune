@@ -298,7 +298,8 @@ export function handleOpenRewardCasket(
     if (!def.stackable) pickedUniqueIds.add(chosen.itemId);
 
     const qty = randInt(chosen.minQty, chosen.maxQty);
-    world.giveItem(player, chosen.itemId, qty, { dropIfFull: true });
+    const shouldNote = !def.stackable && qty > 1 && def.noteable !== false;
+    world.giveItem(player, chosen.itemId, qty, { noted: shouldNote, dropIfFull: true });
     lootSummary.push(
       qty > 1 ? `${qty.toLocaleString()} x ${def.name}` : def.name
     );

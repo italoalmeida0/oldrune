@@ -171,6 +171,8 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'air_rune', minQty: 3, maxQty: 9, weight: 10 },
       { itemId: 'water_rune', minQty: 3, maxQty: 6, weight: 8 },
       { itemId: 'body_rune', minQty: 2, maxQty: 7, weight: 8 },
+      { itemId: 'spinach_roll', minQty: 1, maxQty: 1, weight: 6 },
+      { itemId: 'earth_talisman', minQty: 1, maxQty: 1, weight: 4 },
     ],
   },
   {
@@ -192,6 +194,7 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'bronze_spear', minQty: 1, maxQty: 1, weight: 10 },
       { itemId: 'mind_rune', minQty: 4, maxQty: 9, weight: 12 },
       { itemId: 'chefs_hat', minQty: 1, maxQty: 1, weight: 10 },
+      { itemId: 'spinach_roll', minQty: 1, maxQty: 1, weight: 6 },
     ],
   },
   {
@@ -343,6 +346,8 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'nature_rune', minQty: 2, maxQty: 4, weight: 6 },
       { itemId: 'black_wizard_hat', minQty: 1, maxQty: 1, weight: 6 },
       { itemId: 'black_wizard_robe', minQty: 1, maxQty: 1, weight: 6 },
+      { itemId: 'wizard_robe_bottom', minQty: 1, maxQty: 1, weight: 6 },
+      { itemId: 'black_med_helm', minQty: 1, maxQty: 1, weight: 3 },
       { itemId: 'staff_of_air', minQty: 1, maxQty: 1, weight: 4 },
     ],
   },
@@ -366,6 +371,8 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'law_rune', minQty: 1, maxQty: 3, weight: 10 },
       { itemId: 'black_wizard_hat', minQty: 1, maxQty: 1, weight: 12 },
       { itemId: 'black_wizard_robe', minQty: 1, maxQty: 1, weight: 12 },
+      { itemId: 'wizard_robe_bottom', minQty: 1, maxQty: 1, weight: 8 },
+      { itemId: 'black_axe', minQty: 1, maxQty: 1, weight: 4 },
       { itemId: 'staff_of_air', minQty: 1, maxQty: 1, weight: 12 },
     ],
   },
@@ -442,6 +449,7 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'iron_arrow', minQty: 3, maxQty: 8, weight: 15 },
       { itemId: 'chaos_rune', minQty: 1, maxQty: 3, weight: 10 },
       { itemId: 'nature_rune', minQty: 1, maxQty: 2, weight: 10 },
+      { itemId: 'body_talisman', minQty: 1, maxQty: 1, weight: 4 },
     ],
   },
   {
@@ -510,6 +518,8 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'mithril_dagger', minQty: 1, maxQty: 1, weight: 8 },
       { itemId: 'law_rune', minQty: 2, maxQty: 4, weight: 10 },
       { itemId: 'nature_rune', minQty: 3, maxQty: 6, weight: 8 },
+      { itemId: 'spinach_roll', minQty: 1, maxQty: 1, weight: 8 },
+      { itemId: 'body_talisman', minQty: 1, maxQty: 1, weight: 4 },
       { itemId: 'death_rune', minQty: 2, maxQty: 3, weight: 3 },
       { itemId: 'uncut_ruby', minQty: 1, maxQty: 1, weight: 3 },
     ],
@@ -529,12 +539,16 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
     rareDrops: [
       { itemId: 'coins', minQty: 35, maxQty: 160, weight: 32 },
       { itemId: 'steel_kiteshield', minQty: 1, maxQty: 1, weight: 10 },
+      { itemId: 'black_sq_shield', minQty: 1, maxQty: 1, weight: 5 },
       { itemId: 'mithril_sword', minQty: 1, maxQty: 1, weight: 12 },
       { itemId: 'nature_rune', minQty: 6, maxQty: 12, weight: 16 },
       { itemId: 'law_rune', minQty: 3, maxQty: 6, weight: 12 },
       { itemId: 'death_rune', minQty: 3, maxQty: 5, weight: 8 },
+      { itemId: 'spinach_roll', minQty: 1, maxQty: 1, weight: 8 },
       { itemId: 'coal', minQty: 1, maxQty: 2, weight: 6 },
+      { itemId: 'body_talisman', minQty: 1, maxQty: 1, weight: 4 },
       { itemId: 'uncut_diamond', minQty: 1, maxQty: 1, weight: 4 },
+      { itemId: 'mud_battlestaff', minQty: 1, maxQty: 1, weight: 1 },
     ],
   },
   {
@@ -568,12 +582,14 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'coins', minQty: 120, maxQty: 450, weight: 36 },
       { itemId: 'steel_full_helm', minQty: 1, maxQty: 1, weight: 14 },
       { itemId: 'steel_scimitar', minQty: 1, maxQty: 1, weight: 12 },
+      { itemId: 'black_med_helm', minQty: 1, maxQty: 1, weight: 5 },
       { itemId: 'mithril_chainbody', minQty: 1, maxQty: 1, weight: 10 },
       { itemId: 'mithril_sq_shield', minQty: 1, maxQty: 1, weight: 8 },
       { itemId: 'fire_rune', minQty: 30, maxQty: 60, weight: 12 },
       { itemId: 'chaos_rune', minQty: 10, maxQty: 20, weight: 10 },
       { itemId: 'death_rune', minQty: 3, maxQty: 6, weight: 6 },
       { itemId: 'jug_of_wine', minQty: 1, maxQty: 1, weight: 12 },
+      { itemId: 'fire_talisman', minQty: 1, maxQty: 1, weight: 4 },
       { itemId: 'uncut_diamond', minQty: 1, maxQty: 1, weight: 4 },
       { itemId: 'rune_med_helm', minQty: 1, maxQty: 1, weight: 2 },
     ],
@@ -595,13 +611,17 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'coins', minQty: 220, maxQty: 680, weight: 34 },
       { itemId: 'steel_2h_sword', minQty: 1, maxQty: 1, weight: 12 },
       { itemId: 'steel_battleaxe', minQty: 1, maxQty: 1, weight: 12 },
+      { itemId: 'black_scimitar', minQty: 1, maxQty: 1, weight: 6 },
+      { itemId: 'black_2h_sword', minQty: 1, maxQty: 1, weight: 5 },
       { itemId: 'mithril_kiteshield', minQty: 1, maxQty: 1, weight: 10 },
       { itemId: 'adamant_platelegs', minQty: 1, maxQty: 1, weight: 8 },
       { itemId: 'fire_rune', minQty: 50, maxQty: 90, weight: 10 },
       { itemId: 'chaos_rune', minQty: 15, maxQty: 30, weight: 10 },
       { itemId: 'death_rune', minQty: 5, maxQty: 10, weight: 8 },
       { itemId: 'tuna', minQty: 1, maxQty: 1, weight: 10 },
+      { itemId: 'fire_talisman', minQty: 1, maxQty: 1, weight: 5 },
       { itemId: 'rune_full_helm', minQty: 1, maxQty: 1, weight: 4 },
+      { itemId: 'lava_battlestaff', minQty: 1, maxQty: 1, weight: 2 },
     ],
   },
   {
@@ -664,6 +684,7 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'copper_ore', minQty: 1, maxQty: 1, weight: 16 },
       { itemId: 'iron_ore', minQty: 1, maxQty: 1, weight: 16 },
       { itemId: 'coal', minQty: 1, maxQty: 1, weight: 12 },
+      { itemId: 'earth_talisman', minQty: 1, maxQty: 1, weight: 5 },
     ],
   },
   {
@@ -820,6 +841,10 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'coins', minQty: 20, maxQty: 80, weight: 38 },
       { itemId: 'steel_bar', minQty: 1, maxQty: 2, weight: 18 },
       { itemId: 'steel_mace', minQty: 1, maxQty: 1, weight: 14 },
+      { itemId: 'black_mace', minQty: 1, maxQty: 1, weight: 6 },
+      { itemId: 'black_med_helm', minQty: 1, maxQty: 1, weight: 6 },
+      { itemId: 'black_sq_shield', minQty: 1, maxQty: 1, weight: 5 },
+      { itemId: 'black_2h_sword', minQty: 1, maxQty: 1, weight: 3 },
       { itemId: 'black_full_helm_t', minQty: 1, maxQty: 1, weight: 4 },
       { itemId: 'chaos_rune', minQty: 4, maxQty: 10, weight: 16 },
       { itemId: 'clue_scroll_beginner', minQty: 1, maxQty: 1, weight: 10 },
@@ -862,6 +887,9 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
       { itemId: 'law_rune', minQty: 2, maxQty: 5, weight: 22 },
       { itemId: 'nature_rune', minQty: 3, maxQty: 6, weight: 22 },
       { itemId: 'air_rune', minQty: 10, maxQty: 24, weight: 14 },
+      { itemId: 'black_axe', minQty: 1, maxQty: 1, weight: 4 },
+      { itemId: 'black_mace', minQty: 1, maxQty: 1, weight: 4 },
+      { itemId: 'body_talisman', minQty: 1, maxQty: 1, weight: 4 },
       { itemId: 'clue_scroll_beginner', minQty: 1, maxQty: 1, weight: 10 },
     ],
   },
@@ -876,13 +904,17 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
     attack: 120, strength: 124, defence: 120, magic: 90, ranged: 1,
     maxHit: 16, attackSpeed: 4, aggressive: true, aggroRadius: 6, wanderRadius: 4, respawnTicks: 75,
     actions: ['Attack', 'Examine'],
-    guaranteedDrops: [{ itemId: 'dragon_bones', minQty: 1, maxQty: 1 }],
+    guaranteedDrops: [
+      { itemId: 'dragon_bones', minQty: 1, maxQty: 1 },
+      { itemId: 'red_dragonhide', minQty: 1, maxQty: 1 },
+    ],
     rareDrops: [
       { itemId: 'coins', minQty: 500, maxQty: 2200, weight: 30 },
       { itemId: 'rune_longsword', minQty: 1, maxQty: 1, weight: 14 },
       { itemId: 'rune_kiteshield', minQty: 1, maxQty: 1, weight: 12 },
       { itemId: 'red_dhide_body', minQty: 1, maxQty: 1, weight: 8 },
       { itemId: 'death_rune', minQty: 12, maxQty: 25, weight: 18 },
+      { itemId: 'fire_talisman', minQty: 1, maxQty: 1, weight: 5 },
       { itemId: 'lobster', minQty: 1, maxQty: 3, weight: 18 },
     ],
   },
@@ -978,6 +1010,7 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
   { typeId: 'shop_betty', name: 'Betty', examine: "Owner of Betty's Magic Emporium in Port Sarim.", modelId: 'woman', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'betty_magic', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
   { typeId: 'shop_brian', name: 'Brian', examine: "Runs Brian's Battleaxe Bazaar in Port Sarim.", modelId: 'shopkeeper', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'brian_battleaxes', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
   { typeId: 'shop_shantay', name: 'Shantay', examine: 'Runs the desert outpost at Shantay Pass.', modelId: 'al_kharid_warrior', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'shantay_pass_shop', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
+  { typeId: 'hans', name: 'Hans', examine: "Servant of the Duke of Lumbridge. Ask about your adventure or claim an Explorer's ring 1!", modelId: 'man', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 2, actions: ['Talk-to', 'Age', 'Examine'], dialogueId: 'hans' },
 ];
 
 // Strip zero-weight placeholder drops cleanly
@@ -1057,4 +1090,7 @@ export interface NpcSpawnDef {
   tutorialTag?: string;
 }
 
-export const NPC_SPAWNS: readonly NpcSpawnDef[] = ALL_REGION_NPC_SPAWNS;
+export const NPC_SPAWNS: readonly NpcSpawnDef[] = [
+  ...ALL_REGION_NPC_SPAWNS,
+  { id: ALL_REGION_NPC_SPAWNS.length + 1, typeId: 'hans', x: 448, z: 822, plane: 0, facing: 128 },
+];

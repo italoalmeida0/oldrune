@@ -818,14 +818,14 @@ export const F2P_ALL_6_RUNECRAFT_ALTARS: Record<string, ExtendedRunecraftAltarDe
   body: { id: 'body', name: 'Body Altar', runeId: 'body_rune', talismanId: 'body_talisman', tiaraId: 'body_tiara', reqLevel: 20, xpPerEssence: 7.5, tiaraXp: 37.5, multiplierStep: 46 },
 };
 
-// Authentic Beginner Clue Scroll Casket Reward Table (NO Hard-Clue Rune/God Armour!)
+// Authentic Clue Scroll Casket Reward Table (Beginner loot, uniques, Trimmed (t)/(g) & God Armour!)
 export const F2P_AUTHENTIC_BEGINNER_CLUE_REWARDS: readonly {
   itemId: string;
   minQty: number;
   maxQty: number;
   weight: number;
 }[] = [
-  // Common Beginner loot
+  // Common Treasure Trail loot
   { itemId: 'coins', minQty: 150, maxQty: 1200, weight: 22 },
   { itemId: 'air_rune', minQty: 15, maxQty: 40, weight: 10 },
   { itemId: 'mind_rune', minQty: 15, maxQty: 40, weight: 10 },
@@ -861,6 +861,46 @@ export const F2P_AUTHENTIC_BEGINNER_CLUE_REWARDS: readonly {
   { itemId: 'rune_scimitar_guthix', minQty: 1, maxQty: 1, weight: 2 },
   { itemId: 'rune_scimitar_saradomin', minQty: 1, maxQty: 1, weight: 2 },
   { itemId: 'rune_scimitar_zamorak', minQty: 1, maxQty: 1, weight: 2 },
+  // Black Trimmed (t) & Gold-Trimmed (g) Armour (Rare Treasure Trail Uniques)
+  { itemId: 'black_full_helm_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'black_platebody_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'black_platelegs_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'black_kiteshield_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'black_full_helm_g', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'black_platebody_g', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'black_platelegs_g', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'black_kiteshield_g', minQty: 1, maxQty: 1, weight: 2 },
+  // Adamant Trimmed (t) & Gold-Trimmed (g) Armour (Rare Treasure Trail Uniques)
+  { itemId: 'adamant_full_helm_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'adamant_platebody_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'adamant_platelegs_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'adamant_kiteshield_t', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'adamant_full_helm_g', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'adamant_platebody_g', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'adamant_platelegs_g', minQty: 1, maxQty: 1, weight: 2 },
+  { itemId: 'adamant_kiteshield_g', minQty: 1, maxQty: 1, weight: 2 },
+  // Rune Trimmed (t) & Gold-Trimmed (g) Armour (Very Rare Prestige Uniques)
+  { itemId: 'rune_full_helm_t', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'rune_platebody_t', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'rune_platelegs_t', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'rune_kiteshield_t', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'rune_full_helm_g', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'rune_platebody_g', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'rune_platelegs_g', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'rune_kiteshield_g', minQty: 1, maxQty: 1, weight: 1 },
+  // God Rune Armour Sets — Saradomin, Zamorak & Guthix (Very Rare Prestige Uniques)
+  { itemId: 'saradomin_full_helm', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'saradomin_platebody', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'saradomin_platelegs', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'saradomin_kiteshield', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'zamorak_full_helm', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'zamorak_platebody', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'zamorak_platelegs', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'zamorak_kiteshield', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'guthix_full_helm', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'guthix_platebody', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'guthix_platelegs', minQty: 1, maxQty: 1, weight: 1 },
+  { itemId: 'guthix_kiteshield', minQty: 1, maxQty: 1, weight: 1 },
 ];
 
 /**

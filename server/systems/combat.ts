@@ -41,6 +41,7 @@ import {
 import {
   applyBonusSpecialAndSetPostHit,
   clearPlayerPoison,
+  fermentSingleWineSlot,
   getBonusMaxHitMultiplier,
   getBonusSpecSfx,
   handleBonusPotionDrink,
@@ -722,6 +723,7 @@ const EMPTY_CONTAINER_BY_FOOD: Record<string, string> = {
   jug_of_wine: 'jug',
   jug_of_bad_wine: 'jug',
   stew: 'bowl',
+  curry: 'bowl',
   beer: 'beer_glass',
   asgarnian_ale: 'beer_glass',
   wizards_mind_bomb: 'beer_glass',
@@ -751,6 +753,10 @@ export function eatFood(
   if (!isValidSlot(invSlot, INVENTORY_SIZE)) return false;
   const stack = player.inventory[invSlot];
   if (!stack || stack.noted) return false;
+  // Allow instant manual fermentation when clicking Drink/Eat on Unfermented wine!
+  if (stack.itemId === 'unfermented_wine') {
+    return fermentSingleWineSlot(world, player, invSlot);
+  }
   const def = ITEMS_BY_ID[stack.itemId];
   if (!def || def.healAmount === undefined) return false;
 
@@ -862,6 +868,7 @@ export function eatFood(
 
   const isDrinkable =
     def.id === 'jug_of_wine' ||
+    def.id === 'jug_of_bad_wine' ||
     def.id === 'beer' ||
     def.id === 'asgarnian_ale' ||
     def.id === 'wizards_mind_bomb' ||
@@ -872,9 +879,11 @@ export function eatFood(
   world.sendSfx(player, isDrinkable ? 'drink' : 'eat');
   world.addChat(
     player,
-    isDrinkable
-      ? `You drink the ${def.name.toLowerCase()}.`
-      : `You eat the ${def.name.toLowerCase()}.`
+    def.id === 'jug_of_bad_wine'
+      ? 'You drink the bad wine. Ugh, it tastes awful!'
+      : isDrinkable
+        ? `You drink the ${def.name.toLowerCase()}.`
+        : `You eat the ${def.name.toLowerCase()}.`
   );
   if (customMessage) {
     world.addChat(player, customMessage);
@@ -900,6 +909,10 @@ export function drinkPotion(
   if (!isValidSlot(invSlot, INVENTORY_SIZE)) return false;
   const stack = player.inventory[invSlot];
   if (!stack || stack.noted) return false;
+  // Allow instant manual fermentation when clicking Drink/Eat on Unfermented wine!
+  if (stack.itemId === 'unfermented_wine') {
+    return fermentSingleWineSlot(world, player, invSlot);
+  }
   const def = ITEMS_BY_ID[stack.itemId];
   if (!def || !def.potionEffect) return false;
 
@@ -933,10 +946,9 @@ export function drinkPotion(
     world.sendPrayers(player);
     world.sendSkills(player);
   } else if (eff.stat === 'run_energy') {
-    player.runEnergy = Math.min(
-      MAX_RUN_ENERGY,
-      player.runEnergy + (eff.energyRestore ?? 1000)
-    );
+    const restoreUnits = eff.energyRestore ?? (def.id.startsWith('super_energy_') ? 2000 : 1000);
+    player.runEnergy = Math.min(MAX_RUN_ENERGY, player.runEnergy + restoreUnits);
+    world.sendJson(player, { t: 'state_sync', state: { runEnergy: player.runEnergy } });
   }
 
   world.playPlayerAnim(player, 'drink_potion', 2);
@@ -947,6 +959,10 @@ export function drinkPotion(
       player,
       'You drink some of your antifire potion. You feel strongly resistant to dragonfire!'
     );
+  } else if (eff.stat === 'run_energy') {
+    const pct = Math.round((eff.energyRestore ?? (def.id.startsWith('super_energy_') ? 2000 : 1000)) / 100);
+    const cleanName = def.name.replace(/\(\d\)$/, '').toLowerCase();
+    world.addChat(player, `You drink some of your ${cleanName}. (+${pct}% run energy)`);
   } else {
     const cleanName = def.name.replace(/\(\d\)$/, '').toLowerCase();
     world.addChat(player, `You drink some of your ${cleanName}.`);

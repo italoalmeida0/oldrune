@@ -1882,6 +1882,71 @@ export const EXACT_MAP: ExactTranslationMap = {
     'pt-BR': 'Entendi, obrigado!',
     es: '¡Entendido, gracias!',
   },
+  // Wave 19: Wise Old Man Capes of Accomplishment & Hans (Explorer's ring 1)
+  "Seek adventure across Lumbridge, Varrock, Draynor, Falador, Wizards' Tower, and Ice Mountain — legendary quests await!": {
+    'pt-BR': "Busque aventura por Lumbridge, Varrock, Draynor, Falador, Wizards' Tower e Ice Mountain — missões lendárias aguardam!",
+    es: "¡Busca aventuras por Lumbridge, Varrock, Draynor, Falador, Wizards' Tower e Ice Mountain — te aguardan misiones legendarias!",
+  },
+  'You are a brand new adventurer in Gielinor — you arrived today!': {
+    'pt-BR': 'Você é um aventureiro recém-chegado em Gielinor — você chegou hoje!',
+    es: '¡Eres un aventurero recién llegado a Gielinor — llegaste hoy!',
+  },
+  'Capes of Accomplishment (Level 99 Skillcapes - 99,000 gp)': {
+    'pt-BR': 'Capas de Realização (Skillcapes Nível 99 - 99.000 gp)',
+    es: 'Capas de Logro (Skillcapes Nivel 99 - 99.000 gp)',
+  },
+  'Just passing through, thank you.': {
+    'pt-BR': 'Só de passagem, obrigado.',
+    es: 'Solo de paso, gracias.',
+  },
+  "I've been walking these grounds for as long as anyone can remember. Can I help you with anything?": {
+    'pt-BR': 'Tenho caminhado por estes jardins desde que me lembro. Posso ajudar em algo?',
+    es: 'Llevo recorriendo estos jardines desde que cualquiera recuerda. ¿Puedo ayudarte en algo?',
+  },
+  "Ask about the Explorer's ring 1 (Lumbridge quests)": {
+    'pt-BR': "Perguntar sobre o Explorer's ring 1 (missões de Lumbridge)",
+    es: "Preguntar por el Explorer's ring 1 (misiones de Lumbridge)",
+  },
+  'Who lives in Lumbridge Castle?': {
+    'pt-BR': 'Quem mora em Lumbridge Castle?',
+    es: '¿Quién vive en Lumbridge Castle?',
+  },
+  'Duke Horacio rules from the first floor, our hardworking Cook tends the kitchen on the ground floor, and the Bank sits at the very top of the castle!': {
+    'pt-BR': 'Duke Horacio governa no primeiro andar, nosso dedicado Cook cuida da cozinha no térreo e o Banco fica no topo do castelo!',
+    es: '¡Duke Horacio gobierna en el primer piso, nuestro dedicado Cook atiende la cocina en la planta baja y el Banco está en lo más alto del castillo!',
+  },
+  'Capes of Accomplishment are worn only by true masters of their craft!': {
+    'pt-BR': 'As Capas de Realização são usadas apenas por verdadeiros mestres em sua arte!',
+    es: '¡Las Capas de Logro solo las portan los verdaderos maestros de su oficio!',
+  },
+  'Reach Level 99 in any of the 20 skills of Gielinor, then return with 99,000 coins to claim your Skillcape.': {
+    'pt-BR': 'Alcance o Nível 99 em qualquer uma das 20 perícias de Gielinor e volte com 99.000 moedas para resgatar sua Skillcape.',
+    es: 'Alcanza el Nivel 99 en cualquiera de las 20 habilidades de Gielinor y vuelve con 99.000 monedas para reclamar tu Skillcape.',
+  },
+  'You must hold Level 99 in that skill to purchase its Cape of Accomplishment.': {
+    'pt-BR': 'Você precisa ter Nível 99 nessa perícia para comprar sua Capa de Realização.',
+    es: 'Debes tener Nivel 99 en esa habilidad para comprar su Capa de Logro.',
+  },
+  'Your inventory is full! Clear at least one space and speak to me again.': {
+    'pt-BR': 'Seu inventário está cheio! Libere pelo menos um espaço e fale comigo novamente.',
+    es: '¡Tu inventario está lleno! Libera al menos un espacio y vuelve a hablar conmigo.',
+  },
+  "The Explorer's ring 1 is awarded to adventurers who have aided everyone across Lumbridge!": {
+    'pt-BR': "O Explorer's ring 1 é concedido aos aventureiros que ajudaram todos em Lumbridge!",
+    es: "¡El Explorer's ring 1 se otorga a los aventureros que han ayudado a todos en Lumbridge!",
+  },
+  "You already own an Explorer's ring 1! Keep it safe — and if you ever lose it, return to me and I'll happily give you a replacement for free.": {
+    'pt-BR': "Você já possui um Explorer's ring 1! Guarde-o bem — e se algum dia o perder, volte falar comigo que darei outro de graça.",
+    es: "¡Ya tienes un Explorer's ring 1! Guárdalo bien — y si alguna vez lo pierdes, vuelve conmigo y con gusto te daré un reemplazo gratis.",
+  },
+  "Your inventory is full! Clear at least one space and I'll hand over your Explorer's ring 1.": {
+    'pt-BR': "Seu inventário está cheio! Libere pelo menos um espaço e eu lhe entrego seu Explorer's ring 1.",
+    es: "¡Tu inventario está lleno! Libera al menos un espacio y te entregaré tu Explorer's ring 1.",
+  },
+  "Thank you for everything you've done for Lumbridge! Please accept this Explorer's ring 1 — if you ever lose it, come right back to me.": {
+    'pt-BR': "Obrigado por tudo o que você fez por Lumbridge! Aceite este Explorer's ring 1 — se um dia perdê-lo, volte falar comigo.",
+    es: "¡Gracias por todo lo que has hecho por Lumbridge! Por favor acepta este Explorer's ring 1 — si alguna vez lo pierdes, vuelve directo conmigo.",
+  },
 };
 
 export const PATTERN_RULES: PatternTranslationRule[] = [
@@ -2103,5 +2168,80 @@ export const PATTERN_RULES: PatternTranslationRule[] = [
       `Sua Lápide está neste momento em ${reg} (${x}, ${z}) com ${rem} restantes.`,
     es: (_m, reg, x, z, rem) =>
       `Tu Lápida se encuentra actualmente en ${reg} (${x}, ${z}) con ${rem} restantes.`,
+  },
+  // Wave 19: Hans & Wise Old Man dynamic dialogue lines & options (npcAI.ts)
+  {
+    pattern: /^Hello there, (.+)! I'm Hans, servant of Lumbridge Castle\.$/,
+    'pt-BR': (_m, name) => `Olá, ${name}! Eu sou Hans, servo de Lumbridge Castle.`,
+    es: (_m, name) => `¡Hola, ${name}! Soy Hans, sirviente de Lumbridge Castle.`,
+  },
+  {
+    pattern: /^Buy (.+) \(([\d,]+) gp\)$/,
+    'pt-BR': (_m, cape, gp) => `Comprar ${cape} (${gp} gp)`,
+    es: (_m, cape, gp) => `Comprar ${cape} (${gp} gp)`,
+  },
+  {
+    pattern: /^More Skillcapes \(Page (\d+)\/(\d+)\) ->$/,
+    'pt-BR': (_m, page, total) => `Mais Skillcapes (Página ${page}/${total}) ->`,
+    es: (_m, page, total) => `Más Skillcapes (Página ${page}/${total}) ->`,
+  },
+  {
+    pattern: /^<- Previous Page \((\d+)\/(\d+)\)$/,
+    'pt-BR': (_m, page, total) => `<- Página Anterior (${page}/${total})`,
+    es: (_m, page, total) => `<- Página Anterior (${page}/${total})`,
+  },
+  {
+    pattern: /^Splendid! You have mastered (\d+) skills? to Level 99\.$/,
+    'pt-BR': (_m, count) =>
+      `Esplêndido! Você dominou ${count} ${count === '1' ? 'perícia' : 'perícias'} até o Nível 99.`,
+    es: (_m, count) =>
+      `¡Espléndido! Has dominado ${count} ${count === '1' ? 'habilidad' : 'habilidades'} hasta el Nivel 99.`,
+  },
+  {
+    pattern: /^Which Cape of Accomplishment would you like to buy for ([\d,]+) coins\?$/,
+    'pt-BR': (_m, gp) =>
+      `Qual Capa de Realização você gostaria de comprar por ${gp} moedas?`,
+    es: (_m, gp) =>
+      `¿Qué Capa de Logro te gustaría comprar por ${gp} monedas?`,
+  },
+  {
+    pattern: /^A (.+) costs ([\d,]+) coins\. Bring the coins in your inventory and I shall gladly bestow it upon you!$/,
+    'pt-BR': (_m, cape, gp) =>
+      `Um(a) ${cape} custa ${gp} moedas. Traga as moedas no seu inventário e eu terei prazer em concedê-lo(a) a você!`,
+    es: (_m, cape, gp) =>
+      `Un(a) ${cape} cuesta ${gp} monedas. ¡Trae las monedas en tu inventario y con mucho gusto te lo(a) otorgaré!`,
+  },
+  {
+    pattern: /^Wear your (.+) with pride, (.+)!$/,
+    'pt-BR': (_m, cape, name) => `Vista sua ${cape} com orgulho, ${name}!`,
+    es: (_m, cape, name) => `¡Lleva tu ${cape} con orgullo, ${name}!`,
+  },
+  {
+    pattern: /^Complete all 4 classic Lumbridge quests first — you still need: (.+)\.$/,
+    'pt-BR': (_m, missing) =>
+      `Complete todas as 4 missões clássicas de Lumbridge primeiro — ainda faltam: ${missing}.`,
+    es: (_m, missing) =>
+      `Completa primero las 4 misiones clásicas de Lumbridge — todavía te faltan: ${missing}.`,
+  },
+  {
+    pattern: /^You have spent (\d+) days? in Gielinor since your arrival!$/,
+    'pt-BR': (_m, days) =>
+      `Você passou ${days} ${days === '1' ? 'dia' : 'dias'} em Gielinor desde a sua chegada!`,
+    es: (_m, days) =>
+      `¡Has pasado ${days} ${days === '1' ? 'día' : 'días'} en Gielinor desde tu llegada!`,
+  },
+  {
+    pattern: /^You arrived in Gielinor (\d+) days? ago([!.])$/,
+    'pt-BR': (_m, days, punct) =>
+      `Você chegou em Gielinor há ${days} ${days === '1' ? 'dia' : 'dias'}${punct}`,
+    es: (_m, days, punct) =>
+      `Llegaste a Gielinor hace ${days} ${days === '1' ? 'día' : 'días'}${punct}`,
+  },
+  {
+    pattern: /^You arrived in Gielinor (\d+) days? ago — (\d+) hours? and (\d+) minutes? of adventure!$/,
+    'pt-BR': (_m, days, hrs, mins) =>
+      `Você chegou em Gielinor há ${days} ${days === '1' ? 'dia' : 'dias'} — ${hrs} ${hrs === '1' ? 'hora' : 'horas'} e ${mins} ${mins === '1' ? 'minuto' : 'minutos'} de aventura!`,
+    es: (_m, days, hrs, mins) =>
+      `¡Llegaste a Gielinor hace ${days} ${days === '1' ? 'día' : 'días'} — ${hrs} ${hrs === '1' ? 'hora' : 'horas'} y ${mins} ${mins === '1' ? 'minuto' : 'minutos'} de aventura!`,
   },
 ];

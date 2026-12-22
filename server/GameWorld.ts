@@ -186,6 +186,7 @@ function createEmptyQuests(): Record<QuestId, number> {
 import { isMultiCombatTile } from './systems/wilderness.js';
 import { skipTutorialToLumbridge } from './systems/tutorial.js';
 import { openBank } from './systems/banking.js';
+import { openHansAgeDialogue } from './systems/npcAI.js';
 import {
   SECTORS_PER_AXIS,
   SECTORS_PER_PLANE,
@@ -3767,7 +3768,11 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         player.path.length = 0;
     this.clearLastPathKey(player.id);
         this.faceTile(player, npc.x, npc.z);
-        this.systems.handleInteractionArrived(this, player, inter);
+        if (inter.kind === 'npc' && npc.typeId === 'hans' && inter.action.toLowerCase() === 'age') {
+          openHansAgeDialogue(this, player, npc);
+        } else {
+          this.systems.handleInteractionArrived(this, player, inter);
+        }
       }
       return;
     }

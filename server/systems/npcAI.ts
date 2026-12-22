@@ -17,8 +17,8 @@ import {
 import { getTileIndex } from '../../shared/worldMap.js';
 import { DUNGEON_PORTALS } from '../../shared/regions/dungeons.js';
 import { ITEMS_BY_ID } from '../../shared/items.js';
-import { MAX_QUEST_POINTS } from '../../shared/quests.js';
-import { calcHitChance } from '../../shared/skills.js';
+import { MAX_QUEST_POINTS, QUESTS_BY_ID, type QuestId } from '../../shared/quests.js';
+import { calcHitChance, type SkillId } from '../../shared/skills.js';
 import type { C2SMessage } from '../../shared/protocol.js';
 import type {
   ActiveDialogueStep,
@@ -1793,7 +1793,7 @@ export function openNpcDialogue(
     return;
   }
 
-  // 8. Wise Old Man (Draynor Village)
+  // 8. Wise Old Man (Draynor Village) — Quest summary + Level 99 Capes of Accomplishment (20 playable skills)
   if (arch.typeId === 'wise_old_man') {
     world.sendDialogue(player, {
       npcId: npc.id,
@@ -1803,8 +1803,54 @@ export function openNpcDialogue(
         `Ah, welcome ${player.displayName}! You currently hold ${player.questPoints} out of ${MAX_QUEST_POINTS} Quest Points.`,
         player.questPoints >= MAX_QUEST_POINTS
           ? 'Remarkable! You have completed every single classic F2P quest in Gielinor!'
-          : 'Seek adventure across Lumbridge, Varrock, Draynor, Falador, Wizards\' Tower, and Ice Mountain — 12 legendary quests await!',
+          : 'Seek adventure across Lumbridge, Varrock, Draynor, Falador, Wizards\' Tower, and Ice Mountain — legendary quests await!',
       ],
+      options: [
+        { id: 'skillcapes', label: 'Capes of Accomplishment (Level 99 Skillcapes - 99,000 gp)' },
+        { id: 'bye', label: 'Just passing through, thank you.' },
+      ],
+      onOption: (optId) => {
+        if (optId === 'skillcapes') {
+          openWiseOldManSkillcapeMenu(world, player, npc, 0);
+        } else {
+          world.sendDialogue(player, null);
+        }
+      },
+    });
+    return;
+  }
+
+  // 8b. Hans (Lumbridge Castle Courtyard) — Free reclaimable Explorer's ring 1 after all 4 classic Lumbridge quests
+  if (arch.typeId === 'hans') {
+    world.sendDialogue(player, {
+      npcId: npc.id,
+      npcName: arch.name,
+      npcModelId: arch.modelId,
+      lines: [
+        `Hello there, ${player.displayName}! I'm Hans, servant of Lumbridge Castle.`,
+        "I've been walking these grounds for as long as anyone can remember. Can I help you with anything?",
+      ],
+      options: [
+        { id: 'explorers_ring', label: "Ask about the Explorer's ring 1 (Lumbridge quests)" },
+        { id: 'castle_info', label: 'Who lives in Lumbridge Castle?' },
+        { id: 'bye', label: 'Goodbye.' },
+      ],
+      onOption: (optId) => {
+        if (optId === 'explorers_ring') {
+          handleHansExplorersRingClaim(world, player, npc);
+        } else if (optId === 'castle_info') {
+          world.sendDialogue(player, {
+            npcId: npc.id,
+            npcName: arch.name,
+            npcModelId: arch.modelId,
+            lines: [
+              'Duke Horacio rules from the first floor, our hardworking Cook tends the kitchen on the ground floor, and the Bank sits at the very top of the castle!',
+            ],
+          });
+        } else {
+          world.sendDialogue(player, null);
+        }
+      },
     });
     return;
   }
@@ -1918,4 +1964,293 @@ export function handleDialogueMessage(
   }
 
   return false;
+}
+
+// ============================================================================
+// CAPES OF ACCOMPLISHMENT (WISE OLD MAN) & EXPLORER'S RING 1 (HANS)
+// ============================================================================
+
+export const SKILLCAPE_PRICE_GP = 99_000;
+
+/**
+ * All 20 playable Level-99 Skillcapes sold by the Wise Old Man in Draynor Village.
+ * Future skills (`farming_cape`, `hunter_cape`, `construction_cape`) stay unpurchasable until launch.
+ */
+export const PLAYABLE_SKILLCAPES: readonly {
+  skill: SkillId;
+  capeId: string;
+  label: string;
+}[] = [
+  { skill: 'attack', capeId: 'attack_cape', label: 'Attack cape' },
+  { skill: 'strength', capeId: 'strength_cape', label: 'Strength cape' },
+  { skill: 'defence', capeId: 'defence_cape', label: 'Defence cape' },
+  { skill: 'hitpoints', capeId: 'hitpoints_cape', label: 'Hitpoints cape' },
+  { skill: 'ranged', capeId: 'ranged_cape', label: 'Ranged cape' },
+  { skill: 'prayer', capeId: 'prayer_cape', label: 'Prayer cape' },
+  { skill: 'magic', capeId: 'magic_cape', label: 'Magic cape' },
+  { skill: 'cooking', capeId: 'cooking_cape', label: 'Cooking cape' },
+  { skill: 'woodcutting', capeId: 'woodcutting_cape', label: 'Woodcutting cape' },
+  { skill: 'fletching', capeId: 'fletching_cape', label: 'Fletching cape' },
+  { skill: 'fishing', capeId: 'fishing_cape', label: 'Fishing cape' },
+  { skill: 'firemaking', capeId: 'firemaking_cape', label: 'Firemaking cape' },
+  { skill: 'crafting', capeId: 'crafting_cape', label: 'Crafting cape' },
+  { skill: 'smithing', capeId: 'smithing_cape', label: 'Smithing cape' },
+  { skill: 'mining', capeId: 'mining_cape', label: 'Mining cape' },
+  { skill: 'herblore', capeId: 'herblore_cape', label: 'Herblore cape' },
+  { skill: 'agility', capeId: 'agility_cape', label: 'Agility cape' },
+  { skill: 'thieving', capeId: 'thieving_cape', label: 'Thieving cape' },
+  { skill: 'slayer', capeId: 'slayer_cape', label: 'Slayer cape' },
+  { skill: 'runecrafting', capeId: 'runecraft_cape', label: 'Runecraft cape' },
+];
+
+export const EXPLORERS_RING_REQUIRED_QUESTS: readonly QuestId[] = [
+  'cooks_assistant',
+  'sheep_shearer',
+  'restless_ghost',
+  'rune_mysteries',
+];
+
+function openWiseOldManSkillcapeMenu(
+  world: WorldHost,
+  player: ServerPlayer,
+  npc: ServerNpc,
+  page: number
+): void {
+  const arch = npc.archetype;
+  const mastered = PLAYABLE_SKILLCAPES.filter(
+    (entry) => (player.skills[entry.skill]?.level ?? 1) >= 99 && Boolean(ITEMS_BY_ID[entry.capeId])
+  );
+
+  if (mastered.length === 0) {
+    world.sendDialogue(player, {
+      npcId: npc.id,
+      npcName: arch.name,
+      npcModelId: arch.modelId,
+      lines: [
+        'Capes of Accomplishment are worn only by true masters of their craft!',
+        `Reach Level 99 in any of the 20 skills of Gielinor, then return with ${SKILLCAPE_PRICE_GP.toLocaleString()} coins to claim your Skillcape.`,
+      ],
+    });
+    return;
+  }
+
+  const pageSize = 4;
+  const totalPages = Math.max(1, Math.ceil(mastered.length / pageSize));
+  const safePage = Math.max(0, Math.min(totalPages - 1, page));
+  const slice = mastered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const options: { id: string; label: string }[] = slice.map((entry) => ({
+    id: `buy_${entry.capeId}`,
+    label: `Buy ${entry.label} (${SKILLCAPE_PRICE_GP.toLocaleString()} gp)`,
+  }));
+  if (safePage + 1 < totalPages) {
+    options.push({ id: 'next_page', label: `More Skillcapes (Page ${safePage + 2}/${totalPages}) ->` });
+  }
+  if (safePage > 0) {
+    options.push({ id: 'prev_page', label: `<- Previous Page (${safePage}/${totalPages})` });
+  }
+  options.push({ id: 'close', label: 'Never mind.' });
+
+  world.sendDialogue(player, {
+    npcId: npc.id,
+    npcName: arch.name,
+    npcModelId: arch.modelId,
+    lines: [
+      `Splendid! You have mastered ${mastered.length} skill${mastered.length === 1 ? '' : 's'} to Level 99.`,
+      `Which Cape of Accomplishment would you like to buy for ${SKILLCAPE_PRICE_GP.toLocaleString()} coins?`,
+    ],
+    options,
+    onOption: (optId) => {
+      if (optId === 'next_page') {
+        openWiseOldManSkillcapeMenu(world, player, npc, safePage + 1);
+        return;
+      }
+      if (optId === 'prev_page') {
+        openWiseOldManSkillcapeMenu(world, player, npc, safePage - 1);
+        return;
+      }
+      if (!optId.startsWith('buy_')) {
+        world.sendDialogue(player, null);
+        return;
+      }
+      const capeId = optId.slice(4);
+      const entry = PLAYABLE_SKILLCAPES.find((e) => e.capeId === capeId);
+      if (!entry || (player.skills[entry.skill]?.level ?? 1) < 99) {
+        world.sendDialogue(player, {
+          npcId: npc.id,
+          npcName: arch.name,
+          npcModelId: arch.modelId,
+          lines: ['You must hold Level 99 in that skill to purchase its Cape of Accomplishment.'],
+        });
+        return;
+      }
+      const coins = world.countItem(player, 'coins', { includeNoted: false });
+      if (coins < SKILLCAPE_PRICE_GP) {
+        world.sendDialogue(player, {
+          npcId: npc.id,
+          npcName: arch.name,
+          npcModelId: arch.modelId,
+          lines: [
+            `A ${entry.label} costs ${SKILLCAPE_PRICE_GP.toLocaleString()} coins. Bring the coins in your inventory and I shall gladly bestow it upon you!`,
+          ],
+        });
+        return;
+      }
+      const exactCoinsFreesSlot = coins === SKILLCAPE_PRICE_GP ? 1 : 0;
+      if (world.freeInventorySlots(player) + exactCoinsFreesSlot < 1) {
+        world.sendDialogue(player, {
+          npcId: npc.id,
+          npcName: arch.name,
+          npcModelId: arch.modelId,
+          lines: ['Your inventory is full! Clear at least one space and speak to me again.'],
+        });
+        return;
+      }
+
+      const removed = world.removeItem(player, 'coins', SKILLCAPE_PRICE_GP, { noted: false });
+      if (removed < SKILLCAPE_PRICE_GP) {
+        world.sendDialogue(player, null);
+        return;
+      }
+      world.giveItem(player, entry.capeId, 1);
+      world.recalcWeight(player);
+      world.sendInventory(player);
+      world.sendSfx(player, 'quest_complete', player.x, player.z);
+      world.addChat(
+        player,
+        `Congratulations! You purchased the ${entry.label} from the Wise Old Man for ${SKILLCAPE_PRICE_GP.toLocaleString()} gp!`,
+        'milestone'
+      );
+      world.savePlayerDirty(player, true);
+      world.sendDialogue(player, {
+        npcId: npc.id,
+        npcName: arch.name,
+        npcModelId: arch.modelId,
+        lines: [`Wear your ${entry.label} with pride, ${player.displayName}!`],
+      });
+    },
+  });
+}
+
+function hasExplorersRingAnywhere(world: WorldHost, player: ServerPlayer): boolean {
+  if (world.countItem(player, 'explorers_ring_1', { includeNoted: true }) > 0) return true;
+  if (player.equipment.ring?.itemId === 'explorers_ring_1') return true;
+  if (player.bank.items.some((s) => s && s.itemId === 'explorers_ring_1' && s.qty > 0)) return true;
+  if (player.activeGravestone?.items.some((s) => s.itemId === 'explorers_ring_1' && s.qty > 0)) return true;
+  if (player.deathOfficeItems?.some((s) => s.itemId === 'explorers_ring_1' && s.qty > 0)) return true;
+  return false;
+}
+
+function handleHansExplorersRingClaim(
+  world: WorldHost,
+  player: ServerPlayer,
+  npc: ServerNpc
+): void {
+  const arch = npc.archetype;
+  const missingNames: string[] = [];
+  for (const qid of EXPLORERS_RING_REQUIRED_QUESTS) {
+    const qDef = QUESTS_BY_ID[qid];
+    if (!qDef) continue;
+    if ((player.quests[qid] ?? 0) < qDef.completeStage) {
+      missingNames.push(qDef.name);
+    }
+  }
+
+  if (missingNames.length > 0) {
+    world.sendDialogue(player, {
+      npcId: npc.id,
+      npcName: arch.name,
+      npcModelId: arch.modelId,
+      lines: [
+        "The Explorer's ring 1 is awarded to adventurers who have aided everyone across Lumbridge!",
+        `Complete all 4 classic Lumbridge quests first — you still need: ${missingNames.join(', ')}.`,
+      ],
+    });
+    return;
+  }
+
+  if (hasExplorersRingAnywhere(world, player)) {
+    world.sendDialogue(player, {
+      npcId: npc.id,
+      npcName: arch.name,
+      npcModelId: arch.modelId,
+      lines: [
+        "You already own an Explorer's ring 1! Keep it safe — and if you ever lose it, return to me and I'll happily give you a replacement for free.",
+      ],
+    });
+    return;
+  }
+
+  if (world.freeInventorySlots(player) < 1) {
+    world.sendDialogue(player, {
+      npcId: npc.id,
+      npcName: arch.name,
+      npcModelId: arch.modelId,
+      lines: ["Your inventory is full! Clear at least one space and I'll hand over your Explorer's ring 1."],
+    });
+    return;
+  }
+
+  world.giveItem(player, 'explorers_ring_1', 1);
+  world.recalcWeight(player);
+  world.sendInventory(player);
+  world.sendSfx(player, 'quest_complete', player.x, player.z);
+  world.addChat(
+    player,
+    "Hans hands you an Explorer's ring 1 in recognition of completing all 4 classic Lumbridge quests!",
+    'milestone'
+  );
+  world.savePlayerDirty(player, true);
+  world.sendDialogue(player, {
+    npcId: npc.id,
+    npcName: arch.name,
+    npcModelId: arch.modelId,
+    lines: [
+      "Thank you for everything you've done for Lumbridge! Please accept this Explorer's ring 1 — if you ever lose it, come right back to me.",
+    ],
+  });
+}
+
+/**
+ * Handles right-clicking `Age` on Hans in Lumbridge Castle Courtyard.
+ * Displays authentic account age in days since character creation (`accounts.created_at`).
+ */
+export function openHansAgeDialogue(
+  world: WorldHost,
+  player: ServerPlayer,
+  npc: ServerNpc
+): void {
+  const arch = npc.archetype;
+  const acc =
+    player.accountId > 0 ? world.db?.getAccountById?.(player.accountId) : null;
+  const createdAtMs =
+    typeof acc?.created_at === 'number' && Number.isFinite(acc.created_at) && acc.created_at > 0
+      ? acc.created_at
+      : player.lastLoginAt > 0
+        ? player.lastLoginAt
+        : Date.now();
+  const days = Math.max(0, Math.floor((Date.now() - createdAtMs) / 86_400_000));
+  const ageLine =
+    days === 0
+      ? 'You are a brand new adventurer in Gielinor — you arrived today!'
+      : `You arrived in Gielinor ${days} day${days === 1 ? '' : 's'} ago!`;
+
+  world.addChat(player, ageLine, 'game');
+  world.sendDialogue(player, {
+    npcId: npc.id,
+    npcName: arch.name,
+    npcModelId: arch.modelId,
+    lines: [ageLine],
+    options: [
+      { id: 'explorers_ring', label: "Ask about the Explorer's ring 1 (Lumbridge quests)" },
+      { id: 'bye', label: 'Goodbye.' },
+    ],
+    onOption: (optId) => {
+      if (optId === 'explorers_ring') {
+        handleHansExplorersRingClaim(world, player, npc);
+      } else {
+        world.sendDialogue(player, null);
+      }
+    },
+  });
 }

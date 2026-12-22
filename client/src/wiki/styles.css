@@ -2111,3 +2111,47 @@ a:hover {
     width: 100%;
   }
 }
+
+/* Wave 19: Honest Currently Unobtainable Item Badge & Archive Notice Banner */
+.wiki-badge.unobtainable {
+  color: #ffb878;
+  border-color: rgba(235, 134, 68, 0.55);
+  background: rgba(120, 44, 18, 0.34);
+}
+
+.wiki-unobtainable-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px;
+  margin: 0 0 16px;
+  border-radius: 0 9px 9px 0;
+  border: 1px solid rgba(235, 134, 68, 0.42);
+  border-left: 4px solid #eb8644;
+  background: linear-gradient(90deg, rgba(168, 66, 26, 0.24) 0%, rgba(42, 26, 16, 0.65) 100%);
+  color: var(--text-main);
+}
+
+.wiki-unobtainable-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffb878;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.wiki-unobtainable-banner strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: #ffd09c;
+  margin-bottom: 3px;
+}
+
+.wiki-unobtainable-banner p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}

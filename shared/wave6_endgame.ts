@@ -781,6 +781,7 @@ const RAW_WAVE6_NPCS: RawWave6Npc[] = [
       { itemId: 'obsidian_platebody', minQty: 1, maxQty: 1, weight: 12 },
       { itemId: 'obsidian_platelegs', minQty: 1, maxQty: 1, weight: 12 },
       { itemId: 'obsidian_cape', minQty: 1, maxQty: 1, weight: 15 },
+      { itemId: 'raw_manta_ray', minQty: 5, maxQty: 8, weight: 12 },
       { itemId: 'manta_ray', minQty: 6, maxQty: 10, weight: 18 },
     ],
   },
@@ -825,6 +826,8 @@ const RAW_WAVE6_NPCS: RawWave6Npc[] = [
       { itemId: 'zamorak_hilt', minQty: 1, maxQty: 1, weight: 1 }, // Exact 1/128
       { itemId: 'godsword_blade', minQty: 1, maxQty: 1, weight: 2 }, // 1/64
       { itemId: 'super_restore_4', minQty: 3, maxQty: 4, weight: 30 },
+      { itemId: 'raw_shark', minQty: 4, maxQty: 8, weight: 14 },
+      { itemId: 'raw_manta_ray', minQty: 3, maxQty: 5, weight: 10 },
       { itemId: 'shark', minQty: 5, maxQty: 8, weight: 42 },
       { itemId: 'coins', minQty: 15000, maxQty: 35000, weight: 47 },
     ],
@@ -863,6 +866,10 @@ const RAW_WAVE6_NPCS: RawWave6Npc[] = [
       { itemId: 'dragon_claws', minQty: 1, maxQty: 1, weight: 1 }, // Exact 1/256 prestige drop
       { itemId: 'whip_vine', minQty: 1, maxQty: 1, weight: 2 }, // 1/128
       { itemId: 'dragon_med_helm', minQty: 1, maxQty: 1, weight: 2 }, // 1/128
+      { itemId: 'amulet_of_glory', minQty: 1, maxQty: 1, weight: 2 },
+      { itemId: 'ring_of_wealth', minQty: 1, maxQty: 1, weight: 2 },
+      { itemId: 'mystic_hat_dark', minQty: 1, maxQty: 1, weight: 3 },
+      { itemId: 'mystic_robe_bottom_dark', minQty: 1, maxQty: 1, weight: 3 },
       { itemId: 'rune_chainbody', minQty: 1, maxQty: 1, weight: 24 },
       { itemId: 'lantadyme', minQty: 1, maxQty: 2, weight: 34 },
       { itemId: 'death_rune', minQty: 15, maxQty: 35, weight: 56 },
@@ -902,6 +909,7 @@ const RAW_WAVE6_NPCS: RawWave6Npc[] = [
       { itemId: 'granite_maul', minQty: 1, maxQty: 1, weight: 1 }, // Exact 1/128
       { itemId: 'dark_bow', minQty: 1, maxQty: 1, weight: 1 }, // Exact 1/128
       { itemId: 'rune_boots', minQty: 1, maxQty: 1, weight: 2 }, // 1/64
+      { itemId: 'mystic_robe_top_dark', minQty: 1, maxQty: 1, weight: 2 }, // Authentic OSRS Gargoyle Slayer drop
       { itemId: 'dragon_arrows', minQty: 15, maxQty: 40, weight: 8 },
       { itemId: 'rune_full_helm', minQty: 1, maxQty: 1, weight: 12 },
       { itemId: 'rune_platelegs', minQty: 1, maxQty: 1, weight: 10 },

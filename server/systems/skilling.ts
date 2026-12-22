@@ -85,6 +85,7 @@ const ALL_WOODCUTTING_TREES = WOODCUTTING_TREES;
 const ALL_FISHING_METHODS = FISHING_METHODS;
 import { isOnTutorialIsland } from './tutorial.js';
 import { startPlayerDeath } from './combat.js';
+import { schedulePlayerWineFermentation } from './bonus_expansion.js';
 
 // ============================================================================
 // CONSTANTS & TABLES
@@ -2243,26 +2244,25 @@ export function handleSkillingItemOnItem(
   }
 
   // 2d. F2P MULTI-STEP COOKING & CRAFTING ASSEMBLIES (Wine, Pies, Pizzas, Studded Leather, Skull Sceptre)
-  if (pairMatch('grapes', 'jug_of_water') && getItem('jug_of_wine')) {
+  if (pairMatch('grapes', 'jug_of_water') && getItem('unfermented_wine')) {
     const cookLvl = getSkillLevel(player, 'cooking');
     if (cookLvl < 35) {
-      world.addChat(player, 'You need a Cooking level of 35 to ferment wine.', 'game');
+      world.addChat(player, 'You need a Cooking level of 35 to make wine.', 'game');
       return true;
     }
     world.removeItem(player, 'grapes', 1, { noted: false });
     world.removeItem(player, 'jug_of_water', 1, { noted: false });
-    const fermented = cookLvl >= 68 || Math.random() < 0.65 + (cookLvl - 35) * 0.01;
-    const outWine = fermented ? 'jug_of_wine' : (getItem('jug_of_bad_wine') ? 'jug_of_bad_wine' : 'jug_of_wine');
-    world.giveItem(player, outWine, 1);
-    if (outWine === 'jug_of_wine') {
-      world.grantXp(player, 'cooking', 200);
-      world.addChat(player, 'You squeeze the grapes into the jug of water and ferment a fine Jug of wine!', 'game');
-    } else {
-      world.addChat(player, 'Oops! The wine went sour.', 'game');
-    }
+    world.giveItem(player, 'unfermented_wine', 1);
+    schedulePlayerWineFermentation(world, player.id);
     world.recalcWeight(player);
     world.sendInventory(player);
     world.playPlayerAnim(player, 'fletch_craft', 2);
+    world.sendSfx(player, 'water_fill', player.x, player.z);
+    world.addChat(
+      player,
+      'You squeeze the grapes into the jug of water to make an Unfermented wine. It will finish fermenting shortly (or click Drink/Eat to ferment now!).',
+      'game'
+    );
     return true;
   }
 
@@ -2793,7 +2793,16 @@ function tickFishing(
   const attempts = Number(task.meta?.attempts ?? 0) + 1;
   if (task.meta) task.meta.attempts = attempts;
 
-  for (const catchDef of method.catches) {
+  // Authentic Level-76 Harpoon Shark Fishing (Karamja Pier & Corsair Cove harpoon spots!)
+  const catches =
+    method.id === 'harpoon' && getItem('raw_shark')
+      ? [
+          { itemId: 'raw_shark', reqLevel: 76, xp: 110, low: 3, high: 40 },
+          ...method.catches,
+        ]
+      : method.catches;
+
+  for (const catchDef of catches) {
     if (fishLvl < catchDef.reqLevel) continue;
     const tutorialGuarantee =
       isOnTutorialIsland(player) &&
@@ -2811,7 +2820,9 @@ function tickFishing(
       world.sendSfx(player, 'fish_catch', obj.x, obj.z);
       world.addChat(
         player,
-        `You catch some ${getItem(catchDef.itemId)?.name.toLowerCase() ?? 'fish'}.`,
+        catchDef.itemId === 'raw_shark'
+          ? 'You catch a raw shark!'
+          : `You catch some ${getItem(catchDef.itemId)?.name.toLowerCase() ?? 'fish'}.`,
         'game'
       );
       world.notifyTutorialEvent(player, { kind: 'fish_caught', itemId: catchDef.itemId });

@@ -554,32 +554,6 @@ addNpc({
 });
 
 addNpc({
-  typeId: 'ogress_warrior',
-  name: 'Ogress Warrior',
-  examine: 'A towering F2P endgame warrior wielding a massive stone club!',
-  modelId: 'ogress',
-  combatLevel: 82,
-  maxHp: 82,
-  size: 2,
-  attack: 68,
-  strength: 70,
-  defence: 70,
-  stabDef: 20,
-  slashDef: 20,
-  crushDef: 15,
-  magicDef: 10,
-  rangedDef: 20,
-  maxHit: 8,
-  attackSpeed: 6,
-  aggressive: false,
-  wanderRadius: 4,
-  respawnTicks: 45,
-  actions: ['Attack', 'Examine'],
-  guaranteedDrops: [{ itemId: 'big_bones', minQty: 1, maxQty: 1 }],
-  rareDrops: OGRESS_RARE_DROPS,
-});
-
-addNpc({
   typeId: 'ogress_shaman',
   name: 'Ogress Shaman',
   examine: 'A magic-slinging Ogress matriarch — drops the ultra-rare Shaman mask!',
@@ -739,6 +713,9 @@ addNpc({
     { itemId: 'nature_rune', minQty: 4, maxQty: 4, weight: 12 },
     { itemId: 'iron_sword', minQty: 1, maxQty: 1, weight: 11 },
     { itemId: 'steel_longsword', minQty: 1, maxQty: 1, weight: 10 },
+    { itemId: 'spinach_roll', minQty: 1, maxQty: 1, weight: 8 },
+    { itemId: 'black_med_helm', minQty: 1, maxQty: 1, weight: 5 },
+    { itemId: 'black_scimitar', minQty: 1, maxQty: 1, weight: 4 },
   ],
 });
 
@@ -771,6 +748,9 @@ addNpc({
     { itemId: 'law_rune', minQty: 2, maxQty: 3, weight: 12 },
     { itemId: 'mithril_mace', minQty: 1, maxQty: 1, weight: 10 },
     { itemId: 'iron_battleaxe', minQty: 1, maxQty: 1, weight: 10 },
+    { itemId: 'black_mace', minQty: 1, maxQty: 1, weight: 5 },
+    { itemId: 'black_warhammer', minQty: 1, maxQty: 1, weight: 5 },
+    { itemId: 'black_2h_sword', minQty: 1, maxQty: 1, weight: 4 },
     { itemId: 'uncut_sapphire', minQty: 1, maxQty: 1, weight: 8 },
   ],
 });
@@ -849,6 +829,7 @@ addNpc({
   rareDrops: [
     { itemId: 'wizard_hat', minQty: 1, maxQty: 1, weight: 20 },
     { itemId: 'wizard_robe_top', minQty: 1, maxQty: 1, weight: 20 },
+    { itemId: 'wizard_robe_bottom', minQty: 1, maxQty: 1, weight: 20 },
     { itemId: 'air_rune', minQty: 10, maxQty: 25, weight: 30 },
     { itemId: 'mind_talisman', minQty: 1, maxQty: 1, weight: 15 },
     { itemId: 'water_talisman', minQty: 1, maxQty: 1, weight: 15 },
@@ -1283,6 +1264,10 @@ export function registerF2pNpcExpansion(
       if (npcArchetypes) npcArchetypes.push(arch);
       added++;
     }
+  }
+  // Legacy alias for deduplicated Ogress Warrior (avoids duplicate Wiki drop rows & frees 1 Uint8 wire slot for Hans!)
+  if (npcByType.ogress && !npcByType.ogress_warrior) {
+    npcByType.ogress_warrior = npcByType.ogress;
   }
   for (const [typeId, patch] of Object.entries(F2P_EXISTING_NPC_PATCHES)) {
     const target = npcByType[typeId];

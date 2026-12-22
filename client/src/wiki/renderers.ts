@@ -28,6 +28,24 @@ import {
 
 export const escapeHtml = escapeWikiHtml;
 
+function pickLoc(en: string, pt?: string, es?: string): string {
+  const lang = getLang();
+  if (lang === 'pt-BR') return pt || en;
+  if (lang === 'es') return es || en;
+  return en;
+}
+
+function pickLocArr(en: string[], pt?: string[], es?: string[]): string[] {
+  const lang = getLang();
+  if (lang === 'pt-BR' && pt && pt.length > 0) return pt;
+  if (lang === 'es' && es && es.length > 0) return es;
+  return en;
+}
+
+function skillCapeItemId(skillId: string): string {
+  return skillId === 'runecrafting' ? 'runecraft_cape' : `${skillId}_cape`;
+}
+
 function getSpellIconName(kind: string): UiIconName {
   if (kind === 'combat') return 'spellCombat';
   if (kind === 'teleport') return 'spellTeleport';
@@ -144,7 +162,13 @@ export function renderItemsList(
 ): string {
   const q = state.q.trim().toLowerCase();
   const filtered = data.items.filter((it) => {
-    if (state.cat !== 'all' && classifyItem(it) !== state.cat) return false;
+    if (state.cat === 'obtainable') {
+      if (!it.obtainable) return false;
+    } else if (state.cat === 'unobtainable') {
+      if (it.obtainable) return false;
+    } else if (state.cat !== 'all' && classifyItem(it) !== state.cat) {
+      return false;
+    }
     if (q && !it.name.toLowerCase().includes(q) && !it.id.includes(q) && !it.examine.toLowerCase().includes(q)) {
       return false;
     }
@@ -164,6 +188,8 @@ export function renderItemsList(
 
   const cats: [string, string][] = [
     ['all', t('wiki.filter.all')],
+    ['obtainable', `${t('wiki.items.filterObtainable')} (${data.meta.counts.obtainableItems})`],
+    ['unobtainable', `${t('wiki.items.filterUnobtainable')} (${data.meta.counts.unobtainableItems})`],
     ['weapons', t('wiki.items.catWeapons')],
     ['armour', t('wiki.items.catArmour')],
     ['food', t('wiki.items.catFood')],
@@ -224,31 +250,58 @@ export function renderItemsList(
                         : it.stackable
                           ? t('wiki.items.badgeStack')
                           : t('wiki.items.badgeItem');
-                    const srcParts: string[] = [];
-                    if (it.droppedBy.length > 0) {
-                      srcParts.push(
-                        t(
-                          it.droppedBy.length === 1 ? 'wiki.items.sourceDropOne' : 'wiki.items.sourceDropMany',
-                          { n: it.droppedBy.length }
-                        )
+                    let sourceCellHtml = '';
+                    if (!it.obtainable) {
+                      sourceCellHtml = `<span class="wiki-badge unobtainable">${escapeHtml(t('wiki.items.unobtainable'))}</span>`;
+                    } else {
+                      const srcParts: string[] = [];
+                      if (it.droppedBy.length > 0) {
+                        srcParts.push(
+                          t(
+                            it.droppedBy.length === 1 ? 'wiki.items.sourceDropOne' : 'wiki.items.sourceDropMany',
+                            { n: it.droppedBy.length }
+                          )
+                        );
+                      }
+                      if (it.soldBy.length > 0) {
+                        srcParts.push(
+                          t(
+                            it.soldBy.length === 1 ? 'wiki.items.sourceShopOne' : 'wiki.items.sourceShopMany',
+                            { n: it.soldBy.length }
+                          )
+                        );
+                      }
+                      if (it.createdBy.length > 0) {
+                        srcParts.push(wl(`${it.createdBy.length} skill`, `${it.createdBy.length} habilidade`, `${it.createdBy.length} habilidad`));
+                      }
+                      if (it.clueRewards.length > 0) {
+                        srcParts.push(wl('Clue Casket', 'Baú Clue', 'Cofre Clue'));
+                      }
+                      if (it.npcGrants.length > 0) {
+                        srcParts.push(
+                          it.id.endsWith('_cape')
+                            ? wl('Lv 99 Skillcape', 'Capa Nv 99', 'Capa Niv 99')
+                            : wl('NPC Grant', 'NPC', 'NPC')
+                        );
+                      }
+                      if (it.worldGathering.length > 0) {
+                        srcParts.push(wl('Gathering', 'Coleta', 'Recolección'));
+                      }
+                      if (it.groundSpawns.length > 0) {
+                        srcParts.push(wl(`${it.groundSpawns.length} spawn`, `${it.groundSpawns.length} chão`, `${it.groundSpawns.length} suelo`));
+                      }
+                      if (it.derivedFrom.length > 0) {
+                        srcParts.push(wl('Consumed / Burnt', 'Consumo / Queimado', 'Consumo / Quemado'));
+                      }
+                      if (it.usedInQuests.some((uq) => uq.role === 'reward' || uq.role === 'obtained')) {
+                        srcParts.push(wl('Quest', 'Missão', 'Misión'));
+                      }
+                      sourceCellHtml = escapeHtml(
+                        srcParts.slice(0, 3).join(' · ') ||
+                          (it.otherSources.length > 0
+                            ? wl('Special Source', 'Fonte Especial', 'Fuente Especial')
+                            : t('wiki.items.sourceCraftQuest'))
                       );
-                    }
-                    if (it.soldBy.length > 0) {
-                      srcParts.push(
-                        t(
-                          it.soldBy.length === 1 ? 'wiki.items.sourceShopOne' : 'wiki.items.sourceShopMany',
-                          { n: it.soldBy.length }
-                        )
-                      );
-                    }
-                    if (it.createdBy.length > 0) {
-                      srcParts.push(wl(`${it.createdBy.length} skill`, `${it.createdBy.length} habilidade`, `${it.createdBy.length} habilidad`));
-                    }
-                    if (it.groundSpawns.length > 0) {
-                      srcParts.push(wl(`${it.groundSpawns.length} spawn`, `${it.groundSpawns.length} coleta`, `${it.groundSpawns.length} aparición`));
-                    }
-                    if (it.usedInQuests.length > 0) {
-                      srcParts.push(wl(`${it.usedInQuests.length} quest`, `${it.usedInQuests.length} missão`, `${it.usedInQuests.length} misión`));
                     }
                     return `
                       <tr>
@@ -264,7 +317,7 @@ export function renderItemsList(
                         <td><span class="wiki-badge ${it.equipSlot ? 'gold' : ''}">${escapeHtml(slotLabel)}</span></td>
                         <td>${formatGp(it.value)} gp</td>
                         <td>${formatGp(it.highAlch)} gp</td>
-                        <td style="color:var(--text-muted);font-size:13px;">${escapeHtml(srcParts.slice(0, 3).join(' · ') || t('wiki.items.sourceCraftQuest'))}</td>
+                        <td style="color:var(--text-muted);font-size:13px;">${sourceCellHtml}</td>
                       </tr>
                     `;
                   })
@@ -290,6 +343,7 @@ export function renderItemDetail(
   sprite: (id: string, boxed?: boolean) => string,
   linkIndex: WikiLinkIndex
 ): string {
+  const lang = getLang();
   const selfHref = `#items/${encodeURIComponent(it.id)}`;
   const b = it.bonuses;
   const fmtStat = (v?: number, suffix = '') => {
@@ -299,11 +353,15 @@ export function renderItemDetail(
     return `<span style="color:var(--text-dim)">0${suffix}</span>`;
   };
   const reqEntries = it.reqLevels ? Object.entries(it.reqLevels) : [];
+  const otherSourcesResolved =
+    it.otherSourcesLocalized && it.otherSourcesLocalized.length > 0
+      ? it.otherSourcesLocalized.map((locObj) => locObj[lang] || locObj.en)
+      : it.otherSources;
 
   const toc: TocSection[] = [];
   if (b) toc.push({ id: 'item-bonuses', label: t('wiki.items.bonuses') });
   if (it.createdBy.length > 0) {
-    toc.push({ id: 'item-creation', label: wl('Creation & Gathering', 'Criação e Coleta', 'Creación y Recolección') });
+    toc.push({ id: 'item-creation', label: wl('Creation & Skilling', 'Criação e Habilidades', 'Creación y Habilidades') });
   }
   if (it.droppedBy.length > 0) {
     toc.push({ id: 'item-drops', label: t('wiki.items.droppedBy', { count: it.droppedBy.length }) });
@@ -311,8 +369,20 @@ export function renderItemDetail(
   if (it.soldBy.length > 0) {
     toc.push({ id: 'item-shops', label: t('wiki.items.soldIn', { count: it.soldBy.length }) });
   }
+  if (it.clueRewards.length > 0) {
+    toc.push({ id: 'item-clues', label: t('wiki.items.clueSource') });
+  }
+  if (it.npcGrants.length > 0) {
+    toc.push({ id: 'item-npc-grants', label: wl('NPC Grants & Rewards', 'Concessões de NPCs', 'Recompensas de NPCs') });
+  }
+  if (it.worldGathering.length > 0) {
+    toc.push({ id: 'item-gathering', label: wl('World Gathering & Activities', 'Coleta e Atividades', 'Recolección y Actividades') });
+  }
   if (it.groundSpawns.length > 0) {
     toc.push({ id: 'item-spawns', label: wl('World Ground Spawns', 'Coletas no Mundo', 'Apariciones en el Mundo') });
+  }
+  if (it.derivedFrom.length > 0) {
+    toc.push({ id: 'item-derived', label: wl('Consuming & Conversion', 'Consumo e Conversão', 'Consumo y Conversión') });
   }
   if (it.usedInQuests.length > 0) {
     toc.push({ id: 'item-quests', label: wl('Quest Uses & Rewards', 'Usos e Recompensas de Missões', 'Usos y Recompensas de Misiones') });
@@ -323,7 +393,7 @@ export function renderItemDetail(
   if (it.usedBySpells.length > 0) {
     toc.push({ id: 'item-spells', label: wl('Used in Spells', 'Usado em Magias', 'Usado en Hechizos') });
   }
-  if (it.otherSources.length > 0) {
+  if (otherSourcesResolved.length > 0) {
     toc.push({ id: 'item-other', label: wl('Other Sources', 'Outras Fontes', 'Otras Fuentes') });
   }
 
@@ -371,6 +441,18 @@ export function renderItemDetail(
             </div>
           </div>
         </div>
+
+        ${
+          !it.obtainable
+            ? `<div class="wiki-unobtainable-banner" role="note">
+                <span class="wiki-unobtainable-icon" aria-hidden="true">${renderUiIcon('warning', 20)}</span>
+                <div>
+                  <strong>${escapeHtml(t('wiki.items.unobtainableTitle'))}</strong>
+                  <p>${linkifyText(it.unobtainableReason?.[lang] ?? it.unobtainableReason?.en ?? t('wiki.items.unobtainable'), linkIndex, selfHref)}</p>
+                </div>
+              </div>`
+            : ''
+        }
 
         <p class="wiki-lead">${leadParts.join(' ')}</p>
 
@@ -421,7 +503,7 @@ export function renderItemDetail(
 
         ${
           it.createdBy.length > 0
-            ? `<h2 id="item-creation" class="wiki-section-title">${escapeHtml(wl('Creation & Gathering', 'Criação e Coleta', 'Creación y Recolección'))} (${it.createdBy.length})</h2>
+            ? `<h2 id="item-creation" class="wiki-section-title">${escapeHtml(wl('Creation & Skilling', 'Criação e Habilidades', 'Creación y Habilidades'))} (${it.createdBy.length})</h2>
               <div class="wiki-table-wrap">
                 <table class="wiki-table">
                   <thead>
@@ -443,7 +525,7 @@ export function renderItemDetail(
                                 <span><strong>${escapeHtml(tSkill(r.skillId))}</strong> <span class="wiki-badge gold">Lv ${r.level}</span></span>
                               </a>
                             </td>
-                            <td>${linkifyText(r.method, linkIndex, selfHref)}${r.outputQty > 1 ? ` <span class="wiki-badge">${r.outputQty}×</span>` : ''}</td>
+                            <td>${linkifyText(pickLoc(r.method, r.methodPt, r.methodEs), linkIndex, selfHref)}${r.outputQty > 1 ? ` <span class="wiki-badge">${r.outputQty}×</span>` : ''}</td>
                             <td>
                               ${
                                 r.inputs.length > 0
@@ -538,6 +620,123 @@ export function renderItemDetail(
         }
 
         ${
+          it.clueRewards.length > 0
+            ? `<h2 id="item-clues" class="wiki-section-title">${escapeHtml(t('wiki.items.clueSource'))} (${it.clueRewards.length})</h2>
+              <div class="wiki-table-wrap">
+                <table class="wiki-table">
+                  <thead>
+                    <tr>
+                      <th>${escapeHtml(wl('Casket', 'Baú', 'Cofre'))}</th>
+                      <th>${escapeHtml(wl('Tier', 'Nível', 'Rango'))}</th>
+                      <th>${escapeHtml(t('wiki.npcs.colQty'))}</th>
+                      <th>${escapeHtml(wl('Rarity', 'Raridade', 'Rareza'))}</th>
+                      <th>${escapeHtml(wl('Exact Chance', 'Chance Exata', 'Probabilidad'))}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${it.clueRewards
+                      .map((cr) => {
+                        const pct = (cr.chance * 100).toFixed(cr.chance >= 0.1 ? 1 : cr.chance >= 0.01 ? 2 : 3);
+                        return `
+                          <tr>
+                            <td>
+                              <a class="cell-item" href="#items/reward_casket_beginner">
+                                ${sprite('reward_casket_beginner', true)}
+                                <strong>Reward casket (beginner)</strong>
+                              </a>
+                            </td>
+                            <td><a class="wiki-badge gold" href="#guides/treasure-trails">${escapeHtml(cr.tier)}</a></td>
+                            <td>${cr.minQty === cr.maxQty ? formatNumber(cr.minQty) : `${formatNumber(cr.minQty)}–${formatNumber(cr.maxQty)}`}</td>
+                            <td>${renderRarityBadge(cr.chance)}</td>
+                            <td style="color:var(--text-muted);font-family:var(--font-mono);font-size:12.5px;">1/${formatNumber(cr.oneIn)} (${pct}%)</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
+            : ''
+        }
+
+        ${
+          it.npcGrants.length > 0
+            ? `<h2 id="item-npc-grants" class="wiki-section-title">${escapeHtml(wl('NPC Grants & Rewards', 'Concessões de NPCs', 'Recompensas de NPCs'))} (${it.npcGrants.length})</h2>
+              <div class="wiki-table-wrap">
+                <table class="wiki-table">
+                  <thead>
+                    <tr>
+                      <th>${escapeHtml(t('wiki.side.npcs'))}</th>
+                      <th>${escapeHtml(wl('Location', 'Localização', 'Ubicación'))}</th>
+                      <th>${escapeHtml(wl('Cost', 'Custo', 'Costo'))}</th>
+                      <th>${escapeHtml(wl('Requirement', 'Requisito', 'Requisito'))}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${it.npcGrants
+                      .map((ng) => {
+                        const reqText = pickLoc(ng.requirement ?? '', ng.requirementPt, ng.requirementEs);
+                        const questLink =
+                          ng.questId && ng.questName
+                            ? `<a class="wiki-badge gold" href="#quests/${encodeURIComponent(ng.questId)}">${escapeHtml(tQuest(ng.questId)?.name ?? ng.questName)}</a>`
+                            : '';
+                        return `
+                          <tr>
+                            <td>
+                              <a class="cell-item" href="#npcs/${encodeURIComponent(ng.npcId)}">
+                                <img class="wiki-npc-thumb sm" src="${escapeHtml(ng.portrait)}" alt="${escapeHtml(ng.npcName)}" width="36" height="36" loading="lazy" />
+                                <strong>${escapeHtml(ng.npcName)}</strong>
+                              </a>
+                            </td>
+                            <td><a href="${locationHref(ng.locationId, ng.locationKind)}">${escapeHtml(ng.locationName)}</a></td>
+                            <td>${ng.costGp && ng.costGp > 0 ? `<strong>${formatGp(ng.costGp)} gp</strong>` : `<span class="wiki-badge emerald">${escapeHtml(wl('Free', 'Grátis', 'Gratis'))}</span>`}</td>
+                            <td style="color:var(--text-muted);font-size:13px;">${questLink}${questLink && reqText ? ' · ' : ''}${reqText ? linkifyText(reqText, linkIndex, selfHref) : (!questLink ? '—' : '')}</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
+            : ''
+        }
+
+        ${
+          it.worldGathering.length > 0
+            ? `<h2 id="item-gathering" class="wiki-section-title">${escapeHtml(wl('World Gathering & Activities', 'Coleta e Atividades no Mundo', 'Recolección y Actividades'))} (${it.worldGathering.length})</h2>
+              <div class="wiki-table-wrap">
+                <table class="wiki-table">
+                  <thead>
+                    <tr>
+                      <th>${escapeHtml(wl('Method', 'Método', 'Método'))}</th>
+                      <th>${escapeHtml(wl('Location', 'Localização', 'Ubicación'))}</th>
+                      <th>${escapeHtml(wl('Details', 'Detalhes', 'Detalles'))}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${it.worldGathering
+                      .map((wg) => {
+                        const methodTxt = pickLoc(wg.method, wg.methodPt, wg.methodEs);
+                        const notesTxt = pickLoc(wg.notes ?? '', wg.notesPt, wg.notesEs);
+                        const skillHtml = wg.skillId
+                          ? `<a class="wiki-mini-skill" href="#skills/${encodeURIComponent(wg.skillId)}">${renderSkillIcon(wg.skillId, 18)}<span>${escapeHtml(tSkill(wg.skillId))}${wg.reqLevel ? ` Lv ${wg.reqLevel}` : ''}</span></a>${wg.xp ? ` <span class="wiki-badge emerald">+${formatNumber(wg.xp)} XP</span>` : ''} `
+                          : '';
+                        return `
+                          <tr>
+                            <td>${skillHtml}<strong>${linkifyText(methodTxt, linkIndex, selfHref)}</strong></td>
+                            <td>${wg.locationId && wg.locationName ? `<a href="${locationHref(wg.locationId, wg.locationKind ?? 'location')}">${escapeHtml(wg.locationName)}</a>` : '—'}</td>
+                            <td style="color:var(--text-muted);font-size:13px;">${notesTxt ? linkifyText(notesTxt, linkIndex, selfHref) : '—'}</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
+            : ''
+        }
+
+        ${
           it.groundSpawns.length > 0
             ? `<h2 id="item-spawns" class="wiki-section-title">${escapeHtml(wl('World Ground Spawns', 'Coletas no Mundo', 'Apariciones en el Mundo'))} (${it.groundSpawns.length})</h2>
               <div class="wiki-table-wrap">
@@ -572,6 +771,59 @@ export function renderItemDetail(
         }
 
         ${
+          it.derivedFrom.length > 0
+            ? `<h2 id="item-derived" class="wiki-section-title">${escapeHtml(wl('Consuming & Conversion', 'Consumo e Conversão', 'Consumo y Conversión'))} (${it.derivedFrom.length})</h2>
+              <div class="wiki-table-wrap">
+                <table class="wiki-table">
+                  <thead>
+                    <tr>
+                      <th>${escapeHtml(wl('Parent Item', 'Item de Origem', 'Objeto de Origen'))}</th>
+                      <th>${escapeHtml(wl('Type', 'Tipo', 'Tipo'))}</th>
+                      <th>${escapeHtml(wl('How Obtained', 'Como Obter', 'Cómo Obtener'))}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${it.derivedFrom
+                      .map((df) => {
+                        const kindLabel =
+                          df.kind === 'potion_dose'
+                            ? wl('Potion Dose', 'Dose de Poção', 'Dosis de Poción')
+                            : df.kind === 'food_bite'
+                              ? wl('Multi-Bite Food', 'Alimento em Porções', 'Comida en Porciones')
+                              : df.kind === 'burnt_food'
+                                ? wl('Burnt Food', 'Alimento Queimado', 'Comida Quemada')
+                                : df.kind === 'unfermented'
+                                  ? wl('Fermentation', 'Fermentação', 'Fermentación')
+                                  : wl('Empty Container', 'Recipiente Vazio', 'Recipiente Vacío');
+                        const badgeCls =
+                          df.kind === 'burnt_food'
+                            ? 'crimson'
+                            : df.kind === 'potion_dose'
+                              ? 'violet'
+                              : df.kind === 'food_bite'
+                                ? 'emerald'
+                                : 'sky';
+                        return `
+                          <tr>
+                            <td>
+                              <a class="cell-item" href="#items/${encodeURIComponent(df.parentItemId)}">
+                                ${sprite(df.parentItemId, true)}
+                                <strong>${escapeHtml(df.parentItemName)}</strong>
+                              </a>
+                            </td>
+                            <td><span class="wiki-badge ${badgeCls}">${escapeHtml(kindLabel)}</span></td>
+                            <td style="color:var(--text-muted);font-size:13px;">${linkifyText(pickLoc(df.note, df.notePt, df.noteEs), linkIndex, selfHref)}</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
+            : ''
+        }
+
+        ${
           it.usedInQuests.length > 0
             ? `<h2 id="item-quests" class="wiki-section-title">${escapeHtml(wl('Quest Uses & Rewards', 'Usos e Recompensas de Missões', 'Usos y Recompensas de Misiones'))} (${it.usedInQuests.length})</h2>
               <div class="wiki-table-wrap">
@@ -590,7 +842,9 @@ export function renderItemDetail(
                         const roleBadge =
                           uq.role === 'reward'
                             ? `<span class="wiki-badge emerald">${escapeHtml(wl('Reward', 'Recompensa', 'Recompensa'))}</span>`
-                            : `<span class="wiki-badge gold">${escapeHtml(wl('Required', 'Necessário', 'Requerido'))}</span>`;
+                            : uq.role === 'obtained'
+                              ? `<span class="wiki-badge sky">${escapeHtml(wl('Obtained in Quest', 'Obtido na Missão', 'Obtenido en Misión'))}</span>`
+                              : `<span class="wiki-badge gold">${escapeHtml(wl('Required', 'Necessário', 'Requerido'))}</span>`;
                         return `
                           <tr>
                             <td><a href="#quests/${encodeURIComponent(uq.questId)}"><strong>${escapeHtml(qName)}</strong></a></td>
@@ -615,6 +869,7 @@ export function renderItemDetail(
                     <tr>
                       <th>${escapeHtml(wl('Produces', 'Produz', 'Produce'))}</th>
                       <th>${escapeHtml(t('wiki.side.skills'))}</th>
+                      <th>${escapeHtml(wl('Method', 'Método', 'Método'))}</th>
                       <th>${escapeHtml(wl('Input Qty', 'Qtd. Usada', 'Cant. Usada'))}</th>
                       <th>XP</th>
                     </tr>
@@ -634,6 +889,7 @@ export function renderItemDetail(
                               <a href="#skills/${encodeURIComponent(u.skillId)}"><strong>${escapeHtml(tSkill(u.skillId))}</strong></a>
                               <span class="wiki-badge gold">Lv ${u.level}</span>
                             </td>
+                            <td style="color:var(--text-muted);font-size:13px;">${escapeHtml(pickLoc(u.method, u.methodPt, u.methodEs))}</td>
                             <td>${u.qty}×</td>
                             <td>${formatNumber(u.xp)} XP</td>
                           </tr>
@@ -661,10 +917,10 @@ export function renderItemDetail(
         }
 
         ${
-          it.otherSources.length > 0
+          otherSourcesResolved.length > 0
             ? `<h2 id="item-other" class="wiki-section-title">${escapeHtml(wl('Other Sources', 'Outras Fontes', 'Otras Fuentes'))}</h2>
               <ul class="wiki-bullet-list">
-                ${it.otherSources.map((src) => `<li>${linkifyText(src, linkIndex, selfHref)}</li>`).join('')}
+                ${otherSourcesResolved.map((src) => `<li>${linkifyText(src, linkIndex, selfHref)}</li>`).join('')}
               </ul>`
             : ''
         }
@@ -674,9 +930,13 @@ export function renderItemDetail(
         <div class="wiki-infobox-head">
           ${sprite(it.id, true)}
           <h2>${escapeHtml(it.name)}</h2>
-          ${it.equipSlot ? `<div style="margin-top:6px;"><span class="wiki-badge gold">${escapeHtml(translateEquipSlot(it.equipSlot, it.twoHanded))}</span></div>` : ''}
+          <div style="margin-top:6px;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;">
+            ${it.equipSlot ? `<span class="wiki-badge gold">${escapeHtml(translateEquipSlot(it.equipSlot, it.twoHanded))}</span>` : ''}
+            ${!it.obtainable ? `<span class="wiki-badge unobtainable">${escapeHtml(t('wiki.items.unobtainable'))}</span>` : ''}
+          </div>
         </div>
         <div class="wiki-infobox-rows">
+          <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('Availability', 'Disponibilidade', 'Disponibilidad'))}</span><span class="wiki-infobox-v">${it.obtainable ? `<span class="wiki-badge emerald">${escapeHtml(t('wiki.items.obtainable'))}</span>` : `<span class="wiki-badge unobtainable">${escapeHtml(t('wiki.items.unobtainable'))}</span>`}</span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">ID</span><span class="wiki-infobox-v">${escapeHtml(it.id)} (#${it.numericId})</span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(t('wiki.items.colValue'))}</span><span class="wiki-infobox-v">${formatGp(it.value)} gp</span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(t('wiki.items.colAlch'))}</span><span class="wiki-infobox-v">${formatGp(it.highAlch)} gp</span></div>
@@ -1501,12 +1761,16 @@ export function renderLocationsList(data: WikiData, state: ListFilterState): str
   const q = state.q.trim().toLowerCase();
   const filtered = data.locations.filter((loc) => {
     if (state.cat !== 'all' && loc.category.toLowerCase() !== state.cat) return false;
+    const locSummary = pickLoc(loc.summary, loc.summaryPt, loc.summaryEs);
+    const locSubAreas = pickLocArr(loc.subAreas, loc.subAreasPt, loc.subAreasEs);
     if (
       q &&
       !loc.name.toLowerCase().includes(q) &&
       !loc.region.toLowerCase().includes(q) &&
       !loc.summary.toLowerCase().includes(q) &&
+      !locSummary.toLowerCase().includes(q) &&
       !loc.subAreas.some((s) => s.toLowerCase().includes(q)) &&
+      !locSubAreas.some((s) => s.toLowerCase().includes(q)) &&
       !loc.shops.some((sh) => sh.name.toLowerCase().includes(q))
     ) {
       return false;
@@ -1545,16 +1809,18 @@ export function renderLocationsList(data: WikiData, state: ListFilterState): str
 
     <div class="wiki-card-grid">
       ${filtered
-        .map(
-          (loc) => `
+        .map((loc) => {
+          const locCat = pickLoc(loc.category, loc.categoryPt, loc.categoryEs);
+          const locSummary = pickLoc(loc.summary, loc.summaryPt, loc.summaryEs);
+          return `
             <a class="wiki-card wiki-card-link wiki-media-card" href="#locations/${encodeURIComponent(loc.id)}">
               <div class="wiki-card-media">
                 <img src="${escapeHtml(loc.image)}" alt="${escapeHtml(loc.name)}" loading="lazy" />
-                <span class="wiki-media-tag ${loc.safeZone ? '' : 'crimson'}">${escapeHtml(loc.safeZone ? loc.category : 'PvP Lv 1–56')}</span>
+                <span class="wiki-media-tag ${loc.safeZone ? '' : 'crimson'}">${escapeHtml(loc.safeZone ? locCat : 'PvP Lv 1–56')}</span>
               </div>
               <div class="wiki-card-body">
                 <h3>${escapeHtml(loc.name)}</h3>
-                <p>${escapeHtml(loc.summary)}</p>
+                <p>${escapeHtml(locSummary)}</p>
                 <div class="wiki-loc-card-stats">
                   <span>${loc.shops.length} ${escapeHtml(wl('shops', 'lojas', 'tiendas'))}</span>
                   <span>·</span>
@@ -1565,8 +1831,8 @@ export function renderLocationsList(data: WikiData, state: ListFilterState): str
                 </div>
               </div>
             </a>
-          `
-        )
+          `;
+        })
         .join('')}
     </div>
 
@@ -1583,6 +1849,10 @@ export function renderLocationDetail(
   linkIndex: WikiLinkIndex
 ): string {
   const selfHref = `#locations/${encodeURIComponent(loc.id)}`;
+  const locCat = pickLoc(loc.category, loc.categoryPt, loc.categoryEs);
+  const locSummary = pickLoc(loc.summary, loc.summaryPt, loc.summaryEs);
+  const locDesc = pickLoc(loc.description, loc.descriptionPt, loc.descriptionEs);
+  const locSubAreas = pickLocArr(loc.subAreas, loc.subAreasPt, loc.subAreasEs);
 
   const toc: TocSection[] = [];
   if (loc.facilities.length > 0 || loc.subAreas.length > 0) {
@@ -1625,20 +1895,20 @@ export function renderLocationDetail(
       <article class="wiki-article-main">
         <div class="wiki-page-header">
           <h1>${escapeHtml(loc.name)} <span class="wiki-badge ${loc.safeZone ? 'emerald' : 'crimson'}" style="vertical-align:middle;">${escapeHtml(loc.safeZone ? t('wiki.dungeons.safeZone') : 'PvP Lv 1–56')}</span></h1>
-          <p>${linkifyText(loc.summary, linkIndex, selfHref)}</p>
+          <p>${linkifyText(locSummary, linkIndex, selfHref)}</p>
         </div>
 
-        <p class="wiki-lead">${linkifyText(loc.description, linkIndex, selfHref)}</p>
+        <p class="wiki-lead">${linkifyText(locDesc, linkIndex, selfHref)}</p>
 
         ${renderToc(toc)}
 
         ${
-          loc.facilities.length > 0 || loc.subAreas.length > 0 || hasSkillingRes
+          loc.facilities.length > 0 || locSubAreas.length > 0 || hasSkillingRes
             ? `<h2 id="loc-facilities" class="wiki-section-title">${escapeHtml(wl('Facilities & Landmarks', 'Instalações e Pontos de Interesse', 'Instalaciones y Lugares de Interés'))}</h2>
               ${
-                loc.subAreas.length > 0
+                locSubAreas.length > 0
                   ? `<div class="rune-list" style="margin-bottom:12px;">
-                      ${loc.subAreas.map((sa) => `<span class="wiki-badge gold">${escapeHtml(sa)}</span>`).join('')}
+                      ${locSubAreas.map((sa) => `<span class="wiki-badge gold">${escapeHtml(sa)}</span>`).join('')}
                     </div>`
                   : ''
               }
@@ -1651,7 +1921,7 @@ export function renderLocationDetail(
                             <div class="wiki-facility-card">
                               <span class="wiki-emblem-box" aria-hidden="true">${renderUiIcon(getFacilityIconName(f.kind), 18)}</span>
                               <div style="min-width:0;">
-                                <div class="wiki-facility-name">${escapeHtml(f.label)} <span class="wiki-badge">${f.count}×</span></div>
+                                <div class="wiki-facility-name">${escapeHtml(pickLoc(f.label, f.labelPt, f.labelEs))} <span class="wiki-badge">${f.count}×</span></div>
                                 ${f.coords.length > 0 ? `<div class="wiki-facility-coords">${f.coords.slice(0, 2).map((c) => formatCoords(c)).join(' · ')}</div>` : ''}
                               </div>
                             </div>
@@ -1689,15 +1959,18 @@ export function renderLocationDetail(
                   </thead>
                   <tbody>
                     ${loc.transport
-                      .map(
-                        (tr) => `
+                      .map((tr) => {
+                        const trMethod = pickLoc(tr.method, tr.methodPt, tr.methodEs);
+                        const trReq = tr.requirement ? pickLoc(tr.requirement, tr.requirementPt, tr.requirementEs) : '';
+                        const trNotes = tr.notes ? pickLoc(tr.notes, tr.notesPt, tr.notesEs) : '';
+                        return `
                           <tr>
-                            <td><strong>${linkifyText(tr.method, linkIndex, selfHref)}</strong></td>
-                            <td>${tr.requirement ? `<span class="wiki-badge gold">${escapeHtml(tr.requirement)}</span>` : `<span class="wiki-badge emerald">${escapeHtml(wl('None', 'Nenhum', 'Ninguno'))}</span>`}</td>
-                            <td style="color:var(--text-muted);">${tr.notes ? linkifyText(tr.notes, linkIndex, selfHref) : '—'}</td>
+                            <td><strong>${linkifyText(trMethod, linkIndex, selfHref)}</strong></td>
+                            <td>${trReq ? `<span class="wiki-badge gold">${escapeHtml(trReq)}</span>` : `<span class="wiki-badge emerald">${escapeHtml(wl('None', 'Nenhum', 'Ninguno'))}</span>`}</td>
+                            <td style="color:var(--text-muted);">${trNotes ? linkifyText(trNotes, linkIndex, selfHref) : '—'}</td>
                           </tr>
-                        `
-                      )
+                        `;
+                      })
                       .join('')}
                   </tbody>
                 </table>
@@ -1913,7 +2186,7 @@ export function renderLocationDetail(
           <div style="margin-top:6px;"><span class="wiki-badge gold">${escapeHtml(loc.region)}</span></div>
         </div>
         <div class="wiki-infobox-rows">
-          <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(t('wiki.dungeons.category'))}</span><span class="wiki-infobox-v">${escapeHtml(loc.category)}</span></div>
+          <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(t('wiki.dungeons.category'))}</span><span class="wiki-infobox-v">${escapeHtml(locCat)}</span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(t('wiki.dungeons.pvpDanger'))}</span><span class="wiki-infobox-v" style="color:${loc.safeZone ? 'var(--accent-emerald)' : 'var(--accent-crimson)'};">${escapeHtml(loc.safeZone ? t('wiki.dungeons.safeZone') : 'PvP Lv 1–56')}</span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('Center', 'Centro', 'Centro'))}</span><span class="wiki-infobox-v"><span class="wiki-coord">${formatCoords(loc.centerCoords)}</span></span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('Facilities', 'Instalações', 'Instalaciones'))}</span><span class="wiki-infobox-v">${loc.facilities.length}</span></div>
@@ -1944,6 +2217,7 @@ export function renderSkillsList(data: WikiData): string {
         .map((sk) => {
           const totalEntries = sk.categories.reduce((acc, c) => acc + c.entries.length, 0);
           const skName = tSkill(sk.id);
+          const skSummary = pickLoc(sk.summary, sk.summaryPt, sk.summaryEs);
           return sk.playable
             ? `<a class="skill-tile playable" href="#skills/${encodeURIComponent(sk.id)}">
                 <div class="skill-tile-top">
@@ -1953,7 +2227,7 @@ export function renderSkillsList(data: WikiData): string {
                   </div>
                   <span class="wiki-badge emerald">${escapeHtml(t('wiki.skills.playable'))}</span>
                 </div>
-                <p style="margin:0;font-size:13px;color:var(--text-muted);">${escapeHtml(sk.summary)}</p>
+                <p style="margin:0;font-size:13px;color:var(--text-muted);">${escapeHtml(skSummary)}</p>
                 <div class="skill-tile-cta"><span>${escapeHtml(t('wiki.skills.milestones', { count: totalEntries }))}${sk.methods.length > 0 ? ` · ${sk.methods.length} ${wl('methods', 'métodos', 'métodos')}` : ''}</span>${renderUiIcon('chevronRight', 14)}</div>
               </a>`
             : `<div class="skill-tile locked">
@@ -1964,7 +2238,7 @@ export function renderSkillsList(data: WikiData): string {
                   </div>
                   <span class="wiki-badge">${escapeHtml(t('wiki.skills.comingSoon'))}</span>
                 </div>
-                <p style="margin:0;font-size:13px;color:var(--text-dim);">${escapeHtml(sk.summary)}</p>
+                <p style="margin:0;font-size:13px;color:var(--text-dim);">${escapeHtml(skSummary)}</p>
               </div>`;
         })
         .join('')}
@@ -1979,6 +2253,9 @@ export function renderSkillDetail(
 ): string {
   const selfHref = `#skills/${encodeURIComponent(sk.id)}`;
   const skName = tSkill(sk.id);
+  const skSummary = pickLoc(sk.summary, sk.summaryPt, sk.summaryEs);
+  const skTips = pickLoc(sk.tips, sk.tipsPt, sk.tipsEs);
+  const capeId = skillCapeItemId(sk.id);
   const totalMilestones = sk.categories.reduce((a, c) => a + c.entries.length, 0);
 
   const toc: TocSection[] = [];
@@ -1992,7 +2269,7 @@ export function renderSkillDetail(
     toc.push({ id: 'skill-methods', label: wl(`XP Methods (${sk.methods.length})`, `Métodos de XP (${sk.methods.length})`, `Métodos de XP (${sk.methods.length})`) });
   }
   sk.categories.forEach((cat, idx) => {
-    toc.push({ id: `skill-cat-${idx}`, label: cat.name });
+    toc.push({ id: `skill-cat-${idx}`, label: pickLoc(cat.name, cat.namePt, cat.nameEs) });
   });
 
   return `
@@ -2007,13 +2284,13 @@ export function renderSkillDetail(
             <span class="skill-icon-badge lg" aria-hidden="true">${renderSkillIcon(sk.id, 36)}</span>
             <div>
               <h1>${escapeHtml(skName)} ${sk.playable ? `<span class="wiki-badge emerald">${escapeHtml(t('wiki.skills.playable'))}</span>` : `<span class="wiki-badge">${escapeHtml(t('wiki.skills.comingSoon'))}</span>`}</h1>
-              <p>${linkifyText(sk.summary, linkIndex, selfHref)}</p>
+              <p>${linkifyText(skSummary, linkIndex, selfHref)}</p>
             </div>
           </div>
         </div>
 
         <div class="wiki-callout">
-          <strong>${escapeHtml(t('wiki.skills.tip'))}:</strong> ${linkifyText(sk.tips, linkIndex, selfHref)}
+          <strong>${escapeHtml(t('wiki.skills.tip'))}:</strong> ${linkifyText(skTips, linkIndex, selfHref)}
         </div>
 
         ${renderToc(toc)}
@@ -2028,10 +2305,10 @@ export function renderSkillDetail(
                       <div class="wiki-roadmap-card">
                         <div class="wiki-roadmap-head">
                           <span class="wiki-badge gold">${escapeHtml(wl('Lv', 'Nív.', 'Niv.'))} ${escapeHtml(br.levelRange)}</span>
-                          <h3>${escapeHtml(br.method)}</h3>
+                          <h3>${escapeHtml(pickLoc(br.method, br.methodPt, br.methodEs))}</h3>
                           <span class="wiki-badge emerald">${formatNumber(br.xpPerAction)} XP</span>
                         </div>
-                        <p style="margin:6px 0 8px;color:var(--text-muted);font-size:14px;">${linkifyText(br.notes, linkIndex, selfHref)}</p>
+                        <p style="margin:6px 0 8px;color:var(--text-muted);font-size:14px;">${linkifyText(pickLoc(br.notes, br.notesPt, br.notesEs), linkIndex, selfHref)}</p>
                         <div class="rune-list">
                           ${br.targetItemId && br.targetItemName ? `<a class="rune-chip" href="#items/${encodeURIComponent(br.targetItemId)}">${sprite(br.targetItemId)}<span>${escapeHtml(br.targetItemName)}</span></a>` : ''}
                           ${br.locationId && br.locationName ? `<a class="wiki-badge sky" href="${locationHref(br.locationId, br.locationKind ?? 'location')}">${escapeHtml(br.locationName)}</a>` : ''}
@@ -2121,28 +2398,30 @@ export function renderSkillDetail(
         ${sk.categories
           .map(
             (cat, idx) => `
-              <h2 id="skill-cat-${idx}" class="wiki-section-title">${escapeHtml(cat.name)}</h2>
+              <h2 id="skill-cat-${idx}" class="wiki-section-title">${escapeHtml(pickLoc(cat.name, cat.namePt, cat.nameEs))}</h2>
               <div class="wiki-table-wrap">
                 <table class="wiki-table">
                   <thead><tr><th style="width:90px;">${escapeHtml(t('wiki.skills.colLevel'))}</th><th>${escapeHtml(t('wiki.skills.colUnlock'))}</th></tr></thead>
                   <tbody>
                     ${cat.entries
-                      .map(
-                        (e) => `
+                      .map((e) => {
+                        const eLabel = pickLoc(e.label, e.labelPt, e.labelEs);
+                        const eSub = e.sub ? pickLoc(e.sub, e.subPt, e.subEs) : '';
+                        return `
                           <tr>
                             <td><span class="wiki-badge gold">${escapeHtml(t('wiki.spells.colLvl'))} ${e.lvl}</span></td>
                             <td>
                               <a class="cell-item" href="#items/${encodeURIComponent(e.itemId)}">
                                 ${sprite(e.itemId, true)}
                                 <div>
-                                  <strong>${escapeHtml(e.label)}</strong>
-                                  ${e.sub ? `<div style="font-size:12.5px;color:var(--text-dim);">${escapeHtml(e.sub)}</div>` : ''}
+                                  <strong>${escapeHtml(eLabel)}</strong>
+                                  ${eSub ? `<div style="font-size:12.5px;color:var(--text-dim);">${escapeHtml(eSub)}</div>` : ''}
                                 </div>
                               </a>
                             </td>
                           </tr>
-                        `
-                      )
+                        `;
+                      })
                       .join('')}
                   </tbody>
                 </table>
@@ -2162,6 +2441,7 @@ export function renderSkillDetail(
         </div>
         <div class="wiki-infobox-rows">
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('Max Level', 'Nível Máx.', 'Nivel Máx.'))}</span><span class="wiki-infobox-v">99 (13,034,431 XP)</span></div>
+          ${sk.playable ? `<div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('Lv 99 Cape', 'Capa Nv 99', 'Capa Niv 99'))}</span><span class="wiki-infobox-v"><a href="#items/${encodeURIComponent(capeId)}">${escapeHtml(sk.name === 'Runecrafting' ? 'Runecraft cape' : `${sk.name} cape`)}</a></span></div>` : ''}
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('Training Stages', 'Etapas 1–99', 'Etapas 1–99'))}</span><span class="wiki-infobox-v">${sk.trainingBrackets.length}</span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('XP Methods', 'Métodos XP', 'Métodos XP'))}</span><span class="wiki-infobox-v">${sk.methods.length}</span></div>
           <div class="wiki-infobox-row"><span class="wiki-infobox-k">${escapeHtml(wl('Unlocks', 'Desbloqueios', 'Desbloqueos'))}</span><span class="wiki-infobox-v">${totalMilestones}</span></div>
@@ -2626,7 +2906,7 @@ export function renderDungeonDetail(
                             <div class="wiki-facility-card">
                               <span class="wiki-emblem-box" aria-hidden="true">${renderUiIcon(getFacilityIconName(f.kind), 18)}</span>
                               <div>
-                                <div class="wiki-facility-name">${escapeHtml(f.label)} <span class="wiki-badge">${f.count}×</span></div>
+                                <div class="wiki-facility-name">${escapeHtml(pickLoc(f.label, f.labelPt, f.labelEs))} <span class="wiki-badge">${f.count}×</span></div>
                                 ${f.coords.length > 0 ? `<div class="wiki-facility-coords">${f.coords.slice(0, 2).map((c) => formatCoords(c)).join(' · ')}</div>` : ''}
                               </div>
                             </div>

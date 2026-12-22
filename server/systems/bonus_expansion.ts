@@ -244,6 +244,106 @@ export function applyPoisonToNpc(
 
 export function clearPlayerPoison(playerId: number): void {
   playerPoison.delete(playerId);
+  pendingWineFermentations.delete(playerId);
+}
+
+const pendingWineFermentations = new Map<number, number>();
+export const WINE_FERMENT_TICKS = 12;
+
+export function schedulePlayerWineFermentation(world: WorldHost, playerId: number): void {
+  pendingWineFermentations.set(playerId, world.tick + WINE_FERMENT_TICKS);
+}
+
+function rollWineFermentSuccess(player: ServerPlayer): boolean {
+  const cookLvl = player.skills.cooking.boostedLevel;
+  if (cookLvl >= 68) return true;
+  const successChance = Math.max(0.5, Math.min(1, 0.5 + (cookLvl - 35) * 0.015));
+  return Math.random() < successChance;
+}
+
+/**
+ * Ferments a single `unfermented_wine` inventory slot immediately when a player clicks Eat/Drink on it.
+ */
+export function fermentSingleWineSlot(
+  world: WorldHost,
+  player: ServerPlayer,
+  invSlot: number
+): boolean {
+  if (player.dead || player.activeTradeId || !isValidSlot(invSlot, INVENTORY_SIZE)) return false;
+  const stack = player.inventory[invSlot];
+  if (!stack || stack.noted || stack.itemId !== 'unfermented_wine') return false;
+
+  const success = rollWineFermentSuccess(player);
+  const outId = success
+    ? 'jug_of_wine'
+    : ITEMS_BY_ID.jug_of_bad_wine
+      ? 'jug_of_bad_wine'
+      : 'jug_of_wine';
+  player.inventory[invSlot] = { itemId: outId, qty: 1 };
+  if (outId === 'jug_of_wine') {
+    world.grantXp(player, 'cooking', 200);
+    world.sendSkills(player);
+    world.addChat(player, 'Your unfermented wine finishes fermenting into a fine Jug of wine! (+200 Cooking XP)');
+  } else {
+    world.addChat(player, 'Oh dear, your wine turned sour into a Jug of bad wine.');
+  }
+  world.recalcWeight(player);
+  world.sendInventory(player);
+  world.sendSfx(player, 'water_fill', player.x, player.z);
+  player.dirty = true;
+  if (!player.inventory.some((s) => s && !s.noted && s.itemId === 'unfermented_wine')) {
+    pendingWineFermentations.delete(player.id);
+  }
+  return true;
+}
+
+/**
+ * Batch-ferments all `unfermented_wine` jugs in a player's inventory once the 12-tick timer elapses.
+ */
+export function fermentAllPlayerWines(world: WorldHost, player: ServerPlayer): number {
+  let good = 0;
+  let bad = 0;
+  for (let i = 0; i < player.inventory.length; i++) {
+    const s = player.inventory[i];
+    if (!s || s.noted || s.itemId !== 'unfermented_wine') continue;
+    const ok = rollWineFermentSuccess(player);
+    const outId = ok
+      ? 'jug_of_wine'
+      : ITEMS_BY_ID.jug_of_bad_wine
+        ? 'jug_of_bad_wine'
+        : 'jug_of_wine';
+    player.inventory[i] = { itemId: outId, qty: 1 };
+    if (outId === 'jug_of_wine') good++;
+    else bad++;
+  }
+  const total = good + bad;
+  if (total > 0) {
+    if (good > 0) {
+      world.grantXp(player, 'cooking', good * 200);
+      world.sendSkills(player);
+    }
+    world.recalcWeight(player);
+    world.sendInventory(player);
+    world.sendSfx(player, 'water_fill', player.x, player.z);
+    if (good > 0 && bad > 0) {
+      world.addChat(
+        player,
+        `Your wine finishes fermenting: ${good} Jug(s) of wine (+${good * 200} Cooking XP) and ${bad} Jug(s) of bad wine.`
+      );
+    } else if (good > 0) {
+      world.addChat(
+        player,
+        `Your wine finishes fermenting into ${good} fine Jug${good === 1 ? '' : 's'} of wine! (+${good * 200} Cooking XP)`
+      );
+    } else {
+      world.addChat(
+        player,
+        `Oh dear, ${bad} jug${bad === 1 ? '' : 's'} of wine went sour into Jug of bad wine.`
+      );
+    }
+    player.dirty = true;
+  }
+  return total;
 }
 
 /** Cleans per-NPC poison & Giant Mole burrow cooldown state on NPC death/despawn (0 leaks!). */
@@ -329,6 +429,17 @@ export function tickBonusPoison(world: WorldHost): void {
     } else {
       entry.nextTick = world.tick + 10;
     }
+  }
+
+  for (const [playerId, readyTick] of pendingWineFermentations) {
+    const p = world.getPlayerById(playerId);
+    if (!p || p.dead) {
+      pendingWineFermentations.delete(playerId);
+      continue;
+    }
+    if (world.tick < readyTick) continue;
+    pendingWineFermentations.delete(playerId);
+    fermentAllPlayerWines(world, p);
   }
 }
 
@@ -1530,18 +1641,25 @@ export function handleBonusItemOnObject(
   return false;
 }
 
-const HERBLORE_POTION_RECIPES: readonly {
+export const HERBLORE_POTION_RECIPES: readonly {
   herb: string;
   secondary: string;
   output: string;
+  reqLevel: number;
   xp: number;
   label: string;
 }[] = [
-  { herb: 'guam_leaf', secondary: 'eye_of_newt', output: 'attack_potion_4', xp: 25, label: 'Attack potion(4)' },
-  { herb: 'ranarr_weed', secondary: 'snape_grass', output: 'prayer_potion_4', xp: 88, label: 'Prayer potion(4)' },
-  { herb: 'irit_leaf', secondary: 'eye_of_newt', output: 'super_attack_4', xp: 100, label: 'Super attack(4)' },
-  { herb: 'kwuarm', secondary: 'limpwurt_root', output: 'super_strength_4', xp: 125, label: 'Super strength(4)' },
-  { herb: 'cadantine', secondary: 'white_berries', output: 'super_defence_4', xp: 150, label: 'Super defence(4)' },
+  { herb: 'guam_leaf', secondary: 'eye_of_newt', output: 'attack_potion_4', reqLevel: 3, xp: 25, label: 'Attack potion(4)' },
+  { herb: 'guam_leaf', secondary: 'limpwurt_root', output: 'strength_potion_4', reqLevel: 12, xp: 50, label: 'Strength potion(4)' },
+  { herb: 'guam_leaf', secondary: 'chocolate_dust', output: 'energy_potion_4', reqLevel: 26, xp: 67.5, label: 'Energy potion(4)' },
+  { herb: 'ranarr_weed', secondary: 'white_berries', output: 'defence_potion_4', reqLevel: 30, xp: 75, label: 'Defence potion(4)' },
+  { herb: 'ranarr_weed', secondary: 'snape_grass', output: 'prayer_potion_4', reqLevel: 38, xp: 87.5, label: 'Prayer potion(4)' },
+  { herb: 'irit_leaf', secondary: 'eye_of_newt', output: 'super_attack_4', reqLevel: 45, xp: 100, label: 'Super attack(4)' },
+  { herb: 'irit_leaf', secondary: 'chocolate_dust', output: 'super_energy_4', reqLevel: 52, xp: 117.5, label: 'Super energy(4)' },
+  { herb: 'kwuarm', secondary: 'limpwurt_root', output: 'super_strength_4', reqLevel: 55, xp: 125, label: 'Super strength(4)' },
+  { herb: 'cadantine', secondary: 'white_berries', output: 'super_defence_4', reqLevel: 66, xp: 150, label: 'Super defence(4)' },
+  { herb: 'lantadyme', secondary: 'dragon_scale_dust', output: 'antifire_potion_4', reqLevel: 69, xp: 157.5, label: 'Antifire potion(4)' },
+  { herb: 'cadantine', secondary: 'birds_nest', output: 'saradomin_brew_4', reqLevel: 81, xp: 180, label: 'Saradomin brew(4)' },
 ];
 
 export function handleBonusItemOnItem(
@@ -1576,6 +1694,59 @@ export function handleBonusItemOnItem(
     return true;
   }
 
+  // 1b. Knife + Chocolate Bar -> Chocolate Dust (for Energy/Super Energy potions & Chocolate Cake!)
+  if (pair('knife', 'chocolate_bar') && ITEMS_BY_ID.chocolate_dust) {
+    world.removeItem(player, 'chocolate_bar', 1, { noted: false });
+    giveItemSafe(world, player, 'chocolate_dust', 1);
+    world.playPlayerAnim(player, 'fletch_craft', 2);
+    world.addChat(player, 'You shave the chocolate bar into fine chocolate dust.');
+    return true;
+  }
+
+  // 1c. Grapes + Jug of Water -> Unfermented Wine (Lv 35 Cooking; auto-ferments in 12 ticks or click Drink/Eat!)
+  if (pair('grapes', 'jug_of_water') && ITEMS_BY_ID.unfermented_wine) {
+    if (player.skills.cooking.boostedLevel < 35) {
+      world.addChat(player, 'You need a Cooking level of 35 to make wine.');
+      return true;
+    }
+    world.removeItem(player, 'grapes', 1, { noted: false });
+    world.removeItem(player, 'jug_of_water', 1, { noted: false });
+    giveItemSafe(world, player, 'unfermented_wine', 1);
+    schedulePlayerWineFermentation(world, player.id);
+    world.playPlayerAnim(player, 'fletch_craft', 2);
+    world.sendSfx(player, 'water_fill', player.x, player.z);
+    world.addChat(
+      player,
+      'You squeeze the grapes into the jug of water to make an Unfermented wine. It will finish fermenting shortly (or click Drink/Eat to ferment now!).'
+    );
+    return true;
+  }
+
+  // 1d. Curry Cooking (Lv 60 Cooking, +280 Cooking XP): Stew or Uncooked stew + Onion or Garlic -> Curry!
+  if (
+    (pair('stew', 'onion') ||
+      pair('stew', 'garlic') ||
+      pair('uncooked_stew', 'onion') ||
+      pair('uncooked_stew', 'garlic')) &&
+    ITEMS_BY_ID.curry
+  ) {
+    if (player.skills.cooking.boostedLevel < 60) {
+      world.addChat(player, 'You need a Cooking level of 60 to make Curry.');
+      return true;
+    }
+    const baseStew = a.itemId === 'stew' || b.itemId === 'stew' ? 'stew' : 'uncooked_stew';
+    const spiceId = a.itemId === 'onion' || b.itemId === 'onion' ? 'onion' : 'garlic';
+    world.removeItem(player, baseStew, 1, { noted: false });
+    world.removeItem(player, spiceId, 1, { noted: false });
+    giveItemSafe(world, player, 'curry', 1);
+    world.grantXp(player, 'cooking', 280);
+    world.sendSkills(player);
+    world.playPlayerAnim(player, 'cook', 2);
+    world.sendSfx(player, 'cook_sizzle', player.x, player.z);
+    world.addChat(player, 'You season and simmer the stew into a fiery Curry! (+280 Cooking XP)');
+    return true;
+  }
+
   // 2. Draconic Visage + Anti-dragon Shield (with Hammer) -> Dragonfire Shield!
   if (pair('draconic_visage', 'anti_dragon_shield')) {
     if (world.countItem(player, 'hammer', { includeNoted: false }) < 1) {
@@ -1593,26 +1764,26 @@ export function handleBonusItemOnItem(
     return true;
   }
 
-  // 3. Taverley Herblore Brewing (requires Druidic Ritual complete!)
+  // 3. Taverley Herblore Brewing (real Herblore XP + authentic level checks!)
   for (const r of HERBLORE_POTION_RECIPES) {
     if (pair(r.herb, r.secondary)) {
-      if (getStage(player, 'druidic_ritual') < 3) {
-        world.addChat(player, 'Complete Druidic Ritual for Kaqemeex in Taverley to brew Herblore potions!');
+      if (player.skills.herblore.boostedLevel < r.reqLevel) {
+        world.addChat(player, `You need a Herblore level of ${r.reqLevel} to brew ${r.label}.`);
         return true;
       }
       if (world.countItem(player, 'vial_of_water', { includeNoted: false }) < 1) {
-        world.addChat(player, 'You need a Vial of water to brew that potion!');
+        world.addChat(player, `You need a Vial of water in your inventory to brew ${r.label}!`);
         return true;
       }
       world.removeItem(player, r.herb, 1, { noted: false });
       world.removeItem(player, r.secondary, 1, { noted: false });
       world.removeItem(player, 'vial_of_water', 1, { noted: false });
       giveItemSafe(world, player, r.output, 1);
-      world.grantXp(player, 'cooking', r.xp);
+      world.grantXp(player, 'herblore', r.xp);
       world.sendSkills(player);
       world.playPlayerAnim(player, 'fletch_craft', 2);
       world.sendSfx(player, 'water_fill', player.x, player.z);
-      world.addChat(player, `You brew a fresh ${r.label}! (+${r.xp} XP)`, 'milestone');
+      world.addChat(player, `You brew a fresh ${r.label}! (+${r.xp} Herblore XP)`, 'milestone');
       return true;
     }
   }

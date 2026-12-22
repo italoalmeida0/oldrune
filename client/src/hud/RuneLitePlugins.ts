@@ -709,7 +709,7 @@ function w15Copy() {
       go: 'Ir',
       clearPath: 'Limpar',
       pathPrefix: 'Rota',
-      tilesUnit: 'tiles',
+      tilesUnit: 'casas',
       unreachable: 'Destino inalcançável a partir daqui.',
       spShow3d: 'Chão 3D',
       spShowMini: 'Minimapa',
@@ -2794,7 +2794,16 @@ export class RuneLitePlugins {
     }
     const c = w15Copy();
     const labelText = `${c.pathPrefix}: ${this.activePathLabel}`;
-    const distText = `· ${this.activePathTiles.length} ${c.tilesUnit}`;
+    const nTiles = this.activePathTiles.length;
+    const unit =
+      nTiles === 1
+        ? c.tilesUnit === 'casas'
+          ? 'casa'
+          : c.tilesUnit === 'casillas'
+            ? 'casilla'
+            : 'tile'
+        : c.tilesUnit;
+    const distText = `· ${nTiles} ${unit}`;
     const fullText = `${labelText} ${distText}`;
     const html =
       `<span class="rl-path-pill-main" title="${escapeHtml(fullText)}">` +

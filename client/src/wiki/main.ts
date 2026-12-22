@@ -93,17 +93,23 @@ function runGlobalSearch(data: WikiData, raw: string): SearchHit[] {
   let count = 0;
   const grpLocations = wl('Locations', 'Locais', 'Ubicaciones', lang);
   for (const loc of data.locations) {
+    const locSummary = lang === 'pt-BR' ? loc.summaryPt || loc.summary : lang === 'es' ? loc.summaryEs || loc.summary : loc.summary;
+    const locCat = lang === 'pt-BR' ? loc.categoryPt || loc.category : lang === 'es' ? loc.categoryEs || loc.category : loc.category;
+    const locSubAreas = lang === 'pt-BR' ? loc.subAreasPt : lang === 'es' ? loc.subAreasEs : loc.subAreas;
     if (
       loc.name.toLowerCase().includes(q) ||
       loc.id.toLowerCase().includes(q) ||
       loc.category.toLowerCase().includes(q) ||
+      locCat.toLowerCase().includes(q) ||
       loc.summary.toLowerCase().includes(q) ||
-      loc.subAreas.some((sa) => sa.toLowerCase().includes(q))
+      locSummary.toLowerCase().includes(q) ||
+      loc.subAreas.some((sa) => sa.toLowerCase().includes(q)) ||
+      locSubAreas.some((sa) => sa.toLowerCase().includes(q))
     ) {
       hits.push({
         group: grpLocations,
         title: loc.name,
-        meta: loc.safeZone ? loc.category : 'PvP Lv 1–56',
+        meta: loc.safeZone ? locCat : 'PvP Lv 1–56',
         href: `#locations/${encodeURIComponent(loc.id)}`,
         thumb: loc.image,
         thumbWide: true,
@@ -294,6 +300,9 @@ async function bootWiki(): Promise<void> {
   const sideIcon = (name: UiIconName) =>
     `<span class="wiki-side-icon" aria-hidden="true">${renderUiIcon(name, 16)}</span>`;
 
+  const getSearchPlaceholder = (): string =>
+    window.innerWidth <= 640 ? t('wiki.search.mobilePlaceholder') : t('wiki.searchPlaceholder');
+
   const renderShellHtml = (): string => `
     <header class="wiki-header">
       <button class="wiki-menu-btn" id="wiki-menu-btn" aria-label="Toggle navigation">${renderUiIcon('menu', 20)}</button>
@@ -310,7 +319,7 @@ async function bootWiki(): Promise<void> {
           id="wiki-global-search"
           class="wiki-search-input"
           type="search"
-          placeholder="${escapeHtml(t('wiki.searchPlaceholder'))}"
+          placeholder="${escapeHtml(getSearchPlaceholder())}"
           autocomplete="off"
         />
         <span class="wiki-search-kbd">/</span>
@@ -389,7 +398,7 @@ async function bootWiki(): Promise<void> {
 
   const syncShellI18n = (): void => {
     const active = getLang();
-    searchInput.placeholder = t('wiki.searchPlaceholder');
+    searchInput.placeholder = getSearchPlaceholder();
     root.querySelectorAll<HTMLElement>('[data-wiki-t]').forEach((el) => {
       const key = el.dataset.wikiT;
       if (key) {
@@ -690,6 +699,9 @@ async function bootWiki(): Promise<void> {
     if (searchInput.value.trim()) renderSearch();
   });
 
+  window.addEventListener('resize', () => {
+    searchInput.placeholder = getSearchPlaceholder();
+  });
   window.addEventListener('hashchange', () => renderRoute(true));
   syncShellI18n();
   renderRoute(false);

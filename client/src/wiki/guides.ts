@@ -3,9 +3,9 @@
 // Every guide includes a Collapsible Table of Contents, Right-Hand Quick-Reference Infobox & real Wiki hyperlinks.
 
 import type { WikiData, WikiLocation } from './types.js';
-import { renderUiIcon, type UiIconName } from '../shared/customSvgIcons.js';
-import { getLang, t, type SupportedLang } from '../i18n/index.js';
-import { escapeWikiHtml, renderToc, wl, type TocSection } from './autolink.js';
+import { renderSkillIcon, renderUiIcon, type UiIconName } from '../shared/customSvgIcons.js';
+import { formatNumber, getLang, t, tSkill, type SupportedLang } from '../i18n/index.js';
+import { escapeWikiHtml, renderRarityBadge, renderToc, wl, type TocSection } from './autolink.js';
 
 export interface GuideCatalogEntry {
   slug: string;
@@ -122,6 +122,36 @@ export const WIKI_GUIDES: readonly GuideCatalogEntry[] = [
     keywords: 'travel teleport home canoe ship charter obelisk lever fairy ring chronicle skull sceptre viagem viagens viajes barco',
   },
   {
+    slug: 'treasure-trails',
+    icon: 'scroll',
+    title: {
+      en: 'Treasure Trails (Clue Scrolls)',
+      'pt-BR': 'Treasure Trails (Pistas)',
+      es: 'Treasure Trails (Pistas)',
+    },
+    subtitle: {
+      en: 'How to earn Beginner Clue Scrolls, dig for Reward Caskets, and browse all 70 unique rewards including Trimmed (t)/(g) and God Armour.',
+      'pt-BR': 'Como obter Beginner Clue Scrolls, escavar Reward Caskets e conferir todas as 70 recompensas, incluindo armaduras Trimmed (t)/(g) e God Armour.',
+      es: 'Cómo obtener Beginner Clue Scrolls, excavar Reward Caskets y ver las 70 recompensas únicas, incluyendo armaduras Trimmed (t)/(g) y God Armour.',
+    },
+    keywords: 'treasure trails clue scroll beginner casket trimmed gold god armour saradomin zamorak guthix pistas tesouro bau cofre',
+  },
+  {
+    slug: 'skillcapes',
+    icon: 'crown',
+    title: {
+      en: 'Skillcapes (Lv 99) & Mastery',
+      'pt-BR': 'Capas de Perícia (Nv 99)',
+      es: 'Capas de Habilidad (Niv 99)',
+    },
+    subtitle: {
+      en: "All 20 playable Level-99 Capes of Accomplishment sold by Wise Old Man in Draynor Village (99,000 gp) plus Explorer's ring 1 from Hans.",
+      'pt-BR': "Todas as 20 Capas de Conquista Nível 99 vendidas por Wise Old Man em Draynor Village (99.000 gp), além do Explorer's ring 1 com Hans.",
+      es: "Las 20 Capas de Logro de Nivel 99 vendidas por Wise Old Man en Draynor Village (99.000 gp) y el Explorer's ring 1 de Hans.",
+    },
+    keywords: 'skillcape cape accomplishment 99 mastery wise old man draynor hans explorers ring capa pericia habilidade nivel 99 maestria',
+  },
+  {
     slug: 'security',
     icon: 'shieldLock',
     title: {
@@ -145,15 +175,18 @@ export function getGuideTitle(slug: string, lang: SupportedLang = getLang()): st
 }
 
 function renderLocationCard(loc: WikiLocation): string {
+  const lang = getLang();
+  const locCat = lang === 'pt-BR' ? loc.categoryPt || loc.category : lang === 'es' ? loc.categoryEs || loc.category : loc.category;
+  const locSummary = lang === 'pt-BR' ? loc.summaryPt || loc.summary : lang === 'es' ? loc.summaryEs || loc.summary : loc.summary;
   return `
     <a class="wiki-card wiki-card-link wiki-media-card" href="#locations/${encodeURIComponent(loc.id)}">
       <div class="wiki-card-media">
         <img src="${escapeWikiHtml(loc.image)}" alt="${escapeWikiHtml(loc.name)}" loading="lazy" />
-        <span class="wiki-media-tag ${loc.safeZone ? '' : 'crimson'}">${escapeWikiHtml(loc.safeZone ? loc.category : 'PvP Lv 1–56')}</span>
+        <span class="wiki-media-tag ${loc.safeZone ? '' : 'crimson'}">${escapeWikiHtml(loc.safeZone ? locCat : 'PvP Lv 1–56')}</span>
       </div>
       <div class="wiki-card-body">
         <h3>${escapeWikiHtml(loc.name)}</h3>
-        <p>${escapeWikiHtml(loc.summary)}</p>
+        <p>${escapeWikiHtml(locSummary)}</p>
         <div class="wiki-loc-card-stats">
           <span>${loc.shops.length} ${escapeWikiHtml(wl('shops', 'lojas', 'tiendas'))}</span>
           <span>·</span>
@@ -239,7 +272,7 @@ export function renderHomeOverview(data: WikiData, spriteHtml: (itemId: string) 
       <a class="wiki-stat-card" href="#items">
         <span class="wiki-stat-num">${c.items}</span>
         <span class="wiki-stat-label">${escapeWikiHtml(t('wiki.home.statItems'))}</span>
-        <span class="wiki-stat-sub">${escapeWikiHtml(t('wiki.home.statItemsSub'))}</span>
+        <span class="wiki-stat-sub">${escapeWikiHtml(wl(`${c.obtainableItems} obtainable · 100% sourced`, `${c.obtainableItems} obtíveis · 100% catalogados`, `${c.obtainableItems} obtenibles · 100% catalogados`))}</span>
       </a>
       <a class="wiki-stat-card" href="#npcs">
         <span class="wiki-stat-num">${c.npcs}</span>
@@ -701,7 +734,7 @@ export function renderGuidePage(
       bodyHtml,
       bannerImg: '/assets/wiki/locations/lumbridge.webp',
       infoboxRows: [
-        [wl('Gravestone Timer', 'Duração da Lápide', 'Duración de Lápida'), '15:00 (online time)'],
+        [wl('Gravestone Timer', 'Duração da Lápide', 'Duración de Lápida'), escapeWikiHtml(t('wiki.death.onlineTime'))],
         [wl("Death's Office", "Death's Office", "Death's Office"), '<a href="#locations/lumbridge">Lumbridge Graveyard (467, 836)</a>'],
         [wl('Keeper NPC', 'NPC Guardião', 'NPC Guardián'), '<a href="#npcs/death_reaper">Death</a>'],
         [wl('PvM Kept', 'Mantidos PvM', 'Conservados PvM'), '3 (+1 Protect Item)'],
@@ -1220,6 +1253,225 @@ export function renderGuidePage(
         [wl('Standard', 'Padrão', 'Estándar'), 'RFC 6238 TOTP (6-digit)'],
         [wl('Backup Codes', 'Códigos de Backup', 'Códigos de Respaldo'), '8 One-Time Codes'],
         [wl('Password Reset', 'Redefinição', 'Restablecimiento'), 'SMTP 6-Digit Email Code'],
+      ],
+    });
+  }
+
+  // =========================================================================
+  // GUIDE 9: TREASURE TRAILS & CLUE SCROLLS (ALL 70 BEGINNER CASKET REWARDS!)
+  // =========================================================================
+  if (slug === 'treasure-trails') {
+    const clueRows = [...data.clueTable].sort((a, b) => a.chance - b.chance || b.value - a.value);
+    const toc: TocSection[] = [
+      { id: 'tt-how', label: wl('How Treasure Trails Work', 'Como Funcionam as Treasure Trails', 'Cómo Funcionan las Treasure Trails') },
+      { id: 'tt-rewards', label: wl(`All ${clueRows.length} Beginner Casket Rewards`, `Todas as ${clueRows.length} Recompensas do Baú`, `Las ${clueRows.length} Recompensas del Cofre`) },
+    ];
+    const introHtml = {
+      en: `
+        <h2 id="tt-how">1. How Treasure Trails Work</h2>
+        <p><strong>Treasure Trails</strong> are classic OSRS treasure hunts started by looting a <a href="#items/clue_scroll_beginner">Clue scroll (beginner)</a> from monsters across <a href="#locations/lumbridge">Lumbridge</a>, <a href="#locations/varrock">Varrock</a>, <a href="#locations/falador">Falador</a>, and <a href="#dungeons/edgeville_dungeon">Edgeville Dungeon</a>.</p>
+        <ul>
+          <li><strong>Read &amp; Follow Steps:</strong> Click your <a href="#items/clue_scroll_beginner">Clue scroll (beginner)</a> for coordinates, riddles, hot/cold hints (using a <a href="#items/strange_device">Strange device</a> from <a href="#npcs/reldo">Reldo</a>), or NPC talks.</li>
+          <li><strong>Dig with a Spade:</strong> Bring a <a href="#items/spade">Spade</a> to uncover a <a href="#items/reward_casket_beginner">Reward casket (beginner)</a>.</li>
+          <li><strong>Prestige Drops:</strong> Every casket rolls from all <strong>${clueRows.length}</strong> authentic rewards below — including rare <strong>Black (t)/(g)</strong>, <strong>Adamant (t)/(g)</strong>, <strong>Rune (t)/(g)</strong>, and <strong>Saradomin / Zamorak / Guthix God Armour</strong>!</li>
+        </ul>
+      `,
+      'pt-BR': `
+        <h2 id="tt-how">1. Como Funcionam as Treasure Trails</h2>
+        <p><strong>Treasure Trails</strong> são caças ao tesouro clássicas de OSRS iniciadas ao saquear um <a href="#items/clue_scroll_beginner">Clue scroll (beginner)</a> de monstros em <a href="#locations/lumbridge">Lumbridge</a>, <a href="#locations/varrock">Varrock</a>, <a href="#locations/falador">Falador</a> e <a href="#dungeons/edgeville_dungeon">Edgeville Dungeon</a>.</p>
+        <ul>
+          <li><strong>Leia e Siga as Pistas:</strong> Clique no seu <a href="#items/clue_scroll_beginner">Clue scroll (beginner)</a> para receber coordenadas, charadas, pistas de quente/frio (com o <a href="#items/strange_device">Strange device</a> de <a href="#npcs/reldo">Reldo</a>) ou diálogos com NPCs.</li>
+          <li><strong>Escave com uma Spade:</strong> Leve uma <a href="#items/spade">Spade</a> para desenterrar um <a href="#items/reward_casket_beginner">Reward casket (beginner)</a>.</li>
+          <li><strong>Recompensas Raras:</strong> Cada baú sorteia entre todas as <strong>${clueRows.length}</strong> recompensas autênticas abaixo — incluindo <strong>Black (t)/(g)</strong>, <strong>Adamant (t)/(g)</strong>, <strong>Rune (t)/(g)</strong> e <strong>Saradomin / Zamorak / Guthix God Armour</strong>!</li>
+        </ul>
+      `,
+      es: `
+        <h2 id="tt-how">1. Cómo Funcionan las Treasure Trails</h2>
+        <p><strong>Treasure Trails</strong> son búsquedas del tesoro clásicas de OSRS que comienzan al obtener un <a href="#items/clue_scroll_beginner">Clue scroll (beginner)</a> de monstruos en <a href="#locations/lumbridge">Lumbridge</a>, <a href="#locations/varrock">Varrock</a>, <a href="#locations/falador">Falador</a> y <a href="#dungeons/edgeville_dungeon">Edgeville Dungeon</a>.</p>
+        <ul>
+          <li><strong>Lee y Sigue las Pistas:</strong> Haz clic en tu <a href="#items/clue_scroll_beginner">Clue scroll (beginner)</a> para obtener coordenadas, acertijos, pistas frío/caliente (con el <a href="#items/strange_device">Strange device</a> de <a href="#npcs/reldo">Reldo</a>) o charlas con NPCs.</li>
+          <li><strong>Excava con una Spade:</strong> Lleva una <a href="#items/spade">Spade</a> para desenterrar un <a href="#items/reward_casket_beginner">Reward casket (beginner)</a>.</li>
+          <li><strong>Recompensas Exclusivas:</strong> Cada cofre sortea entre las <strong>${clueRows.length}</strong> recompensas auténticas de abajo — incluyendo <strong>Black (t)/(g)</strong>, <strong>Adamant (t)/(g)</strong>, <strong>Rune (t)/(g)</strong> y <strong>Saradomin / Zamorak / Guthix God Armour</strong>.</li>
+        </ul>
+      `,
+    }[lang];
+
+    const tableHtml = `
+      <h2 id="tt-rewards">${escapeWikiHtml(wl(`2. All ${clueRows.length} Beginner Casket Rewards`, `2. Todas as ${clueRows.length} Recompensas do Baú`, `2. Las ${clueRows.length} Recompensas del Cofre`))}</h2>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr>
+              <th>${escapeWikiHtml(t('wiki.items.colItem'))}</th>
+              <th>${escapeWikiHtml(t('wiki.npcs.colQty'))}</th>
+              <th>${escapeWikiHtml(wl('Rarity', 'Raridade', 'Rareza'))}</th>
+              <th>${escapeWikiHtml(wl('Exact Odds', 'Chance Exata', 'Probabilidad'))}</th>
+              <th>${escapeWikiHtml(t('wiki.items.colValue'))}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${clueRows
+              .map((row) => {
+                const pct = (row.chance * 100).toFixed(row.chance >= 0.1 ? 1 : row.chance >= 0.01 ? 2 : 3);
+                return `
+                  <tr>
+                    <td>
+                      <a class="cell-item" href="#items/${encodeURIComponent(row.itemId)}">
+                        ${spriteHtml(row.itemId)}
+                        <strong>${escapeWikiHtml(row.itemName)}</strong>
+                      </a>
+                    </td>
+                    <td>${row.minQty === row.maxQty ? formatNumber(row.minQty) : `${formatNumber(row.minQty)}–${formatNumber(row.maxQty)}`}</td>
+                    <td>${renderRarityBadge(row.chance)}</td>
+                    <td style="color:var(--text-muted);font-family:var(--font-mono);font-size:12.5px;">1/${formatNumber(row.oneIn)} (${pct}%)</td>
+                    <td>${formatNumber(row.value)} gp</td>
+                  </tr>
+                `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    return wrapGuideLayout({
+      slug,
+      icon: guideMeta.icon,
+      title,
+      subtitle,
+      toc,
+      bodyHtml: introHtml + tableHtml,
+      bannerImg: '/assets/wiki/locations/varrock.webp',
+      infoboxRows: [
+        [wl('Clue Tier', 'Nível da Pista', 'Rango de Pista'), 'Beginner'],
+        [wl('Reward Casket', 'Baú de Prêmio', 'Cofre de Premio'), '<a href="#items/reward_casket_beginner">Reward casket (beginner)</a>'],
+        [wl('Unique Rewards', 'Recompensas Únicas', 'Recompensas Únicas'), `${clueRows.length}`],
+        [wl('Hot/Cold Tool', 'Detector Quente/Frio', 'Detector Frío/Caliente'), '<a href="#items/strange_device">Strange device</a> (<a href="#npcs/reldo">Reldo</a>)'],
+        [wl('Required Tool', 'Ferramenta', 'Herramienta'), '<a href="#items/spade">Spade</a>'],
+      ],
+    });
+  }
+
+  // =========================================================================
+  // GUIDE 10: LEVEL-99 SKILLCAPES & MASTERY (ALL 20 PLAYABLE CAPES + EXPLORER'S RING 1!)
+  // =========================================================================
+  if (slug === 'skillcapes') {
+    const playableSkills = data.skills.filter((sk) => sk.playable);
+    const futureSkills = data.skills.filter((sk) => !sk.playable);
+    const itemById = new Map(data.items.map((it) => [it.id, it]));
+    const toc: TocSection[] = [
+      { id: 'sc-overview', label: wl('Capes of Accomplishment', 'Capas de Conquista', 'Capas de Logro') },
+      { id: 'sc-all', label: wl(`All ${playableSkills.length} Playable Skillcapes`, `Todas as ${playableSkills.length} Capas de Perícia`, `Las ${playableSkills.length} Capas de Habilidad`) },
+      { id: 'sc-lumbridge', label: wl("Explorer's ring 1 (Lumbridge Mastery)", "Explorer's ring 1 (Maestria de Lumbridge)", "Explorer's ring 1 (Maestría de Lumbridge)") },
+      { id: 'sc-future', label: wl('Upcoming Expansion Capes', 'Capas de Expansão Futura', 'Capas de Expansión Futura') },
+    ];
+
+    const introHtml = {
+      en: `
+        <h2 id="sc-overview">1. Capes of Accomplishment (Level 99)</h2>
+        <p>Reaching <strong>Level 99 (13,034,431 XP)</strong> in any of Open OldRune's <strong>${playableSkills.length} playable skills</strong> unlocks its iconic <strong>Cape of Accomplishment</strong>! Visit the <a href="#npcs/wise_old_man">Wise Old Man</a> inside his house in <a href="#locations/draynor">Draynor Village</a> and choose <strong>Capes of Accomplishment</strong> to purchase any unlocked Skillcape for <strong>99,000 gp</strong>.</p>
+        <div class="wiki-callout"><strong>Skillcape Bonuses:</strong> Every Cape of Accomplishment grants solid all-around defensive stats (+9 Stab/Slash/Crush/Magic/Ranged Defence) and showcases true Level 99 mastery across Gielinor.</div>
+      `,
+      'pt-BR': `
+        <h2 id="sc-overview">1. Capas de Conquista (Nível 99)</h2>
+        <p>Alcançar o <strong>Nível 99 (13.034.431 XP)</strong> em qualquer uma das <strong>${playableSkills.length} habilidades jogáveis</strong> do Open OldRune libera sua lendária <strong>Cape of Accomplishment</strong>! Visite o <a href="#npcs/wise_old_man">Wise Old Man</a> em sua casa em <a href="#locations/draynor">Draynor Village</a> e escolha <strong>Capes of Accomplishment</strong> para comprar cada capa por <strong>99.000 gp</strong>.</p>
+        <div class="wiki-callout"><strong>Bônus das Capas de Perícia:</strong> Cada Cape of Accomplishment concede sólidos bônus defensivos (+9 em todas as Defesas) e exibe sua verdadeira maestria de Nível 99 por toda Gielinor.</div>
+      `,
+      es: `
+        <h2 id="sc-overview">1. Capas de Logro (Nivel 99)</h2>
+        <p>Alcanzar el <strong>Nivel 99 (13.034.431 XP)</strong> en cualquiera de las <strong>${playableSkills.length} habilidades jugables</strong> de Open OldRune desbloquea su icónica <strong>Cape of Accomplishment</strong>. Visita al <a href="#npcs/wise_old_man">Wise Old Man</a> en su casa de <a href="#locations/draynor">Draynor Village</a> y elige <strong>Capes of Accomplishment</strong> para comprar cada capa por <strong>99.000 gp</strong>.</p>
+        <div class="wiki-callout"><strong>Bonos de las Capas de Habilidad:</strong> Cada Cape of Accomplishment otorga sólidos bonos defensivos (+9 a todas las Defensas) y demuestra tu maestría de Nivel 99 por todo Gielinor.</div>
+      `,
+    }[lang];
+
+    const capesTableHtml = `
+      <h2 id="sc-all">${escapeWikiHtml(wl(`2. All ${playableSkills.length} Playable Skillcapes`, `2. Todas as ${playableSkills.length} Capas de Perícia`, `2. Las ${playableSkills.length} Capas de Habilidad`))}</h2>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr>
+              <th>${escapeWikiHtml(wl('Skillcape', 'Capa de Perícia', 'Capa de Habilidad'))}</th>
+              <th>${escapeWikiHtml(t('wiki.side.skills'))}</th>
+              <th>${escapeWikiHtml(wl('Requirement', 'Requisito', 'Requisito'))}</th>
+              <th>${escapeWikiHtml(wl('Vendor & Price', 'Vendedor e Preço', 'Vendedor y Precio'))}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${playableSkills
+              .map((sk) => {
+                const capeId = sk.id === 'runecrafting' ? 'runecraft_cape' : `${sk.id}_cape`;
+                const capeItem = itemById.get(capeId);
+                const capeName = capeItem?.name ?? `${sk.name} cape`;
+                return `
+                  <tr>
+                    <td>
+                      <a class="cell-item" href="#items/${encodeURIComponent(capeId)}">
+                        ${spriteHtml(capeId)}
+                        <strong>${escapeWikiHtml(capeName)}</strong>
+                      </a>
+                    </td>
+                    <td>
+                      <a class="cell-item" href="#skills/${encodeURIComponent(sk.id)}">
+                        <span class="wiki-mini-skill" aria-hidden="true">${renderSkillIcon(sk.id, 18)}</span>
+                        <strong>${escapeWikiHtml(tSkill(sk.id))}</strong>
+                      </a>
+                    </td>
+                    <td><span class="wiki-badge gold">99 ${escapeWikiHtml(tSkill(sk.id))}</span></td>
+                    <td><a href="#npcs/wise_old_man">Wise Old Man</a> · <strong>99,000 gp</strong></td>
+                  </tr>
+                `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    const lumbridgeHtml = {
+      en: `
+        <h2 id="sc-lumbridge">3. Explorer's ring 1 (Lumbridge Mastery)</h2>
+        <p>Speak to <a href="#npcs/hans">Hans</a> walking around <a href="#locations/lumbridge">Lumbridge Castle</a> Courtyard after completing all four classic Lumbridge quests — <a href="#quests/cooks_assistant">Cook's Assistant</a>, <a href="#quests/sheep_shearer">Sheep Shearer</a>, <a href="#quests/restless_ghost">The Restless Ghost</a>, and <a href="#quests/rune_mysteries">Rune Mysteries</a> — to claim a free <a href="#items/explorers_ring_1">Explorer's ring 1</a> (replaceable anytime for free if lost!).</p>
+        <h2 id="sc-future">4. Upcoming Expansion Skillcapes</h2>
+        <p>Three Skillcapes are reserved in the catalog for future skill expansions and are clearly marked <em>Currently Unobtainable</em> until their skills launch:</p>
+        <ul>
+          ${futureSkills.map((sk) => `<li><a href="#items/${encodeURIComponent(`${sk.id}_cape`)}">${escapeWikiHtml(`${sk.name} cape`)}</a> — ${escapeWikiHtml(tSkill(sk.id))} (${escapeWikiHtml(t('wiki.skills.comingSoon'))})</li>`).join('')}
+        </ul>
+      `,
+      'pt-BR': `
+        <h2 id="sc-lumbridge">3. Explorer's ring 1 (Maestria de Lumbridge)</h2>
+        <p>Fale com <a href="#npcs/hans">Hans</a> no pátio de <a href="#locations/lumbridge">Lumbridge Castle</a> após concluir as quatro missões clássicas de Lumbridge — <a href="#quests/cooks_assistant">Cook's Assistant</a>, <a href="#quests/sheep_shearer">Sheep Shearer</a>, <a href="#quests/restless_ghost">The Restless Ghost</a> e <a href="#quests/rune_mysteries">Rune Mysteries</a> — para receber grátis o <a href="#items/explorers_ring_1">Explorer's ring 1</a> (substituível de graça se perdido!).</p>
+        <h2 id="sc-future">4. Capas de Expansão Futura</h2>
+        <p>Três Skillcapes estão reservadas no catálogo para futuras expansões e aparecem claramente marcadas como <em>Atualmente Indisponível</em> até o lançamento de suas habilidades:</p>
+        <ul>
+          ${futureSkills.map((sk) => `<li><a href="#items/${encodeURIComponent(`${sk.id}_cape`)}">${escapeWikiHtml(`${sk.name} cape`)}</a> — ${escapeWikiHtml(tSkill(sk.id))} (${escapeWikiHtml(t('wiki.skills.comingSoon'))})</li>`).join('')}
+        </ul>
+      `,
+      es: `
+        <h2 id="sc-lumbridge">3. Explorer's ring 1 (Maestría de Lumbridge)</h2>
+        <p>Habla con <a href="#npcs/hans">Hans</a> en el patio de <a href="#locations/lumbridge">Lumbridge Castle</a> tras completar las cuatro misiones clásicas de Lumbridge — <a href="#quests/cooks_assistant">Cook's Assistant</a>, <a href="#quests/sheep_shearer">Sheep Shearer</a>, <a href="#quests/restless_ghost">The Restless Ghost</a> y <a href="#quests/rune_mysteries">Rune Mysteries</a> — para reclamar gratis el <a href="#items/explorers_ring_1">Explorer's ring 1</a> (reemplazable gratis si lo pierdes).</p>
+        <h2 id="sc-future">4. Capas de Expansión Futura</h2>
+        <p>Tres Skillcapes están reservadas en el catálogo para futuras expansiones y aparecen marcadas claramente como <em>Actualmente No Obtenible</em> hasta el lanzamiento de sus habilidades:</p>
+        <ul>
+          ${futureSkills.map((sk) => `<li><a href="#items/${encodeURIComponent(`${sk.id}_cape`)}">${escapeWikiHtml(`${sk.name} cape`)}</a> — ${escapeWikiHtml(tSkill(sk.id))} (${escapeWikiHtml(t('wiki.skills.comingSoon'))})</li>`).join('')}
+        </ul>
+      `,
+    }[lang];
+
+    return wrapGuideLayout({
+      slug,
+      icon: guideMeta.icon,
+      title,
+      subtitle,
+      toc,
+      bodyHtml: introHtml + capesTableHtml + lumbridgeHtml,
+      bannerImg: '/assets/wiki/locations/draynor.webp',
+      infoboxRows: [
+        [wl('Playable Capes', 'Capas Jogáveis', 'Capas Jugables'), `${playableSkills.length}`],
+        [wl('Requirement', 'Requisito', 'Requisito'), 'Lv 99 (13,034,431 XP)'],
+        [wl('Vendor', 'Vendedor', 'Vendedor'), '<a href="#npcs/wise_old_man">Wise Old Man</a>'],
+        [wl('Location', 'Localização', 'Ubicación'), '<a href="#locations/draynor">Draynor Village</a>'],
+        [wl('Cost', 'Preço', 'Costo'), '99,000 gp'],
+        [wl('Lumbridge Bonus', 'Bônus Lumbridge', 'Bono Lumbridge'), '<a href="#items/explorers_ring_1">Explorer’s ring 1</a> (<a href="#npcs/hans">Hans</a>)'],
       ],
     });
   }
