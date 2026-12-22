@@ -2175,7 +2175,7 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'hud.combatLevel': 'Combate: {lvl}',
   'hud.questPoints': 'PM: {qp}/{max}',
   'hud.weight': 'Peso: {kg} kg',
-  'hud.wilderness': 'Wilderness Nv {lvl}',
+  'hud.wilderness': 'Wilderness Niv {lvl}',
   'hud.tapToDrop': 'Toq-Soltar',
   'hud.chooseOption': 'Elige una Opción',
 
@@ -2411,7 +2411,7 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'worldmap.underground': 'Subterráneo',
   'worldmap.youAreHere': 'Estás aquí',
   'skillguide.title': 'Guía de {skill}',
-  'skillguide.level': 'Nv',
+  'skillguide.level': 'Niv',
   'skillguide.unlock': 'Desbloqueo',
   'skillguide.bonus': 'Bono',
   'dialogue.continue': 'Haz clic aquí para continuar',
@@ -2428,7 +2428,7 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'prayer.quickPrayers': 'Oración Rápida',
   'prayer.drainRate': 'Dreno {rate}/tick',
   'spellbook.standard': 'Hechizos Estándar',
-  'spellbook.lvlReq': 'Nv {lvl} Magia',
+  'spellbook.lvlReq': 'Niv {lvl} Magia',
   'spellbook.autoCast': 'Auto-lanzar',
   'spellbook.homeTpDesc': 'Ritual gratis de 16 ticks hacia Lumbridge.',
 
@@ -2538,7 +2538,7 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'site.hs.colPlayer': 'Aventurero',
   'site.hs.colCombat': 'Combate',
   'site.hs.colTotalLevel': 'Nivel Total',
-  'site.hs.colSkillLevel': 'Nv {skill}',
+  'site.hs.colSkillLevel': 'Niv {skill}',
   'site.hs.colTotalXp': 'XP Total',
   'site.hs.colSkillXp': 'XP {skill}',
   'site.hs.showing': 'Mostrando ranking de {skill} · {count} aventureros',
@@ -2823,14 +2823,14 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'wiki.shops.colSell': 'Precio Venta',
   'wiki.shops.runBy': 'Atendida por',
   'wiki.spells.title': 'Libro de Hechizos Estándar ({count})',
-  'wiki.spells.desc': 'Todos los hechizos desde Lumbridge Home Teleport Nv 1 (H) y Wind Strike hasta Tele Block Nv 85. ¡Los bastones elementales otorgan runas infinitas de su elemento!',
+  'wiki.spells.desc': 'Todos los hechizos desde Lumbridge Home Teleport Niv 1 (H) y Wind Strike hasta Tele Block Niv 85. ¡Los bastones elementales otorgan runas infinitas de su elemento!',
   'wiki.spells.placeholder': 'Filtrar hechizos por nombre o efecto…',
   'wiki.spells.catCombat': 'Combate',
   'wiki.spells.catTeleport': 'Teletransp.',
   'wiki.spells.catUtility': 'Alq. & Util.',
   'wiki.spells.catEnchant': 'Encantar',
   'wiki.spells.catCurse': 'Maldición / TB',
-  'wiki.spells.colLvl': 'Nv',
+  'wiki.spells.colLvl': 'Niv',
   'wiki.spells.colSpell': 'Hechizo',
   'wiki.spells.colType': 'Tipo',
   'wiki.spells.colMaxXp': 'Golpe Máx / XP',
@@ -2926,7 +2926,7 @@ const ACTION_VERBS: Record<string, Record<SupportedLang, string>> = {
   mine: { en: 'Mine', 'pt-BR': 'Minerar', es: 'Minar' },
   prospect: { en: 'Prospect', 'pt-BR': 'Analisar', es: 'Prospeccionar' },
   fish: { en: 'Fish', 'pt-BR': 'Pescar', es: 'Pescar' },
-  net: { en: 'Net', 'pt-BR': 'Rede', es: 'Red' },
+  net: { en: 'Net', 'pt-BR': 'Pescar com rede', es: 'Pescar con red' },
   bait: { en: 'Bait', 'pt-BR': 'Isca', es: 'Cebo' },
   lure: { en: 'Lure', 'pt-BR': 'Pescar (isca)', es: 'Señuelo' },
   cage: { en: 'Cage', 'pt-BR': 'Armadilha', es: 'Jaula' },
@@ -3151,13 +3151,13 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'Ajudante do Cook',
-      startLocation: 'Cozinha do Castelo de Lumbridge (Térreo)',
+      startLocation: 'Cozinha de Lumbridge Castle (Térreo)',
       unlockText: 'Permissão para usar o fogão Cook-o-matic (-5% chance de queimar).',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Cook na cozinha do Castelo de Lumbridge.'],
+        0: ['Posso iniciar esta missão falando com Cook na cozinha de Lumbridge Castle.'],
         1: [
           'Cook precisa de ingredientes para o bolo de aniversário de Duke Horacio:',
-          '- 1 Egg (no galinheiro a leste do Rio Lum)',
+          '- 1 Egg (no galinheiro a leste de River Lum)',
           '- 1 Bucket of milk (ordenhe uma Dairy Cow a leste de Lumbridge)',
           '- 1 Pot of flour (colha Wheat a noroeste e moa em Mill Lane Mill)',
         ],
@@ -3169,13 +3169,13 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     es: {
       name: 'Asistente de Cook',
-      startLocation: 'Cocina del Castillo de Lumbridge (Planta Baja)',
+      startLocation: 'Cocina de Lumbridge Castle (Planta Baja)',
       unlockText: 'Permiso para usar la cocina Cook-o-matic (-5% probabilidad de quemar).',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Cook en la cocina del Castillo de Lumbridge.'],
+        0: ['Puedo comenzar esta misión hablando con Cook en la cocina de Lumbridge Castle.'],
         1: [
           'Cook necesita ingredientes para el pastel de cumpleaños de Duke Horacio:',
-          '- 1 Egg (en el gallinero al este del Río Lum)',
+          '- 1 Egg (en el gallinero al este de River Lum)',
           '- 1 Bucket of milk (ordeña una Dairy Cow al este de Lumbridge)',
           '- 1 Pot of flour (recoge Wheat al noroeste y muélelo en Mill Lane Mill)',
         ],
@@ -3207,10 +3207,10 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
       name: 'Tosquiador de Ovelhas',
       startLocation: 'Casa de Fred the Farmer (NO de Lumbridge)',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Fred the Farmer a noroeste do Castelo de Lumbridge.'],
+        0: ['Posso iniciar esta missão falando com Fred the Farmer a noroeste de Lumbridge Castle.'],
         1: [
           'Fred the Farmer pediu que eu junte 20 Ball of wool.',
-          'Pegue Shears na casa de Fred the Farmer, tosquie Sheep no cercado e fie a Wool na roda de fiar no 1º andar do Castelo de Lumbridge.',
+          'Pegue Shears na casa de Fred the Farmer, tosquie Sheep no cercado e fie a Wool na roda de fiar no 1º andar de Lumbridge Castle.',
         ],
         2: [
           'Entreguei 20 Ball of wool para Fred the Farmer.',
@@ -3222,10 +3222,10 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
       name: 'Esquilador de Ovejas',
       startLocation: 'Casa de Fred the Farmer (NO de Lumbridge)',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Fred the Farmer al noroeste del Castillo de Lumbridge.'],
+        0: ['Puedo comenzar esta misión hablando con Fred the Farmer al noroeste de Lumbridge Castle.'],
         1: [
           'Fred the Farmer me pidió reunir 20 Ball of wool.',
-          'Toma unas Shears en la casa de Fred the Farmer, esquila Sheep en el corral e hila la Wool en la rueca del 1.º piso del Castillo de Lumbridge.',
+          'Toma unas Shears en la casa de Fred the Farmer, esquila Sheep en el corral e hila la Wool en la rueca del 1.º piso de Lumbridge Castle.',
         ],
         2: [
           'Entregué 20 Ball of wool a Fred the Farmer.',
@@ -3314,17 +3314,17 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'O Fantasma Inquieto',
-      startLocation: 'Igreja de Lumbridge',
+      startLocation: 'Lumbridge Church',
       unlockText: 'Você mantém o Amulet of ghostspeak.',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Father Aereck na Igreja de Lumbridge.'],
+        0: ['Posso iniciar esta missão falando com Father Aereck em Lumbridge Church.'],
         1: ['Father Aereck mandou encontrar Father Urhney na cabana de Lumbridge Swamp para falar com fantasmas.'],
-        2: ['Father Urhney me deu um Amulet of ghostspeak. Equipe-o e abra o caixão no cemitério de Lumbridge.'],
+        2: ['Father Urhney me deu um Amulet of ghostspeak. Equipe-o e abra o caixão em Lumbridge Graveyard.'],
         3: [
           'Restless ghost contou que seu crânio foi roubado e escondido no porão da Wizards’ Tower.',
           'Vá ao sul de Draynor até a Wizards’ Tower, desça a escada e vasculhe o altar.',
         ],
-        4: ['Recuperei a Muddy skull! Use-a no caixão no cemitério de Lumbridge para dar descanso ao fantasma.'],
+        4: ['Recuperei a Muddy skull! Use-a no caixão em Lumbridge Graveyard para dar descanso ao fantasma.'],
         5: [
           'O fantasma retornou em paz ao seu túmulo.',
           'Missão concluída! Ganhei 1 Ponto de Missão e 1.125 XP de Oração.',
@@ -3333,17 +3333,17 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     es: {
       name: 'El Fantasma Inquieto',
-      startLocation: 'Iglesia de Lumbridge',
+      startLocation: 'Lumbridge Church',
       unlockText: 'Conservas el Amulet of ghostspeak.',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Father Aereck en la Iglesia de Lumbridge.'],
+        0: ['Puedo comenzar esta misión hablando con Father Aereck en Lumbridge Church.'],
         1: ['Father Aereck me envió a buscar a Father Urhney en la cabaña de Lumbridge Swamp para hablar con fantasmas.'],
-        2: ['Father Urhney me entregó un Amulet of ghostspeak. Equípalo y abre el ataúd en el cementerio de Lumbridge.'],
+        2: ['Father Urhney me entregó un Amulet of ghostspeak. Equípalo y abre el ataúd en Lumbridge Graveyard.'],
         3: [
           'Restless ghost me dijo que su cráneo fue robado y escondido en el sótano de Wizards’ Tower.',
           'Viaja al sur de Draynor hacia Wizards’ Tower, baja por la escalera y registra el altar.',
         ],
-        4: ['¡Recuperé la Muddy skull! Úsala en el ataúd del cementerio de Lumbridge para darle descanso.'],
+        4: ['¡Recuperé la Muddy skull! Úsala en el ataúd en Lumbridge Graveyard para darle descanso.'],
         5: [
           'El fantasma regresó en paz a su tumba.',
           '¡Misión completada! Gané 1 Punto de Misión y 1.125 XP de Oración.',
@@ -3370,10 +3370,10 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'Mistérios das Runas',
-      startLocation: 'Castelo de Lumbridge (1º Andar)',
+      startLocation: 'Lumbridge Castle (1º Andar)',
       unlockText: 'Desbloqueia Criação de Runas e acesso ao Air Altar!',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Duke Horacio no 1º andar do Castelo de Lumbridge.'],
+        0: ['Posso iniciar esta missão falando com Duke Horacio no 1º andar de Lumbridge Castle.'],
         1: ['Duke Horacio me entregou um Air talisman para levar a Archmage Sedridor no porão da Wizards’ Tower.'],
         2: ['Archmage Sedridor me confiou um Research package para Aubury na loja de runas de Varrock.'],
         3: ['Aubury estudou o pacote e me entregou Research notes para devolver a Archmage Sedridor.'],
@@ -3385,10 +3385,10 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     es: {
       name: 'Misterios de las Runas',
-      startLocation: 'Castillo de Lumbridge (1.º Piso)',
+      startLocation: 'Lumbridge Castle (1.º Piso)',
       unlockText: '¡Desbloquea Creación de Runas y acceso al Air Altar!',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Duke Horacio en el 1.º piso del Castillo de Lumbridge.'],
+        0: ['Puedo comenzar esta misión hablando con Duke Horacio en el 1.º piso de Lumbridge Castle.'],
         1: ['Duke Horacio me dio un Air talisman para llevarlo a Archmage Sedridor en el sótano de Wizards’ Tower.'],
         2: ['Archmage Sedridor me confió un Research package para Aubury en la tienda de runas de Varrock.'],
         3: ['Aubury estudió el paquete y me dio Research notes para devolver a Archmage Sedridor.'],
@@ -3508,10 +3508,10 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'Matador de Demônios',
-      startLocation: 'Palácio de Varrock / Praça Central',
+      startLocation: 'Varrock Palace / Praça Central',
       unlockText: 'Você mantém a espada mata-demônios Silverlight!',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Sir Prysin dentro do Palácio de Varrock.'],
+        0: ['Posso iniciar esta missão falando com Sir Prysin dentro de Varrock Palace.'],
         1: ['Sir Prysin precisa de 3 chaves para liberar Silverlight: no ralo do palácio, com Captain Rovin e com Wizard Traiborn.'],
         2: ['Recuperei as três chaves e recebi Silverlight de Sir Prysin!'],
         3: ['Empunhe Silverlight no Círculo de Pedras ao sul de Varrock e bana o demônio Delrith!'],
@@ -3520,10 +3520,10 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     es: {
       name: 'Cazador de Demonios',
-      startLocation: 'Palacio de Varrock / Plaza Central',
+      startLocation: 'Varrock Palace / Plaza Central',
       unlockText: '¡Conservas la espada matademonios Silverlight!',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Sir Prysin dentro del Palacio de Varrock.'],
+        0: ['Puedo comenzar esta misión hablando con Sir Prysin dentro de Varrock Palace.'],
         1: ['Sir Prysin necesita 3 llaves para liberar Silverlight: en el desagüe del palacio, de Captain Rovin y de Wizard Traiborn.'],
         2: ['¡Recuperé las tres llaves y recibí Silverlight de Sir Prysin!'],
         3: ['¡Empuña Silverlight en el Círculo de Piedras al sur de Varrock y destierra al demonio Delrith!'],
@@ -3685,25 +3685,25 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'Escudo de Arrav',
-      startLocation: 'Biblioteca do Palácio de Varrock',
+      startLocation: 'Varrock Palace Library',
       unlockText: 'Homenageado por King Roald de Varrock!',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Reldo na Biblioteca do Palácio de Varrock.'],
+        0: ['Posso iniciar esta missão falando com Reldo em Varrock Palace Library.'],
         1: ['Leia o livro Shield of Arrav e escolha entre a Phoenix Gang (Sul de Varrock) ou Black Arm Gang (SO de Varrock).'],
-        2: ['Recupere ambas as metades do Shield of Arrav e peça a Curator Haig Halen para certificá-las no Museu de Varrock.'],
-        3: ['Entregue o Certificate a King Roald no Palácio de Varrock!'],
+        2: ['Recupere ambas as metades do Shield of Arrav e peça a Curator Haig Halen para certificá-las em Varrock Museum.'],
+        3: ['Entregue o Certificate a King Roald em Varrock Palace!'],
         4: ['King Roald me recompensou por devolver o Shield of Arrav! Missão concluída! Ganhei 1 Ponto de Missão e 600 Coins.'],
       },
     },
     es: {
       name: 'Escudo de Arrav',
-      startLocation: 'Biblioteca del Palacio de Varrock',
+      startLocation: 'Varrock Palace Library',
       unlockText: '¡Honrado por King Roald de Varrock!',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Reldo en la Biblioteca del Palacio de Varrock.'],
+        0: ['Puedo comenzar esta misión hablando con Reldo en Varrock Palace Library.'],
         1: ['Lee el libro Shield of Arrav y elige entre Phoenix Gang (Sur de Varrock) o Black Arm Gang (SO de Varrock).'],
-        2: ['Recupera ambas mitades del Shield of Arrav y haz que Curator Haig Halen las certifique en el Museo de Varrock.'],
-        3: ['¡Entrega el Certificate a King Roald en el Palacio de Varrock!'],
+        2: ['Recupera ambas mitades del Shield of Arrav y haz que Curator Haig Halen las certifique en Varrock Museum.'],
+        3: ['¡Entrega el Certificate a King Roald en Varrock Palace!'],
         4: ['¡King Roald me recompensó por devolver el Shield of Arrav! ¡Misión completada! Gané 1 Punto de Misión y 600 Coins.'],
       },
     },
@@ -3725,27 +3725,27 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'Resgate do Príncipe Ali',
-      startLocation: 'Palácio de Al Kharid',
-      unlockText: 'Passagem gratuita pelo Portão de Al Kharid para sempre!',
+      startLocation: 'Al Kharid Palace',
+      unlockText: 'Passagem gratuita pelo Al Kharid Toll Gate para sempre!',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Chancellor Hassan dentro do Palácio de Al Kharid.'],
-        1: ['Fale com Osman fora do palácio para saber como disfarçar Prince Ali e copiar a chave de Lady Keli.'],
+        0: ['Posso iniciar esta missão falando com Chancellor Hassan dentro de Al Kharid Palace.'],
+        1: ['Fale com Osman fora de Al Kharid Palace para saber como disfarçar Prince Ali e copiar a chave de Lady Keli.'],
         2: ['Reúna Blonde wig (Ned + Aggie), Paste, Pink skirt, Rope, molde em Soft clay e 3 Beer para Joe.'],
-        3: ['Embriague Joe, amarre Lady Keli, abra a prisão de Draynor e disfarce Prince Ali!'],
-        4: ['Volte a Chancellor Hassan no Palácio de Al Kharid para receber sua recompensa!'],
+        3: ['Embriague Joe, amarre Lady Keli, abra Draynor Jail e disfarce Prince Ali!'],
+        4: ['Volte a Chancellor Hassan em Al Kharid Palace para receber sua recompensa!'],
         5: ['Prince Ali voltou em segurança! Missão concluída! Ganhei 3 Pontos de Missão, 700 Coins e passagem livre em Al Kharid.'],
       },
     },
     es: {
       name: 'Rescate del Príncipe Ali',
-      startLocation: 'Palacio de Al Kharid',
-      unlockText: '¡Paso gratuito por la Puerta de Al Kharid para siempre!',
+      startLocation: 'Al Kharid Palace',
+      unlockText: '¡Paso gratuito por Al Kharid Toll Gate para siempre!',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Chancellor Hassan dentro del Palacio de Al Kharid.'],
-        1: ['Habla con Osman fuera del palacio para disfrazar a Prince Ali y copiar la llave de Lady Keli.'],
+        0: ['Puedo comenzar esta misión hablando con Chancellor Hassan dentro de Al Kharid Palace.'],
+        1: ['Habla con Osman fuera de Al Kharid Palace para disfrazar a Prince Ali y copiar la llave de Lady Keli.'],
         2: ['Reúne Blonde wig (Ned + Aggie), Paste, Pink skirt, Rope, molde de Soft clay y 3 Beer para Joe.'],
-        3: ['¡Emborracha a Joe, ata a Lady Keli, abre la cárcel de Draynor y disfraza a Prince Ali!'],
-        4: ['¡Regresa con Chancellor Hassan en el Palacio de Al Kharid por tu recompensa!'],
+        3: ['¡Emborracha a Joe, ata a Lady Keli, abre Draynor Jail y disfraza a Prince Ali!'],
+        4: ['¡Regresa con Chancellor Hassan a Al Kharid Palace por tu recompensa!'],
         5: ['¡Prince Ali regresó a salvo! ¡Misión completada! Gané 3 Puntos de Misión, 700 Coins y paso libre en Al Kharid.'],
       },
     },
@@ -3765,23 +3765,23 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'Fortaleza dos Cavaleiros Negros',
-      startLocation: 'Castelo dos Cavaleiros Brancos (2º Andar, Falador)',
+      startLocation: "White Knights' Castle (2º Andar, Falador)",
       stageJournal: {
-        0: ['Posso iniciar esta missão (requer 12 Pontos de Missão) falando com Sir Amik Varze no Castelo de Falador.'],
+        0: ["Posso iniciar esta missão (requer 12 Pontos de Missão) falando com Sir Amik Varze em White Knights' Castle."],
         1: ['Vista Bronze med helm e Iron chainbody para se infiltrar na Black Knights’ Fortress ao norte de Ice Mountain.'],
         2: ['Espione pela grade secreta e sabote a poção de invencibilidade jogando uma Cabbage comum no caldeirão!'],
-        3: ['Reporte a sabotagem a Sir Amik Varze no Castelo de Falador!'],
+        3: ["Reporte a sabotagem a Sir Amik Varze em White Knights' Castle!"],
         4: ['Arruinei o plano dos Black Knights! Missão concluída! Ganhei 3 Pontos de Missão e 2.500 Coins.'],
       },
     },
     es: {
       name: 'Fortaleza de los Caballeros Negros',
-      startLocation: 'Castillo de los Caballeros Blancos (2.º Piso, Falador)',
+      startLocation: "White Knights' Castle (2.º Piso, Falador)",
       stageJournal: {
-        0: ['Puedo comenzar esta misión (requiere 12 Puntos de Misión) hablando con Sir Amik Varze en el Castillo de Falador.'],
+        0: ["Puedo comenzar esta misión (requiere 12 Puntos de Misión) hablando con Sir Amik Varze en White Knights' Castle."],
         1: ['Equipa Bronze med helm e Iron chainbody para infiltrarte en Black Knights’ Fortress al norte de Ice Mountain.'],
         2: ['¡Escucha por la rejilla secreta y sabotea la poción de invencibilidad echando una Cabbage normal al caldero!'],
-        3: ['¡Informa del sabotaje a Sir Amik Varze en el Castillo de Falador!'],
+        3: ["¡Informa del sabotaje a Sir Amik Varze en White Knights' Castle!"],
         4: ['¡Frustré el plan de los Black Knights! ¡Misión completada! Gané 3 Puntos de Misión y 2.500 Coins.'],
       },
     },
@@ -3803,12 +3803,12 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     'pt-BR': {
       name: 'A Espada do Cavaleiro',
-      startLocation: 'Pátio do Castelo de Falador',
+      startLocation: "Pátio de White Knights' Castle (Falador)",
       unlockText: 'Permite fundir e forjar Blurite ore.',
       stageJournal: {
-        0: ['Posso iniciar esta missão falando com Squire no pátio do Castelo de Falador.'],
-        1: ['Consulte Reldo na Biblioteca de Varrock sobre os anões Imcando e visite Thurgo em Mudskipper Point levando uma Redberry pie.'],
-        2: ['Recupere o Portrait no armário de Sir Vyvin no 2º andar do Castelo de Falador.'],
+        0: ["Posso iniciar esta missão falando com Squire no pátio de White Knights' Castle."],
+        1: ['Consulte Reldo em Varrock Palace Library sobre os Imcando Dwarves e visite Thurgo em Mudskipper Point levando uma Redberry pie.'],
+        2: ["Recupere o Portrait no armário de Sir Vyvin no 2º andar de White Knights' Castle."],
         3: ['Minere Blurite ore na Asgarnian Ice Dungeon (requer 10 Mineração) e leve com 2 Iron bar para Thurgo.'],
         4: ['Entregue a Blurite sword recém-forjada para Squire!'],
         5: ['Forjei uma nova Blurite sword! Missão concluída! Ganhei 1 Ponto de Missão e 12.725 XP de Metalurgia.'],
@@ -3816,12 +3816,12 @@ export const QUEST_I18N: Record<QuestId, QuestI18nBundle> = {
     },
     es: {
       name: 'La Espada del Caballero',
-      startLocation: 'Patio del Castillo de Falador',
+      startLocation: "Patio de White Knights' Castle (Falador)",
       unlockText: 'Permite fundir y forjar Blurite ore.',
       stageJournal: {
-        0: ['Puedo comenzar esta misión hablando con Squire en el patio del Castillo de Falador.'],
-        1: ['Consulta a Reldo en la Biblioteca de Varrock sobre los enanos Imcando y visita a Thurgo en Mudskipper Point con una Redberry pie.'],
-        2: ['Recupera el Portrait del armario de Sir Vyvin en el 2.º piso del Castillo de Falador.'],
+        0: ["Puedo comenzar esta misión hablando con Squire en el patio de White Knights' Castle."],
+        1: ['Consulta a Reldo en Varrock Palace Library sobre los Imcando Dwarves y visita a Thurgo en Mudskipper Point con una Redberry pie.'],
+        2: ["Recupera el Portrait del armario de Sir Vyvin en el 2.º piso de White Knights' Castle."],
         3: ['Mina Blurite ore en Asgarnian Ice Dungeon (requiere 10 Minería) y llévalo con 2 Iron bar a Thurgo.'],
         4: ['¡Entrega la Blurite sword recién forjada a Squire!'],
         5: ['¡Forjé una nueva Blurite sword! ¡Misión completada! Gané 1 Punto de Misión y 12.725 XP de Herrería.'],
@@ -4168,7 +4168,8 @@ export function translateQuest(lang: SupportedLang, questId: QuestId | string): 
     bundle.difficulty === 'Intermediate' ? 'wiki.quests.intermediate' : 'wiki.quests.novice';
   return {
     id: questId as QuestId,
-    name: entry.name,
+    // HARD RULE: Keep all 25 proper Quest titles in original English across EN / PT-BR / ES!
+    name: bundle.en.name,
     originalName: bundle.en.name,
     difficulty: translate(lang, diffKey),
     startLocation: entry.startLocation,
@@ -5023,11 +5024,11 @@ export function localizeSkillGuideText(text: string, lang: SupportedLang): strin
       .replace(/^Fly Fishing:/, 'Pesca c/ Mosca:')
       .replace(/^Harpoon:/, 'Arpón:')
       .replace(/^Lobster Pot:/, 'Jaula:')
-      .replace(/\bGear \(Lvl /g, 'Equipo (Nv ')
+      .replace(/\bGear \(Lvl /g, 'Equipo (Niv ')
       .replace(/\bCutting & Jewellery\b/g, 'Talla y Joyería')
       .replace(/\bXP\/bar\b/g, 'XP/barra')
       .replace(/\bMax (\d+)/g, 'Máx. $1')
-      .replace(/\bLvl (\d+)/g, 'Nv $1')
+      .replace(/\bLvl (\d+)/g, 'Niv $1')
       .replace(/\b(\d+)s Root\b/g, 'Inmoviliza $1s')
       .replace(/\bStr\)/g, 'Fue)')
       .replace(/\bAtk\)/g, 'Atq)')

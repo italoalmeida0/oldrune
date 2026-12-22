@@ -21,7 +21,7 @@ import {
 import { getItem } from '../../../shared/items.js';
 import { totalXp } from '../../../shared/skills.js';
 import { getZoneAt, WorldMapData } from '../../../shared/worldMap.js';
-import { getLang, onLangChange, t, tSkill } from '../i18n/index.js';
+import { getLang, onLangChange, t, tDialogue, tSkill } from '../i18n/index.js';
 import { AccountSecurityModal } from './AccountSecurityModal.js';
 import { AdminPanelModal, type ServerBonusEvent } from './AdminPanelModal.js';
 import { ChatboxHud } from './ChatboxHud.js';
@@ -616,6 +616,12 @@ export class HudManager {
       if (this.isFrozen) {
         this.renderFrozenBanner();
       }
+      if (this.lastServerTitleBanner && !this.serverTitleBannerEl.classList.contains('hidden')) {
+        this.renderServerTitleBannerHtml(
+          this.lastServerTitleBanner.title,
+          this.lastServerTitleBanner.subtitle
+        );
+      }
     });
     if (isMobileMode()) {
       this.controlPanel.setCollapsed(true);
@@ -769,14 +775,23 @@ export class HudManager {
     this.worldPrepPill.classList.remove('hidden');
   }
 
+  private lastServerTitleBanner: { title: string; subtitle: string } | null = null;
+
+  private renderServerTitleBannerHtml(title: string, subtitle: string): void {
+    const locTitle = tDialogue(title);
+    const locSub = subtitle ? tDialogue(subtitle) : '';
+    this.serverTitleBannerEl.innerHTML =
+      `<div class="osrs-server-title-hdr">${renderHudIcon('crown', 16, 'osrs-hud-svg')}<span>${escapeHtml(locTitle)}</span></div>` +
+      (locSub ? `<div class="osrs-server-title-sub">${escapeHtml(locSub)}</div>` : '');
+  }
+
   showServerTitleBanner(title: string, subtitle = ''): void {
     if (this.serverTitleHideTimer) {
       clearTimeout(this.serverTitleHideTimer);
       this.serverTitleHideTimer = null;
     }
-    this.serverTitleBannerEl.innerHTML =
-      `<div class="osrs-server-title-hdr">${renderHudIcon('crown', 16, 'osrs-hud-svg')}<span>${escapeHtml(title)}</span></div>` +
-      (subtitle ? `<div class="osrs-server-title-sub">${escapeHtml(subtitle)}</div>` : '');
+    this.lastServerTitleBanner = { title, subtitle };
+    this.renderServerTitleBannerHtml(title, subtitle);
     this.serverTitleBannerEl.classList.remove('hidden', 'fading');
     this.serverTitleHideTimer = setTimeout(() => {
       this.serverTitleBannerEl.classList.add('fading');
@@ -791,6 +806,7 @@ export class HudManager {
       clearTimeout(this.serverTitleHideTimer);
       this.serverTitleHideTimer = null;
     }
+    this.lastServerTitleBanner = null;
     this.serverTitleBannerEl.classList.add('hidden');
     this.serverTitleBannerEl.classList.remove('fading');
   }
@@ -1096,6 +1112,7 @@ export class HudManager {
     const existing = this.plugins.getGroundMarker(x, z, plane);
     this.chatbox.openPrompt({
       title: t('plugins.groundMarkers.labelPrompt'),
+      resolveTitle: () => t('plugins.groundMarkers.labelPrompt'),
       subtitle: `(${x}, ${z}, F${plane})`,
       defaultValue: existing?.label ?? '',
       maxLength: 32,

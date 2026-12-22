@@ -7,7 +7,7 @@
 // - Animated 4-Frame Yellow X (walk) & Red X (action) Click Crosshairs (cap 16)!
 
 import { HitsplatEvent, HitsplatKind, OverheadChat, Plane, WorldMapData, getTileHeight } from '../../../shared/index.js';
-import { getLang } from '../i18n/index.js';
+import { getLang, tDialogue } from '../i18n/index.js';
 import type { SceneManager, ScreenProjectionOut } from './SceneManager.js';
 import type { TrackedPlayerVisual } from './CharacterRenderer.js';
 import type { TrackedNpcVisual } from './NpcRenderer.js';
@@ -302,12 +302,13 @@ export class OverlayCanvas {
       if (this.chats.has(key)) {
         this.chats.delete(key);
       }
+      const displayText = c.entityKind === 1 ? tDialogue(c.text) : c.text;
       this.chats.set(key, {
         entityKind: c.entityKind,
         entityId: c.entityId,
         color: c.color,
         effect: c.effect,
-        text: c.text.length > 80 ? c.text.slice(0, 80) : c.text,
+        text: displayText.length > 80 ? displayText.slice(0, 80) : displayText,
         createdMs: now,
         expiresMs: now + CHAT_LIFETIME_MS,
       });

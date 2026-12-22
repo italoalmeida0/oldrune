@@ -752,6 +752,14 @@
   font-size: 10px;
 }
 
+.osrs-hud-shell.mode-fixed.has-tutorial-strip .osrs-zone-caption {
+  top: 260px;
+}
+
+.osrs-hud-shell.mode-fixed.has-tutorial-strip .osrs-admin-orb {
+  top: 234px;
+}
+
 /* Optional Subtle Performance Stats Pill (OFF by default — enabled via Settings -> Display) */
 .osrs-telemetry-pill {
   position: absolute;
@@ -1650,6 +1658,8 @@
 
 .osrs-tutorial-strip {
   width: 519px;
+  box-sizing: border-box;
+  overflow: hidden;
   background: rgba(45, 38, 29, 0.94);
   border: 2px solid #0e0c09;
   border-bottom: none;
@@ -1666,6 +1676,34 @@
 
 .osrs-tutorial-strip.hidden {
   display: none;
+}
+
+/* Fixed Mode (765x503): perch Tutorial strip strictly ABOVE the 519x165 chatbox so input & filter bar NEVER push off-screen! */
+.osrs-hud-shell.mode-fixed .osrs-chatbox-wrap {
+  position: relative;
+  height: 165px;
+  box-sizing: border-box;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-chat-body {
+  height: 136px;
+  box-sizing: border-box;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-chat-filters {
+  height: 29px;
+  box-sizing: border-box;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-tutorial-strip {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: 519px;
+  box-sizing: border-box;
+  border-bottom: 2px solid #0e0c09;
+  z-index: 18;
+  pointer-events: auto;
 }
 
 .osrs-chat-body {
@@ -1936,34 +1974,44 @@
 
 .osrs-dialogue-content {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  gap: 2px;
+  padding: 2px 4px;
   text-align: center;
   height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
 }
 
 .osrs-dialogue-name {
   font-size: 13px;
+  line-height: 1.15;
   font-weight: 700;
   color: #7a0000;
-  margin-bottom: 4px;
+  margin-bottom: 1px;
+  flex-shrink: 0;
 }
 
 .osrs-dialogue-text {
-  font-size: 12px;
-  line-height: 15px;
+  font-size: 12.5px;
+  line-height: 1.2;
   color: #000000;
-  margin-bottom: 4px;
+  margin-bottom: 1px;
 }
 
 .osrs-dialogue-continue {
-  margin-top: 6px;
+  margin-top: 3px;
   font-size: 12px;
+  line-height: 1.2;
   font-weight: 700;
   color: #0000ff;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .osrs-dialogue-continue:hover {
@@ -1974,7 +2022,7 @@
 .osrs-dialogue-options {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   width: 100%;
   align-items: center;
 }
@@ -1984,14 +2032,142 @@
   border: none;
   color: #000000;
   font-size: 12px;
+  line-height: 1.2;
   font-weight: 700;
   cursor: pointer;
-  padding: 2px 10px;
+  padding: 2px 6px;
 }
 
 .osrs-dialogue-opt-btn:hover {
   color: #0000ff;
   background: rgba(0, 0, 255, 0.08);
+}
+
+/* Compact option-menu layout so 4-5 line localized PT-BR/ES dialogues + 2-3 options
+   fit cleanly inside the 122-124px parchment box with ZERO top/bottom clipping! */
+.osrs-dialogue-view.has-options {
+  gap: 8px;
+}
+
+.osrs-dialogue-view.has-options .osrs-dialogue-portrait {
+  width: 72px;
+  height: 90px;
+}
+
+.osrs-dialogue-view.has-options .osrs-dialogue-content {
+  gap: 1px;
+  padding: 0 2px;
+}
+
+.osrs-dialogue-view.has-options .osrs-dialogue-name {
+  font-size: 12px;
+  line-height: 1.1;
+  margin-bottom: 0;
+}
+
+.osrs-dialogue-view.has-options .osrs-dialogue-text {
+  font-size: 11.5px;
+  line-height: 1.15;
+  margin-bottom: 0;
+}
+
+.osrs-dialogue-view.has-options .osrs-dialogue-options {
+  gap: 1px;
+  margin-top: 1px;
+}
+
+.osrs-dialogue-view.has-options .osrs-dialogue-opt-btn {
+  font-size: 11.5px;
+  line-height: 1.15;
+  padding: 1px 5px;
+}
+
+/* Auto-fit step 1 (triggered if scrollHeight > clientHeight after render) */
+.osrs-dialogue-view.osrs-dialogue-compact {
+  gap: 7px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-compact .osrs-dialogue-portrait {
+  width: 68px;
+  height: 84px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-compact .osrs-dialogue-content {
+  gap: 0;
+  padding: 0 2px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-compact .osrs-dialogue-name {
+  font-size: 11.5px;
+  line-height: 1.08;
+  margin-bottom: 0;
+}
+
+.osrs-dialogue-view.osrs-dialogue-compact .osrs-dialogue-text {
+  font-size: 11px;
+  line-height: 1.12;
+  margin-bottom: 0;
+}
+
+.osrs-dialogue-view.osrs-dialogue-compact .osrs-dialogue-options {
+  gap: 0;
+  margin-top: 1px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-compact .osrs-dialogue-opt-btn {
+  font-size: 11px;
+  line-height: 1.1;
+  padding: 0.5px 4px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-compact .osrs-dialogue-continue {
+  font-size: 11px;
+  line-height: 1.1;
+  margin-top: 1px;
+}
+
+/* Auto-fit step 2 (extreme multi-line localized dialogues + 3-4 wrapped options) */
+.osrs-dialogue-view.osrs-dialogue-tight {
+  gap: 6px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-tight .osrs-dialogue-portrait {
+  width: 62px;
+  height: 78px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-tight .osrs-dialogue-content {
+  gap: 0;
+  padding: 0 1px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-tight .osrs-dialogue-name {
+  font-size: 11px;
+  line-height: 1.05;
+  margin-bottom: 0;
+}
+
+.osrs-dialogue-view.osrs-dialogue-tight .osrs-dialogue-text {
+  font-size: 10.5px;
+  line-height: 1.08;
+  margin-bottom: 0;
+}
+
+.osrs-dialogue-view.osrs-dialogue-tight .osrs-dialogue-options {
+  gap: 0;
+  margin-top: 0;
+}
+
+.osrs-dialogue-view.osrs-dialogue-tight .osrs-dialogue-opt-btn {
+  font-size: 10.5px;
+  line-height: 1.06;
+  padding: 0 4px;
+}
+
+.osrs-dialogue-view.osrs-dialogue-tight .osrs-dialogue-continue {
+  font-size: 10.5px;
+  line-height: 1.05;
+  margin-top: 0;
 }
 
 /* --- Chatbox Make-X Prompt --- */
@@ -2165,6 +2341,12 @@
 .osrs-smith-modal { width: min(504px, calc(100% - 12px)); height: min(334px, calc(100% - 12px)); }
 .osrs-shop-modal { width: min(504px, calc(100% - 12px)); height: min(334px, calc(100% - 12px)); }
 .osrs-makeover-modal { width: min(504px, calc(100% - 12px)); height: min(334px, calc(100% - 12px)); }
+@media (max-height: 820px) {
+  /* Keep Step-0 Makeover cleanly >=25px above .osrs-tutorial-strip on 1280x720 desktop viewports! */
+  body:not(.osrs-mobile-mode) .osrs-hud-shell.mode-resizable .osrs-makeover-modal {
+    transform: translateY(-56px);
+  }
+}
 .osrs-makeover-body {
   flex: 1;
   display: grid;
@@ -3173,9 +3355,13 @@
   flex-shrink: 0;
 }
 
-.osrs-tutorial-strip-text {
+.osrs-tutorial-strip-text,
+.osrs-tutorial-strip > span {
   flex: 1;
   min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .osrs-skip-tutorial-banner-btn {
@@ -3183,6 +3369,8 @@
   font-size: 10px;
   white-space: nowrap;
   flex-shrink: 0;
+  position: relative;
+  z-index: 1;
 }
 
 /* Hidden in Desktop Mode (shown ONLY when body.osrs-mobile-mode is active!) */

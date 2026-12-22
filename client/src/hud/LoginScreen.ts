@@ -756,7 +756,7 @@ export class LoginScreen {
       box.appendChild(form);
       box.appendChild(this.buildUiModeToggle());
       queueMicrotask(() => {
-        if (!isMobileMode()) userInput.focus();
+        if (!isMobileMode()) userInput.focus({ preventScroll: true });
       });
     } else if (this.mode === '2fa' && this.pending2fa) {
       const pending = this.pending2fa;
@@ -877,7 +877,7 @@ export class LoginScreen {
 
       box.appendChild(form);
       queueMicrotask(() => {
-        if (!isMobileMode()) codeInput.focus();
+        if (!isMobileMode()) codeInput.focus({ preventScroll: true });
       });
     } else if (this.mode === 'forgot') {
       const heading = document.createElement('div');
@@ -1018,7 +1018,7 @@ export class LoginScreen {
 
       box.appendChild(form);
       queueMicrotask(() => {
-        if (!isMobileMode()) emailInput.focus();
+        if (!isMobileMode()) emailInput.focus({ preventScroll: true });
       });
     } else if (this.mode === 'reset') {
       const heading = document.createElement('div');
@@ -1207,7 +1207,7 @@ export class LoginScreen {
 
       box.appendChild(form);
       queueMicrotask(() => {
-        if (!isMobileMode()) (emailInput ?? newPassInput).focus();
+        if (!isMobileMode()) (emailInput ?? newPassInput).focus({ preventScroll: true });
       });
     } else if (this.mode === 'register') {
       const heading = document.createElement('div');
@@ -1377,7 +1377,7 @@ export class LoginScreen {
       box.appendChild(form);
       box.appendChild(this.buildUiModeToggle());
       queueMicrotask(() => {
-        if (!isMobileMode()) userInput.focus();
+        if (!isMobileMode()) userInput.focus({ preventScroll: true });
       });
     }
 

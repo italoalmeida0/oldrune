@@ -52,7 +52,15 @@ import {
   tSkill,
   tTutorial,
 } from '../i18n/index.js';
-import { createLangSwitcher, escapeHtml } from './hudTypes.js';
+import {
+  captureScrollState,
+  captureUiPreservation,
+  createLangSwitcher,
+  escapeHtml,
+  restoreScrollState,
+  restoreUiPreservation,
+  type ScrollSnapshot,
+} from './hudTypes.js';
 import { renderEmoteIcon, renderHudIcon, type HudIconName } from '../shared/hudSvgIcons.js';
 import type {
   ActiveUseTarget,
@@ -468,6 +476,8 @@ export class ControlPanel {
   private settingsSubTab: 'display' | 'audio' | 'controls' = 'display';
   private musicFilter: 'all' | 'unlocked' | 'locked' = 'all';
   private musicLoop = false;
+  private lastRenderedTabKey = '';
+  private readonly tabScrollMemory = new Map<string, ScrollSnapshot>();
   private questHighlightItemIds: ReadonlySet<string> | null = null;
   private tutorialRawMode = false;
   private skillCalcPluginEnabled = true;
@@ -809,6 +819,17 @@ export class ControlPanel {
 
   private renderActivePanel(): void {
     this.hideTooltip();
+    const tabKey = `${this.activeTab}:${this.settingsSubTab}:${this.friendsSubTab}`;
+    const sameTab = this.lastRenderedTabKey === tabKey;
+    const prevUiSnap = sameTab ? captureUiPreservation(this.panelWell) : null;
+    if (this.lastRenderedTabKey) {
+      const prevScroll = prevUiSnap ? prevUiSnap.scroll : captureScrollState(this.panelWell);
+      if (prevScroll.entries.size > 0) {
+        this.tabScrollMemory.set(this.lastRenderedTabKey, prevScroll);
+      }
+    }
+    this.lastRenderedTabKey = tabKey;
+
     if (this.settingsLangCleanup) {
       this.settingsLangCleanup();
       this.settingsLangCleanup = null;
@@ -858,6 +879,15 @@ export class ControlPanel {
       case 'music':
         this.renderMusicTab();
         break;
+    }
+
+    if (prevUiSnap) {
+      restoreUiPreservation(this.panelWell, prevUiSnap);
+    } else {
+      const remembered = this.tabScrollMemory.get(tabKey);
+      if (remembered) {
+        restoreScrollState(this.panelWell, remembered);
+      }
     }
   }
 

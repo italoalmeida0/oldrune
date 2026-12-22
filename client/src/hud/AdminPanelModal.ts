@@ -15,7 +15,15 @@ import type { ItemStack } from '../../../shared/types.js';
 import { formatNumber, getLang, onLangChange, t, tQuest, tSkill } from '../i18n/index.js';
 import { renderSkillIcon } from '../shared/customSvgIcons.js';
 import { renderHudIcon, type HudIconName } from '../shared/hudSvgIcons.js';
-import { escapeHtml } from './hudTypes.js';
+import {
+  captureScrollState,
+  captureUiPreservation,
+  escapeHtml,
+  mergeScrollSnapshots,
+  restoreScrollState,
+  restoreUiPreservation,
+  type ScrollSnapshot,
+} from './hudTypes.js';
 import { formatGp, formatOsrsStack, spriteAtlas } from './spriteAtlas.js';
 
 export type AdminPanelTab = 'vault' | 'power' | 'world' | 'players' | 'broadcast' | 'health';
@@ -348,6 +356,8 @@ export class AdminPanelModal {
   private activeBotCount = 0;
   private spectatorActive = false;
   private spectatorToggleHandler: (() => void) | null = null;
+  private lastRenderedAdminKey = '';
+  private readonly adminScrollMemory = new Map<string, ScrollSnapshot>();
   private readonly keyHandler: (e: KeyboardEvent) => void;
   private readonly unsubLang: () => void;
   private readonly eventCountdownTimer: ReturnType<typeof setInterval>;
@@ -427,6 +437,16 @@ export class AdminPanelModal {
 
   close(): void {
     if (!this.visible) return;
+    if (this.lastRenderedAdminKey && this.root.childElementCount > 0) {
+      const snap = captureScrollState(this.root);
+      if (snap.entries.size > 0) {
+        this.adminScrollMemory.set(
+          this.lastRenderedAdminKey,
+          mergeScrollSnapshots(this.adminScrollMemory.get(this.lastRenderedAdminKey), snap)
+        );
+      }
+    }
+    this.lastRenderedAdminKey = '';
     this.visible = false;
     this.confirmKey = null;
     this.root.style.display = 'none';
@@ -656,6 +676,20 @@ export class AdminPanelModal {
   // =========================================================================
   private render(): void {
     if (!this.visible) return;
+    const viewKey = `${this.activeTab}:${this.vaultSubTab}:${this.playersView}`;
+    const sameView = this.lastRenderedAdminKey === viewKey;
+    const hadContent = this.root.childElementCount > 0;
+    const prevUiSnap = sameView && hadContent ? captureUiPreservation(this.root) : null;
+    if (this.lastRenderedAdminKey && hadContent) {
+      const prevScroll = prevUiSnap ? prevUiSnap.scroll : captureScrollState(this.root);
+      if (prevScroll.entries.size > 0) {
+        this.adminScrollMemory.set(
+          this.lastRenderedAdminKey,
+          mergeScrollSnapshots(this.adminScrollMemory.get(this.lastRenderedAdminKey), prevScroll)
+        );
+      }
+    }
+    this.lastRenderedAdminKey = viewKey;
     this.root.innerHTML = '';
 
     // 1. Gilded Header + Live Telemetry Chips
@@ -792,6 +826,16 @@ export class AdminPanelModal {
     else this.renderHealthAuditTab(body);
 
     this.root.appendChild(body);
+
+    const remembered = this.adminScrollMemory.get(viewKey);
+    if (prevUiSnap) {
+      restoreUiPreservation(this.root, {
+        focus: prevUiSnap.focus,
+        scroll: mergeScrollSnapshots(remembered, prevUiSnap.scroll),
+      });
+    } else if (remembered) {
+      restoreScrollState(this.root, remembered);
+    }
   }
 
   // =========================================================================

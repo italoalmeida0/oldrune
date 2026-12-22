@@ -4,7 +4,14 @@
 import { localizeAuthError, tExtra } from '../i18n/extraStrings.js';
 import { onLangChange, t } from '../i18n/index.js';
 import { renderHudIcon } from '../shared/hudSvgIcons.js';
-import { escapeHtml } from './hudTypes.js';
+import {
+  captureScrollState,
+  captureUiPreservation,
+  escapeHtml,
+  restoreScrollState,
+  restoreUiPreservation,
+  type ScrollSnapshot,
+} from './hudTypes.js';
 import { renderQrSvg } from './qrCode.js';
 
 export type SecuritySubTab = 'email' | 'password' | '2fa';
@@ -31,6 +38,8 @@ export class AccountSecurityModal {
 
   private visible = false;
   private activeSubTab: SecuritySubTab = 'email';
+  private lastRenderedSubTab: SecuritySubTab | '' = '';
+  private readonly secScrollMemory = new Map<SecuritySubTab, ScrollSnapshot>();
   private loading = false;
   private busy = false;
 
@@ -90,6 +99,11 @@ export class AccountSecurityModal {
 
   close(): void {
     if (!this.visible) return;
+    if (this.lastRenderedSubTab && this.root.childElementCount > 0) {
+      const snap = captureScrollState(this.root);
+      if (snap.entries.size > 0) this.secScrollMemory.set(this.lastRenderedSubTab, snap);
+    }
+    this.lastRenderedSubTab = '';
     this.visible = false;
     this.pendingSetup = null;
     this.revealedBackupCodes = null;
@@ -175,6 +189,16 @@ export class AccountSecurityModal {
 
   private render(): void {
     if (!this.visible) return;
+    const sameTab = this.lastRenderedSubTab === this.activeSubTab;
+    const hadContent = this.root.childElementCount > 0;
+    const prevUiSnap = sameTab && hadContent ? captureUiPreservation(this.root) : null;
+    if (this.lastRenderedSubTab && hadContent) {
+      const prevScroll = prevUiSnap ? prevUiSnap.scroll : captureScrollState(this.root);
+      if (prevScroll.entries.size > 0) {
+        this.secScrollMemory.set(this.lastRenderedSubTab, prevScroll);
+      }
+    }
+    this.lastRenderedSubTab = this.activeSubTab;
     this.root.innerHTML = '';
 
     // Titlebar
@@ -282,6 +306,15 @@ export class AccountSecurityModal {
     }
 
     this.root.appendChild(body);
+
+    if (prevUiSnap) {
+      restoreUiPreservation(this.root, prevUiSnap);
+    } else {
+      const remembered = this.secScrollMemory.get(this.activeSubTab);
+      if (remembered) {
+        restoreScrollState(this.root, remembered);
+      }
+    }
   }
 
   private renderEmailTab(body: HTMLDivElement): void {

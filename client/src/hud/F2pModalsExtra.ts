@@ -13,7 +13,7 @@ import type { C2SMessage, EquipmentMap, ItemStack } from '../../../shared/index.
 import { CLUE_I18N } from '../../../shared/i18n.js';
 import { getItem } from '../../../shared/items.js';
 import type { SkillId } from '../../../shared/skills.js';
-import { getLang, t, tClue, tSkill } from '../i18n/index.js';
+import { getLang, t, tClue, tDialogue, tSkill } from '../i18n/index.js';
 import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import { escapeHtml } from './hudTypes.js';
 import { formatGp, formatOsrsStack, spriteAtlas } from './spriteAtlas.js';
@@ -909,7 +909,7 @@ function resolveLocalizedClueHint(clue: ClueScrollModalPayload): string {
       return tClue(id);
     }
   }
-  return clue.hint;
+  return tDialogue(clue.hint);
 }
 
 export function buildClueScrollBody(clue: ClueScrollModalPayload): HTMLDivElement {
@@ -1187,7 +1187,7 @@ export function buildStrongholdQuizBody(
   qEl.style.fontSize = '13px';
   qEl.style.color = '#1e140a';
   qEl.style.textAlign = 'center';
-  qEl.textContent = quiz.question;
+  qEl.textContent = tDialogue(quiz.question);
   wrap.appendChild(qEl);
 
   quiz.options.forEach((opt, idx) => {
@@ -1196,7 +1196,7 @@ export function buildStrongholdQuizBody(
     btn.className = 'osrs-stone-btn';
     btn.style.padding = '6px 10px';
     btn.style.textAlign = 'left';
-    btn.textContent = `${idx + 1}. ${opt}`;
+    btn.textContent = `${idx + 1}. ${tDialogue(opt)}`;
     btn.addEventListener('click', () => onAnswer(quiz.doorId, idx));
     wrap.appendChild(btn);
   });

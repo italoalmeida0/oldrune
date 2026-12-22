@@ -40,11 +40,25 @@ import {
   skillIdFromIndex,
   xpForLevel,
 } from '../../../shared/skills.js';
-import { formatNumber, getLang, onLangChange, t, tQuest, tSkill } from '../i18n/index.js';
 import {
+  formatNumber,
+  getLang,
+  onLangChange,
+  t,
+  tDialogue,
+  tExamine,
+  tQuest,
+  tSkill,
+} from '../i18n/index.js';
+import {
+  captureScrollState,
+  captureUiPreservation,
   escapeHtml,
+  restoreScrollState,
+  restoreUiPreservation,
   type GroundMarkerDef,
   type QuestBeaconTarget,
+  type ScrollSnapshot,
   type ShortestPathTile,
 } from './hudTypes.js';
 import { formatGp, getCombatLevelColor, spriteAtlas } from './spriteAtlas.js';
@@ -768,13 +782,13 @@ function w15Copy() {
       xpResume: 'Reanudar',
       xpActionsLeft: 'acciones',
       xpMoveRecent: 'Recientes arriba',
-      xpHideMaxed: 'Ocultar Nv 99',
+      xpHideMaxed: 'Ocultar Niv 99',
       xpSaveSession: 'Guardar sesión',
       skillCalcTitle: 'Calculadora de Habilidades',
       skillCalcDesc: 'Calcula acciones exactas para cualquier nivel meta (1–99) con filtros.',
       openCalc: 'Abrir Calculadora',
       currentXp: 'XP Actual',
-      targetLvl: 'Meta Nv',
+      targetLvl: 'Meta Niv',
       targetXp: 'Meta XP',
       xpRemaining: 'XP Restante',
       onlyUnlocked: 'Solo desbloq.',
@@ -782,7 +796,7 @@ function w15Copy() {
       allCats: 'Todos',
       pinned: 'Fijado',
       filterMethods: 'Filtrar métodos...',
-      colLv: 'Nv',
+      colLv: 'Niv',
       colMethod: 'Método',
       colXp: 'XP',
       colActions: 'Acciones',
@@ -824,7 +838,7 @@ function w15Copy() {
       stackable: 'Apilable',
       statsLabel: 'Estadísticas',
       dropsLabel: 'Drops',
-      lvlShort: 'Nv',
+      lvlShort: 'Niv',
       maxHit: 'Golpe Máx.',
       bossTimerTitle: 'Temporizador de Jefes',
       bossTimerDesc: 'Cuenta atrás de reaparición en vivo, KC y tiempo de muerte para 22 jefes.',
@@ -1100,6 +1114,9 @@ export class RuneLitePlugins {
   private lastXpHtml = '';
   private lastLootHtml = '';
   private lastVignetteMode: 'none' | 'hp' | 'prayer' = 'none';
+  private hubScrollMemory: ScrollSnapshot | null = null;
+  private lastCalcSkillRendered: SkillId | '' = '';
+  private readonly calcScrollMemory = new Map<SkillId, ScrollSnapshot>();
 
   private readonly keyHandler: (e: KeyboardEvent) => void;
   private readonly timerTickId: ReturnType<typeof setInterval>;
@@ -1466,6 +1483,8 @@ export class RuneLitePlugins {
 
   closeHub(): void {
     if (!this.hubOpen) return;
+    const snap = captureScrollState(this.hubModalEl);
+    if (snap.entries.size > 0) this.hubScrollMemory = snap;
     this.hubOpen = false;
     this.hubModalEl.style.display = 'none';
     this.hubModalEl.innerHTML = '';
@@ -1510,6 +1529,11 @@ export class RuneLitePlugins {
 
   closeSkillCalculator(): void {
     if (!this.skillCalcOpen) return;
+    const snap = captureScrollState(this.skillCalcModalEl);
+    if (snap.entries.size > 0) {
+      this.calcScrollMemory.set(this.calcSkill, snap);
+    }
+    this.lastCalcSkillRendered = '';
     this.skillCalcOpen = false;
     this.skillCalcModalEl.style.display = 'none';
     this.skillCalcModalEl.innerHTML = '';
@@ -1770,6 +1794,10 @@ export class RuneLitePlugins {
     this.gePrices = { ...this.gePrices, ...prices };
   }
 
+  formatExamineText(rawExamine: string): string {
+    return tExamine(rawExamine);
+  }
+
   emitItemExamine(itemId: string, qty = 1): string | null {
     if (this.tutorialRawMode || !this.settings.examine) return null;
     if (!this.settings.examineShowGe && !this.settings.examineShowAlch) return null;
@@ -1779,45 +1807,36 @@ export class RuneLitePlugins {
     const geEach = itemId === 'coins' ? 1 : (this.gePrices[itemId] ?? Math.max(1, def.value ?? 1));
     const haEach = itemId === 'coins' ? 1 : Math.floor((def.value ?? 0) * 0.6);
     const laEach = itemId === 'coins' ? 1 : Math.floor((def.value ?? 0) * 0.4);
-    const c = w15Copy();
+    const qtyStr = formatGp(count);
 
+    // Emit canonical English template strings so ChatboxHud translates via tSystem(...)
+    // and live-retranslates instantaneously whenever the player switches EN <-> PT-BR <-> ES!
     const parts: string[] = [];
     if (this.settings.examineShowGe) {
       parts.push(
         count > 1
-          ? `GE ${formatGp(geEach * count)} gp (${formatGp(geEach)} ${c.each})`
+          ? `GE ${formatGp(geEach * count)} gp (${formatGp(geEach)} ea)`
           : `GE ${formatGp(geEach)} gp`
       );
     }
     if (this.settings.examineShowAlch) {
       parts.push(
         count > 1
-          ? `HA ${formatGp(haEach * count)} gp (${formatGp(haEach)} ${c.each})`
+          ? `HA ${formatGp(haEach * count)} gp (${formatGp(haEach)} ea)`
           : `HA ${formatGp(haEach)} gp, LA ${formatGp(laEach)} gp`
       );
     }
     const tags: string[] = [];
-    if (!def.tradeable) tags.push(c.untradeable);
-    if (def.stackable) tags.push(c.stackable);
+    if (!def.tradeable) tags.push('Untradeable');
+    if (def.stackable) tags.push('Stackable');
     const tagSuffix = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
 
-    const prefix = count > 1 ? `${c.priceOf} ${formatNumber(count)} x ${def.name}` : `${c.priceOf} ${def.name}`;
+    const prefix = count > 1 ? `Price of ${qtyStr} x ${def.name}` : `Price of ${def.name}`;
     const line =
       this.settings.examineShowGe && this.settings.examineShowAlch && tags.length === 0
         ? count > 1
-          ? t('plugins.examine.stackPriceLine', {
-              qty: formatNumber(count),
-              name: def.name,
-              geTotal: formatGp(geEach * count),
-              geEach: formatGp(geEach),
-              haTotal: formatGp(haEach * count),
-              haEach: formatGp(haEach),
-            })
-          : t('plugins.examine.priceLine', {
-              name: def.name,
-              ge: formatGp(geEach),
-              ha: formatGp(haEach),
-            })
+          ? `Price of ${qtyStr} x ${def.name}: GE ${formatGp(geEach * count)} gp (${formatGp(geEach)} ea), HA ${formatGp(haEach * count)} gp (${formatGp(haEach)} ea)`
+          : `Price of ${def.name}: GE ${formatGp(geEach)} gp, HA ${formatGp(haEach)} gp`
         : `${prefix}: ${parts.join(', ')}${tagSuffix}`;
     this.cb.onLocalChat?.(line);
     return line;
@@ -1827,7 +1846,6 @@ export class RuneLitePlugins {
     if (this.tutorialRawMode || !this.settings.examine || !this.settings.examineShowNpcStats) return null;
     const arch = getNpcArchetype(typeId);
     if (!arch || arch.combatLevel <= 0) return null;
-    const c = w15Copy();
 
     // Collect up to 3 notable drops (Item names 100% original English!)
     const dropNames: string[] = [];
@@ -1848,8 +1866,9 @@ export class RuneLitePlugins {
       }
       if (dropNames.length >= 4) break;
     }
-    const dropsStr = dropNames.length > 0 ? ` · ${c.dropsLabel}: ${dropNames.join(', ')}` : '';
-    const line = `${arch.name} — ${c.statsLabel}: ${c.lvlShort} ${arch.combatLevel} · ${arch.maxHp} HP · ${c.maxHit} ${arch.maxHit}${dropsStr}`;
+    // Canonical English template rendered through ChatboxHud tSystem(...) for live EN/PT-BR/ES switching!
+    const dropsStr = dropNames.length > 0 ? ` · Drops: ${dropNames.join(', ')}` : '';
+    const line = `${arch.name} — Stats: Lvl ${arch.combatLevel} · ${arch.maxHp} HP · Max Hit ${arch.maxHit}${dropsStr}`;
     this.cb.onLocalChat?.(line);
     return line;
   }
@@ -3005,7 +3024,10 @@ export class RuneLitePlugins {
         ? t('plugins.questHelper.questComplete')
         : step
           ? getLocalizedQuestStepTitle(step, lang)
-          : locQ?.stageJournal[stage]?.[0] || qMeta?.stageJournal[stage]?.[0] || qMeta?.startLocation || '';
+          : locQ?.stageJournal[stage]?.[0] ||
+            (qMeta?.stageJournal[stage]?.[0] ? tDialogue(qMeta.stageJournal[stage][0]) : '') ||
+            qMeta?.startLocation ||
+            '';
 
       const scrollBodyHtml =
         `<div class="rl-qh-body">` +
@@ -3060,8 +3082,10 @@ export class RuneLitePlugins {
       (bodyHtml ? bodyHtml : '');
 
     if (html !== this.lastQuestHelperHtml) {
+      const qhSnap = captureUiPreservation(this.questHelperEl);
       this.lastQuestHelperHtml = html;
       this.questHelperEl.innerHTML = html;
+      restoreUiPreservation(this.questHelperEl, qhSnap);
 
       const toggleQhCollapse = () => {
         this.cb.onSfx?.('ui_click');
@@ -3194,8 +3218,10 @@ export class RuneLitePlugins {
       (bodyHtml ? `<div class="rl-card-body">${bodyHtml}</div>` : '');
 
     if (html !== this.lastXpHtml) {
+      const xpSnap = captureScrollState(this.xpCardEl);
       this.lastXpHtml = html;
       this.xpCardEl.innerHTML = html;
+      restoreScrollState(this.xpCardEl, xpSnap);
       this.xpCardEl.querySelector('[data-rl-action="toggle-xp"]')?.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.xpCollapsed = !this.xpCollapsed;
@@ -3270,8 +3296,10 @@ export class RuneLitePlugins {
       (bodyHtml ? `<div class="rl-card-body">${bodyHtml}</div>` : '');
 
     if (html !== this.lastLootHtml) {
+      const lootSnap = captureScrollState(this.lootCardEl);
       this.lastLootHtml = html;
       this.lootCardEl.innerHTML = html;
+      restoreScrollState(this.lootCardEl, lootSnap);
       this.lootCardEl.querySelector('[data-rl-action="toggle-loot"]')?.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.lootCollapsed = !this.lootCollapsed;
@@ -3339,6 +3367,18 @@ export class RuneLitePlugins {
   private renderSkillCalculator(): void {
     if (!this.skillCalcOpen) return;
     const c = w15Copy();
+    const sameSkill = this.lastCalcSkillRendered === this.calcSkill;
+    const prevUiSnap =
+      sameSkill && this.skillCalcModalEl.childElementCount > 0
+        ? captureUiPreservation(this.skillCalcModalEl)
+        : null;
+    if (this.lastCalcSkillRendered && this.skillCalcModalEl.childElementCount > 0) {
+      const prevScroll = prevUiSnap ? prevUiSnap.scroll : captureScrollState(this.skillCalcModalEl);
+      if (prevScroll.entries.size > 0) {
+        this.calcScrollMemory.set(this.lastCalcSkillRendered, prevScroll);
+      }
+    }
+    this.lastCalcSkillRendered = this.calcSkill;
     this.skillCalcModalEl.innerHTML = '';
 
     const bar = document.createElement('div');
@@ -3539,7 +3579,8 @@ export class RuneLitePlugins {
     tableWrap.className = 'rl-sc-table-wrap osrs-scroll';
     body.appendChild(tableWrap);
 
-    const renderRows = () => {
+    const renderRows = (resetScroll = false) => {
+      const prevTableTop = resetScroll ? 0 : tableWrap.scrollTop;
       const curXp = getCurXp();
       const curLvl = levelForXp(curXp);
       const xpRem = Math.max(0, Math.ceil(this.calcTargetXp - curXp));
@@ -3599,6 +3640,12 @@ export class RuneLitePlugins {
         }
       }
       tableWrap.innerHTML = html;
+      if (prevTableTop > 0) {
+        tableWrap.scrollTop = Math.min(
+          prevTableTop,
+          Math.max(0, tableWrap.scrollHeight - tableWrap.clientHeight)
+        );
+      }
       tableWrap.querySelectorAll<HTMLDivElement>('[data-calc-method-id]').forEach((row) => {
         row.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
@@ -3633,11 +3680,19 @@ export class RuneLitePlugins {
 
     searchInput.addEventListener('input', () => {
       this.calcSearch = searchInput.value;
-      renderRows();
+      renderRows(true);
     });
 
     renderRows();
     this.skillCalcModalEl.appendChild(body);
+    if (prevUiSnap) {
+      restoreUiPreservation(this.skillCalcModalEl, prevUiSnap);
+    } else {
+      const remembered = this.calcScrollMemory.get(this.calcSkill);
+      if (remembered) {
+        restoreScrollState(this.skillCalcModalEl, remembered);
+      }
+    }
   }
 
   // =========================================================================
@@ -3646,6 +3701,11 @@ export class RuneLitePlugins {
   private renderHub(): void {
     if (!this.hubOpen) return;
     const c = w15Copy();
+    const hadContent = this.hubModalEl.childElementCount > 0;
+    const prevUiSnap = hadContent ? captureUiPreservation(this.hubModalEl) : null;
+    if (prevUiSnap && prevUiSnap.scroll.entries.size > 0) {
+      this.hubScrollMemory = prevUiSnap.scroll;
+    }
     this.hubModalEl.innerHTML = '';
 
     const bar = document.createElement('div');
@@ -3697,7 +3757,7 @@ export class RuneLitePlugins {
     searchInput.style.flex = '1';
     searchInput.addEventListener('input', () => {
       this.hubSearch = searchInput.value;
-      renderCards();
+      renderCards(true);
     });
     searchWrap.append(searchIcon, searchInput);
     this.hubModalEl.appendChild(searchWrap);
@@ -4233,7 +4293,8 @@ export class RuneLitePlugins {
       },
     ];
 
-    const renderCards = () => {
+    const renderCards = (resetScroll = false) => {
+      const prevListTop = resetScroll ? 0 : listEl.scrollTop;
       listEl.innerHTML = '';
       const q = this.hubSearch.trim().toLowerCase();
       const renderGroup = (groupKey: 'core' | 'util', headerText: string) => {
@@ -4280,9 +4341,20 @@ export class RuneLitePlugins {
 
       renderGroup('core', `${t('plugins.sectionCore')} (8)`);
       renderGroup('util', `${t('plugins.sectionUtility')} (6)`);
+      if (prevListTop > 0) {
+        listEl.scrollTop = Math.min(
+          prevListTop,
+          Math.max(0, listEl.scrollHeight - listEl.clientHeight)
+        );
+      }
     };
 
     renderCards();
+    if (prevUiSnap) {
+      restoreUiPreservation(this.hubModalEl, prevUiSnap);
+    } else if (this.hubScrollMemory) {
+      restoreScrollState(this.hubModalEl, this.hubScrollMemory);
+    }
   }
 
   destroy(): void {

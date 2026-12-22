@@ -130,6 +130,7 @@ export interface MinimapEntitySnapshot {
 
 export interface ChatboxPromptRequest {
   title: string;
+  resolveTitle?: () => string;
   subtitle?: string;
   defaultValue?: string;
   numeric?: boolean;
@@ -361,4 +362,313 @@ export function createLangSwitcher(opts?: {
 
   const unsub = onLangChange(sync);
   return { el: wrap, destroy: unsub };
+}
+
+// ============================================================================
+// SHARED UI SCROLL, FOCUS & CARET PRESERVATION ENGINE
+// ============================================================================
+
+export interface ScrollSnapshot {
+  /** Captured scrollTop/scrollLeft keyed by data-scroll-key or stable tag/class#index */
+  entries: Map<string, { top: number; left: number }>;
+}
+
+export interface FocusSnapshot {
+  kind: 'focusKey' | 'id' | 'attr' | 'name' | 'placeholder' | 'nth';
+  tag: string;
+  value: string;
+  attr?: string;
+  inputType?: string;
+  className?: string;
+  idx?: number;
+  selStart: number | null;
+  selEnd: number | null;
+  selDir: 'forward' | 'backward' | 'none' | null;
+}
+
+export interface UiPreservationSnapshot {
+  scroll: ScrollSnapshot;
+  focus: FocusSnapshot | null;
+}
+
+const KNOWN_SCROLL_CLASS_RE =
+  /\b(osrs-scroll|osrs-adm-vault-grid|osrs-adm-audit-table|osrs-magic-scroll|osrs-bank-grid|osrs-trade-grid|rl-hub-list|rl-sc-table-wrap|rl-qh-body|rl-qh-checklist|rl-qh-steps|rl-card-body)\b/;
+
+const FOCUS_DATA_ATTRS = [
+  'data-plugin-toggle',
+  'data-plugin-sub',
+  'data-plugin-range',
+  'data-admin-tab',
+  'data-security-tab',
+  'data-settings-ui-mode',
+  'data-calc-skill',
+  'data-calc-method-id',
+  'data-emote-id',
+  'data-quest-id',
+  'data-quest-helper-btn',
+  'data-bank-tab',
+] as const;
+
+function stableScrollKey(el: HTMLElement, root: HTMLElement, seen: Map<string, number>): string {
+  if (el === root) return '__root__';
+  const explicit = el.dataset.scrollKey;
+  if (explicit) return `key:${explicit}`;
+  const cls = (typeof el.className === 'string' ? el.className : '')
+    .split(/\s+/)
+    .filter((c) => c && c !== 'active' && c !== 'hidden' && c !== 'locked' && c !== 'loading')
+    .join('.');
+  const base = `${el.tagName}:${cls}`;
+  const idx = seen.get(base) ?? 0;
+  seen.set(base, idx + 1);
+  return `${base}#${idx}`;
+}
+
+function isScrollCandidate(el: HTMLElement): boolean {
+  if (el.dataset.scrollKey) return true;
+  if (el.scrollTop > 0 || el.scrollLeft > 0) return true;
+  const cls = typeof el.className === 'string' ? el.className : '';
+  if (KNOWN_SCROLL_CLASS_RE.test(cls)) return true;
+  const ovY = el.style?.overflowY;
+  const ov = el.style?.overflow;
+  if (ovY === 'auto' || ovY === 'scroll' || ov === 'auto' || ov === 'scroll') return true;
+  return false;
+}
+
+/**
+ * Capture scrollTop/scrollLeft of `root` and every scrollable descendant cleanly before
+ * tearing down / rebuilding DOM with `innerHTML = ''`.
+ */
+export function captureScrollState(root: HTMLElement): ScrollSnapshot {
+  const entries = new Map<string, { top: number; left: number }>();
+  const seen = new Map<string, number>();
+
+  if (isScrollCandidate(root) || root.scrollHeight > root.clientHeight) {
+    entries.set('__root__', { top: root.scrollTop, left: root.scrollLeft });
+  }
+
+  const all = root.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const node = all[i];
+    if (!(node instanceof HTMLElement)) continue;
+    if (!isScrollCandidate(node)) continue;
+    const key = stableScrollKey(node, root, seen);
+    entries.set(key, { top: node.scrollTop, left: node.scrollLeft });
+  }
+  return { entries };
+}
+
+/**
+ * Synchronously restore scrollTop/scrollLeft immediately after DOM rebuild,
+ * clamping cleanly to `[0, scrollHeight - clientHeight]`.
+ */
+export function restoreScrollState(root: HTMLElement, snap: ScrollSnapshot | null | undefined): void {
+  if (!snap || snap.entries.size === 0) return;
+
+  const rootEntry = snap.entries.get('__root__');
+  if (rootEntry) {
+    const maxY = Math.max(0, root.scrollHeight - root.clientHeight);
+    const maxX = Math.max(0, root.scrollWidth - root.clientWidth);
+    root.scrollTop = Math.max(0, Math.min(rootEntry.top, maxY));
+    root.scrollLeft = Math.max(0, Math.min(rootEntry.left, maxX));
+  }
+
+  const seen = new Map<string, number>();
+  const all = root.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const node = all[i];
+    if (!(node instanceof HTMLElement)) continue;
+    if (!isScrollCandidate(node) && node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth) {
+      continue;
+    }
+    const key = stableScrollKey(node, root, seen);
+    const saved = snap.entries.get(key);
+    if (!saved) continue;
+    if (saved.top > 0) {
+      const maxY = Math.max(0, node.scrollHeight - node.clientHeight);
+      node.scrollTop = Math.max(0, Math.min(saved.top, maxY));
+    }
+    if (saved.left > 0) {
+      const maxX = Math.max(0, node.scrollWidth - node.clientWidth);
+      node.scrollLeft = Math.max(0, Math.min(saved.left, maxX));
+    }
+  }
+}
+
+/**
+ * Merge a newer ScrollSnapshot on top of a previous one (preserving inner list offsets
+ * if a transient loading spinner temporarily omitted an inner scroll container).
+ */
+export function mergeScrollSnapshots(
+  prev: ScrollSnapshot | null | undefined,
+  next: ScrollSnapshot
+): ScrollSnapshot {
+  const merged = new Map<string, { top: number; left: number }>(prev?.entries ?? []);
+  for (const [k, v] of next.entries) {
+    merged.set(k, v);
+  }
+  return { entries: merged };
+}
+
+function captureFocusSnapshot(root: HTMLElement): FocusSnapshot | null {
+  if (typeof document === 'undefined') return null;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !root.contains(active) || active === root) return null;
+
+  let selStart: number | null = null;
+  let selEnd: number | null = null;
+  let selDir: 'forward' | 'backward' | 'none' | null = null;
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+    try {
+      selStart = active.selectionStart;
+      selEnd = active.selectionEnd;
+      selDir = active.selectionDirection;
+    } catch {
+      // Non-text inputs (number, range, checkbox) do not support selectionStart
+    }
+  }
+
+  if (active.dataset.focusKey) {
+    return { kind: 'focusKey', tag: active.tagName, value: active.dataset.focusKey, selStart, selEnd, selDir };
+  }
+  if (active.id) {
+    return { kind: 'id', tag: active.tagName, value: active.id, selStart, selEnd, selDir };
+  }
+  for (const attr of FOCUS_DATA_ATTRS) {
+    const val = active.getAttribute(attr);
+    if (val !== null) {
+      return { kind: 'attr', tag: active.tagName, attr, value: val, selStart, selEnd, selDir };
+    }
+  }
+  const nameAttr = active.getAttribute('name');
+  if (nameAttr) {
+    return { kind: 'name', tag: active.tagName, value: nameAttr, selStart, selEnd, selDir };
+  }
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+    const ph = active.placeholder;
+    if (ph) {
+      return {
+        kind: 'placeholder',
+        tag: active.tagName,
+        inputType: active instanceof HTMLInputElement ? active.type : undefined,
+        value: ph,
+        selStart,
+        selEnd,
+        selDir,
+      };
+    }
+  }
+
+  const cls = typeof active.className === 'string' ? active.className : '';
+  const siblings = root.getElementsByTagName(active.tagName);
+  let idx = 0;
+  for (let i = 0; i < siblings.length; i++) {
+    const cand = siblings[i];
+    if (cand === active) break;
+    if (cand instanceof HTMLElement && cand.className === cls) idx++;
+  }
+  return { kind: 'nth', tag: active.tagName, value: '', className: cls, idx, selStart, selEnd, selDir };
+}
+
+function restoreFocusSnapshot(root: HTMLElement, snap: FocusSnapshot | null): void {
+  if (!snap) return;
+  let target: HTMLElement | null = null;
+
+  if (snap.kind === 'focusKey') {
+    const all = root.querySelectorAll<HTMLElement>('[data-focus-key]');
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].dataset.focusKey === snap.value) {
+        target = all[i];
+        break;
+      }
+    }
+  } else if (snap.kind === 'id') {
+    const el = document.getElementById(snap.value);
+    if (el && root.contains(el)) target = el;
+  } else if (snap.kind === 'attr' && snap.attr) {
+    const all = root.querySelectorAll<HTMLElement>(`[${snap.attr}]`);
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].getAttribute(snap.attr) === snap.value) {
+        target = all[i];
+        break;
+      }
+    }
+  } else if (snap.kind === 'name') {
+    const all = root.getElementsByTagName(snap.tag);
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      if (el instanceof HTMLElement && el.getAttribute('name') === snap.value) {
+        target = el;
+        break;
+      }
+    }
+  } else if (snap.kind === 'placeholder') {
+    const all = root.getElementsByTagName(snap.tag);
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      if (
+        (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) &&
+        el.placeholder === snap.value &&
+        (!snap.inputType || !(el instanceof HTMLInputElement) || el.type === snap.inputType)
+      ) {
+        target = el;
+        break;
+      }
+    }
+  } else if (snap.kind === 'nth') {
+    const all = root.getElementsByTagName(snap.tag);
+    let count = 0;
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      if (el instanceof HTMLElement && el.className === (snap.className ?? '')) {
+        if (count === (snap.idx ?? 0)) {
+          target = el;
+          break;
+        }
+        count++;
+      }
+    }
+  }
+
+  if (!target) return;
+  try {
+    target.focus({ preventScroll: true });
+  } catch {
+    target.focus();
+  }
+  if (
+    (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
+    snap.selStart !== null &&
+    snap.selEnd !== null
+  ) {
+    try {
+      const len = target.value.length;
+      const start = Math.max(0, Math.min(len, snap.selStart));
+      const end = Math.max(0, Math.min(len, snap.selEnd));
+      target.setSelectionRange(start, end, snap.selDir ?? undefined);
+    } catch {
+      // ignore non-selectable inputs
+    }
+  }
+}
+
+/**
+ * Capture BOTH scroll offsets and active input focus/caret inside `root`.
+ */
+export function captureUiPreservation(root: HTMLElement): UiPreservationSnapshot {
+  return {
+    scroll: captureScrollState(root),
+    focus: captureFocusSnapshot(root),
+  };
+}
+
+/**
+ * Restore focus/caret (`preventScroll: true`) and exact scroll offsets synchronously after rebuild.
+ */
+export function restoreUiPreservation(
+  root: HTMLElement,
+  snap: UiPreservationSnapshot | null | undefined
+): void {
+  if (!snap) return;
+  restoreFocusSnapshot(root, snap.focus);
+  restoreScrollState(root, snap.scroll);
 }

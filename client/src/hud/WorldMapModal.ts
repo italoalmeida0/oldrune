@@ -1334,9 +1334,13 @@ export class WorldMapModal {
     this.questStars = stars;
   }
 
+  private lastLandmarkSearch = '';
+
   private renderLandmarkList(): void {
-    this.listEl.innerHTML = '';
     const q = this.searchInput.value.trim().toLowerCase();
+    const prevTop = q === this.lastLandmarkSearch ? this.listEl.scrollTop : 0;
+    this.lastLandmarkSearch = q;
+    this.listEl.innerHTML = '';
     for (const lm of this.landmarks) {
       if (q && !lm.name.toLowerCase().includes(q)) continue;
       const row = document.createElement('div');
@@ -1358,6 +1362,12 @@ export class WorldMapModal {
         this.focusPoint(lm.x, lm.z, this.mapSize >= 1024 ? 2.4 : 3.8);
       });
       this.listEl.appendChild(row);
+    }
+    if (prevTop > 0) {
+      this.listEl.scrollTop = Math.min(
+        prevTop,
+        Math.max(0, this.listEl.scrollHeight - this.listEl.clientHeight)
+      );
     }
   }
 

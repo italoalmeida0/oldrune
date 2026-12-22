@@ -28,7 +28,16 @@ import {
 } from '../../../shared/items.js';
 import { QUESTS_BY_ID, QuestId } from '../../../shared/quests.js';
 import { SKILL_META, SkillId } from '../../../shared/skills.js';
-import { formatNumber, getLang, onLangChange, t, tQuest, tSkill } from '../i18n/index.js';
+import {
+  formatNumber,
+  getLang,
+  onLangChange,
+  t,
+  tDialogue,
+  tExamine,
+  tQuest,
+  tSkill,
+} from '../i18n/index.js';
 import {
   buildCanoeBody,
   buildClueScrollBody,
@@ -47,8 +56,14 @@ import {
   StrongholdQuizPayload,
 } from './F2pModalsExtra.js';
 import { renderHudIcon } from '../shared/hudSvgIcons.js';
-import type { ChatboxPromptRequest, ContextMenuOption } from './hudTypes.js';
-import { escapeHtml } from './hudTypes.js';
+import type { ChatboxPromptRequest, ContextMenuOption, ScrollSnapshot } from './hudTypes.js';
+import {
+  captureScrollState,
+  captureUiPreservation,
+  escapeHtml,
+  restoreScrollState,
+  restoreUiPreservation,
+} from './hudTypes.js';
 import { formatGp, formatOsrsStack, spriteAtlas } from './spriteAtlas.js';
 
 export interface SmithingState {
@@ -163,6 +178,8 @@ export class ModalsHud {
 
   private keyHandler: (e: KeyboardEvent) => void;
   private unsubLang: () => void;
+  private lastRenderedModalKey = '';
+  private readonly modalScrollMemory = new Map<string, ScrollSnapshot>();
 
   constructor(private readonly stage: HTMLElement, private readonly cb: ModalsCallbacks) {
     this.container = document.createElement('div');
@@ -505,6 +522,8 @@ export class ModalsHud {
   closeModal(notifyServer: boolean): void {
     const prev = this.activeModal;
     this.activeModal = 'none';
+    this.lastRenderedModalKey = '';
+    this.modalScrollMemory.clear();
     this.container.innerHTML = '';
     if (notifyServer) {
       if (prev === 'trade') {
@@ -521,7 +540,27 @@ export class ModalsHud {
     }
   }
 
+  private getModalScrollKey(): string {
+    if (this.activeModal === 'bank') return `bank:${this.bank?.activeTab ?? 0}`;
+    if (this.activeModal === 'skill_guide') return `skill_guide:${this.skillGuideId}:${this.skillGuideSubIdx}`;
+    if (this.activeModal === 'quest_journal') return `quest_journal:${this.questJournalId}`;
+    if (this.activeModal === 'ge') return `ge:${this.geView.mode}`;
+    if (this.activeModal === 'trade') return `trade:${this.trade?.stage ?? 1}`;
+    return this.activeModal;
+  }
+
   private render(): void {
+    const modalKey = this.getModalScrollKey();
+    const sameView = this.lastRenderedModalKey === modalKey && this.activeModal !== 'none';
+    const hadContent = this.container.childElementCount > 0;
+    const prevUiSnap = sameView && hadContent ? captureUiPreservation(this.container) : null;
+    if (this.lastRenderedModalKey && hadContent) {
+      const prevScroll = prevUiSnap ? prevUiSnap.scroll : captureScrollState(this.container);
+      if (prevScroll.entries.size > 0) {
+        this.modalScrollMemory.set(this.lastRenderedModalKey, prevScroll);
+      }
+    }
+    this.lastRenderedModalKey = this.activeModal === 'none' ? '' : modalKey;
     this.container.innerHTML = '';
     switch (this.activeModal) {
       case 'bank':
@@ -580,6 +619,17 @@ export class ModalsHud {
         break;
       case 'none':
         break;
+    }
+
+    if (this.activeModal !== 'none') {
+      if (prevUiSnap) {
+        restoreUiPreservation(this.container, prevUiSnap);
+      } else {
+        const remembered = this.modalScrollMemory.get(modalKey);
+        if (remembered) {
+          restoreScrollState(this.container, remembered);
+        }
+      }
     }
   }
 
@@ -805,7 +855,8 @@ export class ModalsHud {
       grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(38px, 1fr))';
     }
 
-    const populateBankGrid = () => {
+    const populateBankGrid = (resetScroll = false) => {
+      const prevGridTop = resetScroll ? 0 : grid.scrollTop;
       grid.innerHTML = '';
       const q = this.bankSearchQuery.trim().toLowerCase();
       let rendered = 0;
@@ -902,6 +953,7 @@ export class ModalsHud {
               onSelect: () => {
                 this.cb.onRequestChatPrompt?.({
                   title: t('bank.withdrawPrompt', { item: name }),
+                  resolveTitle: () => t('bank.withdrawPrompt', { item: name }),
                   numeric: true,
                   defaultValue: `${bank.customX}`,
                   onSubmit: (val) => {
@@ -935,6 +987,12 @@ export class ModalsHud {
       } else if (rendered === 0) {
         grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#C9B992;margin-top:52px;padding:0 12px" class="osrs-p12 osrs-shadow">${escapeHtml(t('bank.noMatch', { q: this.bankSearchQuery }))}</div>`;
       }
+      if (prevGridTop > 0) {
+        grid.scrollTop = Math.min(
+          prevGridTop,
+          Math.max(0, grid.scrollHeight - grid.clientHeight)
+        );
+      }
     };
 
     if (this.bankSearchOpen) {
@@ -948,11 +1006,11 @@ export class ModalsHud {
       searchInput.value = this.bankSearchQuery;
       searchInput.addEventListener('input', () => {
         this.bankSearchQuery = searchInput.value;
-        populateBankGrid(); // In-place refresh — ZERO focus loss!
+        populateBankGrid(true); // In-place refresh — ZERO focus loss!
       });
       tabsBar.appendChild(searchInput);
       queueMicrotask(() => {
-        searchInput.focus();
+        searchInput.focus({ preventScroll: true });
         searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
       });
     }
@@ -1090,6 +1148,7 @@ export class ModalsHud {
         mkBtn(`X(${bank.customX})`, bank.defaultQty === 'X', () => {
           this.cb.onRequestChatPrompt?.({
             title: t('bank.enterXPrompt'),
+            resolveTitle: () => t('bank.enterXPrompt'),
             numeric: true,
             defaultValue: `${bank.customX}`,
             onSubmit: (val) => {
@@ -1224,6 +1283,7 @@ export class ModalsHud {
                   onSelect: () => {
                     this.cb.onRequestChatPrompt?.({
                       title: t('trade.removePrompt', { item: name }),
+                      resolveTitle: () => t('trade.removePrompt', { item: name }),
                       numeric: true,
                       defaultValue: '10',
                       onSubmit: (v) => this.cb.onSend({ t: 'trade_remove', offerIndex: idx, qty: Math.max(1, Number(v) || 1) }),
@@ -1739,7 +1799,7 @@ export class ModalsHud {
           <img class="osrs-item-icon osrs-crisp" src="${escapeHtml(spriteAtlas.getItemIconUrl(def.id, { qty: v.qty }))}" />
           <div style="min-width:0">
             <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml(def.name)} <span style="color:#C9B992;font-size:10px">${escapeHtml(t('ge.guideParen', { price: formatGp(guidePrice) }))}</span></div>
-            <div class="osrs-p11 osrs-shadow" style="color:#DDD2B5;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(def.examine || t('ge.tradeableFallback'))}</div>
+            <div class="osrs-p11 osrs-shadow" style="color:#DDD2B5;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(def.examine ? tExamine(def.examine) : t('ge.tradeableFallback'))}</div>
           </div>
         `
         : `<div class="osrs-p12 osrs-shadow" style="color:#C9B992">${escapeHtml(t('ge.selectItemHint'))}</div>`;
@@ -1784,6 +1844,7 @@ export class ModalsHud {
         this.cb.onSfx?.('ui_click');
         this.cb.onRequestChatPrompt?.({
           title: t('ge.customQtyPrompt'),
+          resolveTitle: () => t('ge.customQtyPrompt'),
           numeric: true,
           defaultValue: `${v.qty}`,
           onSubmit: (val) => {
@@ -1829,6 +1890,7 @@ export class ModalsHud {
         this.cb.onSfx?.('ui_click');
         this.cb.onRequestChatPrompt?.({
           title: t('ge.customPricePrompt'),
+          resolveTitle: () => t('ge.customPricePrompt'),
           numeric: true,
           defaultValue: `${v.price}`,
           onSubmit: (val) => {
@@ -2009,6 +2071,7 @@ export class ModalsHud {
     xBtn.addEventListener('click', () => {
       this.cb.onRequestChatPrompt?.({
         title: t('smith.promptMany'),
+        resolveTitle: () => t('smith.promptMany'),
         numeric: true,
         defaultValue: `${this.smithQty}`,
         onSubmit: (v) => {
@@ -2110,6 +2173,7 @@ export class ModalsHud {
               onSelect: () => {
                 this.cb.onRequestChatPrompt?.({
                   title: t('smith.promptItem', { item: nm }),
+                  resolveTitle: () => t('smith.promptItem', { item: nm }),
                   numeric: true,
                   defaultValue: '14',
                   onSubmit: (v) => {
@@ -2410,15 +2474,16 @@ export class ModalsHud {
     `;
 
     for (let s = 0; s <= stage; s++) {
-      const lines = locQ?.stageJournal[s] ?? q.stageJournal[s];
-      if (!lines) continue;
+      const locLines = locQ?.stageJournal[s];
+      const rawLines = locLines ?? q.stageJournal[s];
+      if (!rawLines) continue;
       const past = s < stage;
-      for (const l of lines) {
+      for (const l of rawLines) {
         const p = document.createElement('div');
         p.style.marginBottom = '4px';
         p.style.color = past ? '#5c4d38' : '#000080';
         p.style.textDecoration = past ? 'line-through' : 'none';
-        p.textContent = l;
+        p.textContent = locLines ? l : tDialogue(l);
         body.appendChild(p);
       }
     }
@@ -2441,7 +2506,8 @@ export class ModalsHud {
         rewardParts.push(it.qty > 1 ? `${formatNumber(it.qty)} × ${nm}` : nm);
       }
     }
-    const unlockTxt = locQ?.unlockText ?? q.rewards.unlockText;
+    const unlockTxt =
+      locQ?.unlockText ?? (q.rewards.unlockText ? tDialogue(q.rewards.unlockText) : undefined);
     if (unlockTxt) rewardParts.push(unlockTxt);
 
     const rewardBox = document.createElement('div');
@@ -2480,7 +2546,7 @@ export class ModalsHud {
       <div style="font-weight:700;color:#000080;margin-bottom:6px">${escapeHtml(t('wiki.quests.rewards'))}:</div>
       <div style="color:#2b1c0e;line-height:18px">
         <div>${b.questPointsAwarded} ${escapeHtml(t('wiki.quests.questPoints'))}</div>
-        ${dedupedRewards.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}
+        ${dedupedRewards.map((l) => `<div>${escapeHtml(tDialogue(l))}</div>`).join('')}
       </div>
     `;
     win.appendChild(body);
@@ -2667,7 +2733,7 @@ export class ModalsHud {
   private renderClueScroll(clue: ClueScrollModalPayload): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-parchment-surface osrs-info-modal osrs-no-shadow';
-    win.appendChild(this.makeTitlebar(clue.title || t('clue.defaultTitle')));
+    win.appendChild(this.makeTitlebar(clue.title ? tDialogue(clue.title) : t('clue.defaultTitle')));
     win.appendChild(buildClueScrollBody(clue));
     this.container.appendChild(win);
   }

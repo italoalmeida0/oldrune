@@ -15,7 +15,17 @@ import {
   TORSO_COLORS,
 } from '../../../shared/index.js';
 import { SKILL_META, SkillId } from '../../../shared/skills.js';
-import { getLang, onLangChange, t, tAction, tSkill, tSystem, tTutorial } from '../i18n/index.js';
+import {
+  getLang,
+  onLangChange,
+  t,
+  tAction,
+  tDialogue,
+  tExamine,
+  tSkill,
+  tSystem,
+  tTutorial,
+} from '../i18n/index.js';
 import {
   ChatboxPromptRequest,
   ContextMenuOption,
@@ -161,7 +171,7 @@ export class ChatboxHud {
     const inputRow = document.createElement('div');
     inputRow.className = 'osrs-chat-input-row';
     inputRow.addEventListener('click', () => {
-      if (!this.hasOverlay()) this.inputEl.focus();
+      if (!this.hasOverlay()) this.inputEl.focus({ preventScroll: true });
     });
 
     this.promptNameEl = document.createElement('span');
@@ -318,7 +328,7 @@ export class ChatboxHud {
         e.preventDefault();
         this.collapsed = false;
         this.bodyEl.classList.remove('collapsed');
-        this.inputEl.focus();
+        this.inputEl.focus({ preventScroll: true });
       }
     };
     window.addEventListener('keydown', this.keyHandler);
@@ -336,6 +346,10 @@ export class ChatboxHud {
       this.updateFilterBarVisuals();
       this.setTutorialHint(this.lastTutorialHint);
       this.renderChatLog();
+      if (this.msgCount > 0) {
+        const lastMsg = this.msgRing[(this.msgWriteIdx - 1 + MAX_CHAT_MESSAGES) % MAX_CHAT_MESSAGES];
+        if (lastMsg) this.updateMobileToast(lastMsg);
+      }
       if (this.hasOverlay()) this.renderActiveMode();
     });
   }
@@ -609,22 +623,40 @@ export class ChatboxHud {
     this.bodyEl.classList.remove('collapsed');
     this.setMobileExpanded(true);
     this.updatePromptLabel();
-    this.inputEl.focus();
+    this.inputEl.focus({ preventScroll: true });
   }
 
   setTutorialHint(hint: HintArrowState | null): void {
     this.lastTutorialHint = hint;
+    const shell = this.root.closest('.osrs-hud-shell');
     if (!hint || hint.step >= 25) {
       this.tutorialStrip.classList.add('hidden');
       this.tutorialStrip.innerHTML = '';
+      shell?.classList.remove('has-tutorial-strip');
       return;
     }
     this.tutorialStrip.classList.remove('hidden');
     this.tutorialStrip.innerHTML = '';
+    shell?.classList.add('has-tutorial-strip');
 
     const locStep = tTutorial(hint.step);
-    const title = locStep?.title ?? hint.title;
-    const instruction = locStep?.instruction ?? hint.instruction;
+    const lang = getLang();
+    const rawTitle = hint.title || '';
+    const rawInst = hint.instruction || '';
+    const trTitle = rawTitle ? tDialogue(rawTitle) : '';
+    const trInst = rawInst ? tDialogue(rawInst) : '';
+    const title =
+      lang === 'en'
+        ? rawTitle || locStep?.title || ''
+        : trTitle && trTitle !== rawTitle
+          ? trTitle
+          : (locStep?.title ?? rawTitle);
+    const instruction =
+      lang === 'en'
+        ? rawInst || locStep?.instruction || ''
+        : trInst && trInst !== rawInst
+          ? trInst
+          : (locStep?.instruction ?? rawInst);
 
     const textWrap = document.createElement('div');
     textWrap.className = 'osrs-tutorial-strip-text';
@@ -662,13 +694,19 @@ export class ChatboxHud {
         this.pendingDomMsgs.length = 0;
       }
     }
-    const toastPrefix = msg.from ? `${msg.from}: ` : '';
-    const isPlayerChat =
-      msg.channel === 'public' || msg.channel === 'private_in' || msg.channel === 'private_out';
-    this.mobileToastEl.textContent = `${toastPrefix}${isPlayerChat ? msg.text : tSystem(msg.text)}`;
+    this.updateMobileToast(msg);
     if (!this.mobileExpanded && !this.hasOverlay()) {
       this.mobileToggleBtn.classList.add('has-unread');
     }
+  }
+
+  private updateMobileToast(msg: ChatMessageEvent): void {
+    const toastPrefix = msg.from ? `${msg.from}: ` : '';
+    const isPlayerChat =
+      msg.channel === 'public' || msg.channel === 'private_in' || msg.channel === 'private_out';
+    const isExamine = (msg.channel as string) === 'examine';
+    const body = isPlayerChat ? msg.text : isExamine ? tExamine(msg.text) : tSystem(msg.text);
+    this.mobileToastEl.textContent = `${toastPrefix}${body}`;
   }
 
   private scheduleChatFlush(): void {
@@ -893,8 +931,14 @@ export class ChatboxHud {
       line.style.color = this.translucent ? '#E078FF' : '#800080';
       line.textContent = tSystem(m.text);
       if (m.fromPlayerId !== undefined) {
+        const lang = getLang();
         line.classList.add('trade-clickable');
-        line.title = 'Click to accept trade request';
+        line.title =
+          lang === 'pt-BR'
+            ? 'Clique para aceitar o pedido de troca'
+            : lang === 'es'
+              ? 'Haz clic para aceptar la solicitud de intercambio'
+              : 'Click to accept trade request';
         line.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
           this.cb.onSend({ t: 'trade_accept_request', fromPlayerId: m.fromPlayerId! });
@@ -918,6 +962,9 @@ export class ChatboxHud {
       line.style.color = this.translucent ? '#77BBFF' : '#000080';
       line.style.fontWeight = '700';
       line.textContent = tSystem(m.text);
+    } else if ((m.channel as string) === 'examine') {
+      line.style.color = this.translucent ? '#F0E6CC' : '#000000';
+      line.textContent = tExamine(m.text);
     } else {
       line.style.color = this.translucent ? '#F0E6CC' : '#000000';
       line.textContent = tSystem(m.text);
@@ -950,12 +997,19 @@ export class ChatboxHud {
     this.pendingDomMsgs.length = 0;
 
     if (frag.childNodes.length > 0) {
+      const prevTop = this.chatLogEl.scrollTop;
+      let trimmedHeight = 0;
       this.chatLogEl.appendChild(frag);
       while (this.chatLogEl.childElementCount > MAX_CHAT_MESSAGES) {
-        this.chatLogEl.firstElementChild?.remove();
+        const first = this.chatLogEl.firstElementChild as HTMLElement | null;
+        if (!first) break;
+        if (!wasAtBottom) trimmedHeight += first.offsetHeight;
+        first.remove();
       }
       if (wasAtBottom) {
         this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
+      } else if (trimmedHeight > 0) {
+        this.chatLogEl.scrollTop = Math.max(0, prevTop - trimmedHeight);
       }
     }
   }
@@ -971,8 +1025,9 @@ export class ChatboxHud {
   }
 
   private rebuildChatLogNow(): void {
+    const prevTop = this.chatLogEl.scrollTop;
     const wasAtBottom =
-      this.chatLogEl.scrollHeight - this.chatLogEl.scrollTop - this.chatLogEl.clientHeight < 24;
+      this.chatLogEl.scrollHeight - prevTop - this.chatLogEl.clientHeight < 24;
 
     const frag = document.createDocumentFragment();
     const startIdx = (this.msgWriteIdx - this.msgCount + MAX_CHAT_MESSAGES) % MAX_CHAT_MESSAGES;
@@ -987,6 +1042,11 @@ export class ChatboxHud {
 
     if (wasAtBottom) {
       this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
+    } else {
+      this.chatLogEl.scrollTop = Math.min(
+        prevTop,
+        Math.max(0, this.chatLogEl.scrollHeight - this.chatLogEl.clientHeight)
+      );
     }
   }
 
@@ -1073,6 +1133,14 @@ export class ChatboxHud {
       return;
     }
 
+    // Preserve active prompt input text & caret across live language switches!
+    const activePromptInput = this.chatPrompt
+      ? this.overlayModeWrap.querySelector<HTMLInputElement>('.osrs-chat-prompt-input')
+      : null;
+    const savedPromptValue = activePromptInput ? activePromptInput.value : null;
+    const savedSelStart = activePromptInput ? activePromptInput.selectionStart : null;
+    const savedSelEnd = activePromptInput ? activePromptInput.selectionEnd : null;
+
     this.chatModeWrap.style.display = 'none';
     this.overlayModeWrap.style.display = 'block';
     this.overlayModeWrap.innerHTML = '';
@@ -1085,7 +1153,7 @@ export class ChatboxHud {
 
       const titleEl = document.createElement('div');
       titleEl.className = 'osrs-chat-prompt-title';
-      titleEl.textContent = req.title;
+      titleEl.textContent = this.resolvePromptTitle(req);
       box.appendChild(titleEl);
 
       if (req.subtitle) {
@@ -1102,10 +1170,17 @@ export class ChatboxHud {
       const inp = document.createElement('input');
       inp.type = 'text';
       inp.className = 'osrs-chat-prompt-input';
-      inp.value = req.defaultValue ?? '';
+      inp.value = savedPromptValue !== null ? savedPromptValue : (req.defaultValue ?? '');
       inp.maxLength = req.maxLength ?? (req.numeric ? 14 : 60);
       inp.spellcheck = false;
-      inp.placeholder = req.numeric ? 'e.g. 50, 10k, 2.5m' : '';
+      const lang = getLang();
+      inp.placeholder = req.numeric
+        ? lang === 'pt-BR'
+          ? 'ex: 50, 10k, 2.5m'
+          : lang === 'es'
+            ? 'ej: 50, 10k, 2.5m'
+            : 'e.g. 50, 10k, 2.5m'
+        : '';
 
       const errEl = document.createElement('div');
       errEl.className = 'osrs-p11';
@@ -1117,7 +1192,12 @@ export class ChatboxHud {
         if (req.numeric) {
           const parsed = parseOsrsNumericInput(raw);
           if (parsed === null || parsed <= 0) {
-            errEl.textContent = 'Enter a positive number (supports k / m / b shorthand).';
+            errEl.textContent =
+              lang === 'pt-BR'
+                ? 'Digite um número positivo (suporta k / m / b).'
+                : lang === 'es'
+                  ? 'Introduce un número positivo (admite k / m / b).'
+                  : 'Enter a positive number (supports k / m / b shorthand).';
             return;
           }
           const cbFn = req.onSubmit;
@@ -1152,7 +1232,8 @@ export class ChatboxHud {
       const okBtn = document.createElement('button');
       okBtn.type = 'button';
       okBtn.className = 'osrs-stone-btn';
-      okBtn.textContent = 'Confirm';
+      okBtn.textContent =
+        lang === 'pt-BR' ? 'Confirmar' : lang === 'es' ? 'Confirmar' : 'Confirm';
       okBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         doSubmit();
@@ -1171,8 +1252,16 @@ export class ChatboxHud {
       box.append(fieldRow, errEl);
       this.overlayModeWrap.appendChild(box);
       queueMicrotask(() => {
-        inp.focus();
-        inp.select();
+        inp.focus({ preventScroll: true });
+        if (savedPromptValue !== null && savedSelStart !== null && savedSelEnd !== null) {
+          try {
+            inp.setSelectionRange(savedSelStart, savedSelEnd);
+          } catch {
+            // Non-selectable input state
+          }
+        } else {
+          inp.select();
+        }
       });
       return;
     }
@@ -1223,7 +1312,9 @@ export class ChatboxHud {
 
       const cont = document.createElement('div');
       cont.className = 'osrs-dialogue-continue';
-      cont.textContent = `${t('dialogue.continue')} (Space)`;
+      const spaceWord =
+        getLang() === 'pt-BR' ? 'Espaço' : getLang() === 'es' ? 'Espacio' : 'Space';
+      cont.textContent = `${t('dialogue.continue')} (${spaceWord})`;
       cont.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.levelUpBanner = null;
@@ -1234,6 +1325,21 @@ export class ChatboxHud {
       wrap.appendChild(badge);
       wrap.appendChild(content);
       this.overlayModeWrap.appendChild(wrap);
+      // Post-render auto-fit guard: step down dialogue typography cleanly if localized 4-5 line
+      // bodies + multi-option menus exceed the 122-124px parchment height so Option 2 NEVER clips!
+      const fitDialogueContent = (): void => {
+        if (!content.isConnected || content.clientHeight <= 0) return;
+        wrap.classList.remove('osrs-dialogue-compact', 'osrs-dialogue-tight');
+        if (content.scrollHeight > content.clientHeight + 1) {
+          wrap.classList.add('osrs-dialogue-compact');
+        }
+        if (content.scrollHeight > content.clientHeight + 1) {
+          wrap.classList.add('osrs-dialogue-tight');
+        }
+        content.scrollTop = 0;
+      };
+      fitDialogueContent();
+      requestAnimationFrame(fitDialogueContent);
       return;
     }
 
@@ -1244,7 +1350,7 @@ export class ChatboxHud {
       content.className = 'osrs-dialogue-content';
       const titleEl = document.createElement('div');
       titleEl.className = 'osrs-dialogue-name';
-      titleEl.textContent = cp.title || t('dialogue.selectOption');
+      titleEl.textContent = cp.title ? tDialogue(cp.title) : t('dialogue.selectOption');
       content.appendChild(titleEl);
 
       const opts = document.createElement('div');
@@ -1275,12 +1381,12 @@ export class ChatboxHud {
           : lang === 'es'
             ? 'Bajar las escaleras'
             : 'Climb down the stairs';
-      mkOpt(`1. ${cp.upLabel || upFallback}`, () => {
+      mkOpt(`1. ${cp.upLabel ? tDialogue(cp.upLabel) : upFallback}`, () => {
         this.climbPrompt = null;
         this.cb.onSend({ t: 'climb_choice', objectId: cp.objectId, direction: 'up' });
         this.renderActiveMode();
       });
-      mkOpt(`2. ${cp.downLabel || downFallback}`, () => {
+      mkOpt(`2. ${cp.downLabel ? tDialogue(cp.downLabel) : downFallback}`, () => {
         this.climbPrompt = null;
         this.cb.onSend({ t: 'climb_choice', objectId: cp.objectId, direction: 'down' });
         this.renderActiveMode();
@@ -1299,9 +1405,8 @@ export class ChatboxHud {
     if (this.dialogue) {
       const d = this.dialogue;
       const wrap = document.createElement('div');
-      wrap.className = 'osrs-dialogue-view';
-
       const isOptionMenu = !!(d.options && d.options.length > 0);
+      wrap.className = isOptionMenu ? 'osrs-dialogue-view has-options' : 'osrs-dialogue-view';
       const modelKey = (d.npcModelId ?? '').trim();
       const isItemDialogue = modelKey.startsWith('item:');
       const isPlayerSpeaking =
@@ -1318,20 +1423,31 @@ export class ChatboxHud {
 
       const title = document.createElement('div');
       title.className = 'osrs-dialogue-name';
-      const isGenericOptTitle = !d.npcName || /^select an option$/i.test(d.npcName.trim());
+      const rawNpcTitle = (d.npcName ?? '').trim();
+      const isGenericOptTitle = !rawNpcTitle || /^select an option$/i.test(rawNpcTitle);
+      const isGenericPromptHeader =
+        /^choose an option:?$/i.test(rawNpcTitle) ||
+        /^choose a destination:?$/i.test(rawNpcTitle) ||
+        /^select a destination:?$/i.test(rawNpcTitle) ||
+        /^make dough$/i.test(rawNpcTitle);
+      // HARD RULE: Never translate actual NPC or player names; only generic prompt titles!
       title.textContent = isOptionMenu
         ? isGenericOptTitle
           ? t('dialogue.selectOption')
-          : d.npcName
+          : isGenericPromptHeader
+            ? tDialogue(rawNpcTitle)
+            : d.npcName
         : isPlayerSpeaking
           ? this.playerName
-          : d.npcName;
+          : isGenericPromptHeader
+            ? tDialogue(rawNpcTitle)
+            : d.npcName;
       content.appendChild(title);
 
       for (const line of d.lines) {
         const p = document.createElement('div');
         p.className = 'osrs-dialogue-text';
-        p.textContent = line;
+        p.textContent = tDialogue(line);
         content.appendChild(p);
       }
 
@@ -1341,17 +1457,19 @@ export class ChatboxHud {
         d.options.forEach((opt, i) => {
           const btn = document.createElement('button');
           btn.type = 'button';
+          // Keep Quest Helper matching against raw English option text BEFORE translating label!
           const lblLower = opt.label.toLowerCase();
           const isQuestRec = Boolean(
             this.questDialogueHints &&
               this.questDialogueHints.some((h) => lblLower.includes(h.toLowerCase()))
           );
+          const displayLabel = tDialogue(opt.label);
           btn.className = `osrs-dialogue-opt-btn${isQuestRec ? ' rl-quest-hl' : ''}`;
           if (isQuestRec) btn.dataset.questDialogueHint = 'true';
           const qArrow = renderHudIcon('chevronRight', 10, 'osrs-hud-svg');
           btn.innerHTML = isQuestRec
-            ? `${qArrow} <span>${i + 1}. ${escapeHtml(opt.label)}</span>`
-            : `${i + 1}. ${escapeHtml(opt.label)}`;
+            ? `${qArrow} <span>${i + 1}. ${escapeHtml(displayLabel)}</span>`
+            : `${i + 1}. ${escapeHtml(displayLabel)}`;
           btn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.cb.onSend({ t: 'dialogue_option', optionId: opt.id });
@@ -1400,6 +1518,21 @@ export class ChatboxHud {
       }
 
       this.overlayModeWrap.appendChild(wrap);
+      // Post-render auto-fit guard: step down dialogue typography cleanly if localized 4-5 line
+      // bodies + multi-option menus exceed the 122-124px parchment height so Option 2 NEVER clips!
+      const fitDialogueContent = (): void => {
+        if (!content.isConnected || content.clientHeight <= 0) return;
+        wrap.classList.remove('osrs-dialogue-compact', 'osrs-dialogue-tight');
+        if (content.scrollHeight > content.clientHeight + 1) {
+          wrap.classList.add('osrs-dialogue-compact');
+        }
+        if (content.scrollHeight > content.clientHeight + 1) {
+          wrap.classList.add('osrs-dialogue-tight');
+        }
+        content.scrollTop = 0;
+      };
+      fitDialogueContent();
+      requestAnimationFrame(fitDialogueContent);
       return;
     }
 
@@ -1419,7 +1552,7 @@ export class ChatboxHud {
       title.textContent =
         !mx.title || /^what would you like to make\??$/i.test(mx.title.trim())
           ? t('makex.title')
-          : mx.title;
+          : tDialogue(mx.title);
       header.appendChild(title);
 
       const qtyBar = document.createElement('div');
@@ -1467,7 +1600,8 @@ export class ChatboxHud {
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'osrs-close-x';
-      closeBtn.textContent = 'X';
+      closeBtn.innerHTML = renderHudIcon('close', 11, 'osrs-hud-svg');
+      closeBtn.setAttribute('aria-label', t('settings.close'));
       closeBtn.addEventListener('click', () => {
         this.makeX = null;
         this.cb.onSend({ t: 'close_modal' });
@@ -1479,11 +1613,14 @@ export class ChatboxHud {
 
       const cards = document.createElement('div');
       cards.className = 'osrs-makex-cards';
+      const mkLang = getLang();
+      const lvlShort = mkLang === 'pt-BR' ? 'Nv.' : mkLang === 'es' ? 'Niv.' : 'Lvl';
+      const maxShort = mkLang === 'pt-BR' || mkLang === 'es' ? 'Máx.' : 'Max';
       mx.options.forEach((opt, idx) => {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `osrs-makex-card${opt.canMake ? '' : ' disabled'}`;
-        card.title = `${opt.name} (Lvl ${opt.levelReq})`;
+        card.title = `${opt.name} (${lvlShort} ${opt.levelReq})`;
 
         const badge = document.createElement('span');
         badge.className = 'osrs-makex-key';
@@ -1510,7 +1647,7 @@ export class ChatboxHud {
         const sub = document.createElement('div');
         sub.style.fontSize = '9px';
         sub.style.color = opt.canMake ? '#1b5e1b' : '#8c1010';
-        sub.textContent = opt.canMake ? `Max ${opt.maxQty}` : `Lvl ${opt.levelReq}`;
+        sub.textContent = opt.canMake ? `${maxShort} ${opt.maxQty}` : `${lvlShort} ${opt.levelReq}`;
         card.appendChild(sub);
 
         if (opt.canMake) {
@@ -1522,6 +1659,31 @@ export class ChatboxHud {
       view.appendChild(cards);
       this.overlayModeWrap.appendChild(view);
     }
+  }
+
+  private resolvePromptTitle(req: ChatboxPromptRequest): string {
+    if (req.resolveTitle) return req.resolveTitle();
+    const raw = req.title;
+    const lang = getLang();
+    if (lang === 'en') return raw;
+    if (raw === 'How many would you like to make?') {
+      return lang === 'pt-BR'
+        ? 'Quantos você gostaria de fazer?'
+        : '¿Cuántos te gustaría hacer?';
+    }
+    const depMatch = /^Deposit how many (.+)\?$/.exec(raw);
+    if (depMatch) {
+      return lang === 'pt-BR'
+        ? `Depositar quantos ${depMatch[1]}?`
+        : `¿Depositar cuántos ${depMatch[1]}?`;
+    }
+    const offMatch = /^Offer how many (.+)\?$/.exec(raw);
+    if (offMatch) {
+      return lang === 'pt-BR'
+        ? `Oferecer quantos ${offMatch[1]}?`
+        : `¿Ofrecer cuántos ${offMatch[1]}?`;
+    }
+    return tDialogue(raw);
   }
 
   private startNpcPortraitAnim(canvas: HTMLCanvasElement, npcName: string, modelId?: string): void {
