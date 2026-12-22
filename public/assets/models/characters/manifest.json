@@ -19,8 +19,8 @@
   },
   "humanBase": {
     "path": "/assets/models/characters/human_base.glb",
-    "bytes": 2180828,
-    "tris": 9778,
+    "bytes": 2166088,
+    "tris": 9674,
     "bones": [
       "Root",
       "Pelvis",
@@ -375,8 +375,8 @@
   },
   "equipmentPack": {
     "path": "/assets/models/characters/equipment_pack.glb",
-    "bytes": 1452588,
-    "totalTris": 16000,
+    "bytes": 1456332,
+    "totalTris": 16048,
     "count": 67,
     "items": {
       "hair_short": {
@@ -557,7 +557,7 @@
         "socket": "Cape_Back",
         "tintable": true,
         "pbr": "matte",
-        "tris": 216
+        "tris": 264
       },
       "cape_fire": {
         "socket": "Cape_Back",

@@ -15,6 +15,7 @@ import {
   getAttributeData,
 } from '@pixi/3d';
 import type { BaseMaterial3D, ShaderBit } from '@pixi/3d';
+import { versionedAssetUrl } from './assetUrl.js';
 import {
   OsrsSocketName,
   RawMeshBuffers,
@@ -1189,7 +1190,7 @@ export class AssetLoader {
     if (this.manifestPromise) return this.manifestPromise;
     this.manifestPromise = (async () => {
       try {
-        const res = await fetch('/assets/models/characters/manifest.json');
+        const res = await fetch(versionedAssetUrl('/assets/models/characters/manifest.json'));
         if (res.ok) {
           this.charManifest = (await res.json()) as CharacterManifest;
         }
@@ -1215,7 +1216,9 @@ export class AssetLoader {
     this.humanPromise = (async () => {
       await this.loadManifests();
       try {
-        const source = await Assets.load<Scene3DSource>('/assets/models/characters/human_base.glb');
+        const source = await Assets.load<Scene3DSource>(
+          versionedAssetUrl('/assets/models/characters/human_base.glb')
+        );
         await yieldMacrotask();
         for (let i = 0; i < source.materials.length; i++) {
           normalizeGltfMaterial(source.materials[i]);
@@ -1264,7 +1267,9 @@ export class AssetLoader {
     this.equipPromise = (async () => {
       await this.loadManifests();
       try {
-        const source = await Assets.load<Scene3DSource>('/assets/models/characters/equipment_pack.glb');
+        const source = await Assets.load<Scene3DSource>(
+          versionedAssetUrl('/assets/models/characters/equipment_pack.glb')
+        );
         await yieldMacrotask();
         this.equipSource = source;
         const manifestItems = this.charManifest?.equipmentPack?.items ?? {};
@@ -1332,7 +1337,9 @@ export class AssetLoader {
 
     const promise = this.runWithGlbDecodeSlot(async () => {
       try {
-        const source = await Assets.load<Scene3DSource>(`/assets/models/world/${modelId}.glb`);
+        const source = await Assets.load<Scene3DSource>(
+          versionedAssetUrl(`/assets/models/world/${modelId}.glb`)
+        );
         await yieldMacrotask();
         const swayBit = resolvePropSwayBit(modelId);
         const animateEmissiveFlame = FLAME_ANIM_MODELS.has(modelId);
@@ -1382,7 +1389,9 @@ export class AssetLoader {
 
     const promise = this.runWithGlbDecodeSlot(async () => {
       try {
-        const source = await Assets.load<Scene3DSource>(`/assets/models/items/${dropId}.glb`);
+        const source = await Assets.load<Scene3DSource>(
+          versionedAssetUrl(`/assets/models/items/${dropId}.glb`)
+        );
         await yieldMacrotask();
         const { parts, bounds } = extractSourceParts(source, { doubleSided: true });
         const asset: WorldModelAsset = {
@@ -1437,7 +1446,9 @@ export class AssetLoader {
 
     const promise = this.runWithGlbDecodeSlot(async () => {
       try {
-        const source = await Assets.load<Scene3DSource>(`/assets/models/npcs/${modelId}.glb`);
+        const source = await Assets.load<Scene3DSource>(
+          versionedAssetUrl(`/assets/models/npcs/${modelId}.glb`)
+        );
         await yieldMacrotask();
         for (let i = 0; i < source.materials.length; i++) {
           normalizeGltfMaterial(source.materials[i]);

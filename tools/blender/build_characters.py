@@ -2471,26 +2471,35 @@ def build_human_wearable_meshes(arm_obj, scale=1.0):
     objs["Wear_RobeTop"] = mb.finalize(wear_mat("Wear_RobeTop", pbr="matte"), arm_obj)
 
     # ------------------------------------------------------------------
-    # 5. Wear_TorsoVest (Matte PBR, SLEEVELESS skinned doublet vest — pairs w/ bare skin Body_Arms!)
+    # 5. Wear_TorsoVest (Matte PBR, SLEEVELESS skinned doublet vest — single seamless shoulder yoke, ZERO polygon cap seam!)
     # ------------------------------------------------------------------
     mb = OSRSMeshBuilder("Wear_TorsoVest")
     c_v, c_vt, c_vb = "#F2F2F2", "#B8B8B8", "#FFFFFF"
+    def vest_top_w(chest_base, sh_max):
+        def w_fn(p):
+            ax = abs(p[0])
+            sh_t = max(0.0, min(1.0, (ax - 0.11 * s) / (0.09 * s)))
+            sh_w = sh_max * sh_t
+            if sh_w < 1e-4:
+                return {"Chest": chest_base, "Neck": 1.0 - chest_base}
+            sb = "Shoulder_L" if p[0] >= 0 else "Shoulder_R"
+            rem = 1.0 - sh_w
+            return {"Chest": rem * chest_base, "Neck": rem * (1.0 - chest_base), sb: sh_w}
+        return w_fn
     mb.add_loft([
         {"c": (0,  0.000,      0.848 * s), "rx": 0.194 * s, "ry": 0.122 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 1.0}, "back_y": 0.98},
         {"c": (0,  0.000,      0.918 * s), "rx": 0.184 * s, "ry": 0.116 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 0.72, "Spine": 0.28}},
         {"c": (0,  0.000,      0.990 * s), "rx": 0.162 * s, "ry": 0.104 * s, "n": 14, "rot": math.pi / 14, "w": {"Pelvis": 0.25, "Spine": 0.75}},
         {"c": (0, -0.004 * s,  1.065 * s), "rx": 0.174 * s, "ry": 0.108 * s, "n": 14, "rot": math.pi / 14, "w": {"Spine": 0.80, "Chest": 0.20}},
         {"c": (0, -0.007 * s,  1.225 * s), "rx": 0.220 * s, "ry": 0.124 * s, "n": 14, "rot": math.pi / 14, "w": {"Spine": 0.22, "Chest": 0.78}, "keel_front": 0.012 * s},
-        {"c": (0, -0.007 * s,  1.358 * s), "rx": 0.236 * s, "ry": 0.128 * s, "n": 14, "rot": math.pi / 14, "w": {"Chest": 1.0}, "keel_front": 0.012 * s},
-        {"c": (0,  0.000,      1.430 * s), "rx": 0.206 * s, "ry": 0.114 * s, "n": 14, "rot": math.pi / 14, "w": {"Chest": 0.90, "Neck": 0.10}},  # Raised sleeveless shoulder straps!
-        {"c": (0,  0.002 * s,  1.452 * s), "rx": 0.150 * s, "ry": 0.094 * s, "n": 14, "rot": math.pi / 14, "w": {"Chest": 0.82, "Neck": 0.18}},
-    ], color=c_v, ring_colors=[c_vt, c_v, c_v, c_v, c_v, c_v, c_vt], cap_bottom=True, cap_top=True, smooth=True)
-    # Contoured sleeveless shoulder-strap blend (weighted to Shoulder so ZERO skin horns even at peak inhale!)
-    for side, sx in (("L", 1.0), ("R", -1.0)):
-        mb.add_lobe(
-            (sx * 0.184 * s, 0.000, 1.408 * s), (0.048 * s, 0.062 * s, 0.032 * s),
-            color=c_v, weights={"Chest": 0.45, f"Shoulder_{side}": 0.55}, subdiv=2, smooth=True,
-        )
+        {"c": (0, -0.007 * s,  1.358 * s), "rx": 0.236 * s, "ry": 0.128 * s, "n": 14, "rot": math.pi / 14, "w": vest_top_w(1.00, 0.22), "keel_front": 0.012 * s},
+        {"c": (0, -0.002 * s,  1.412 * s), "rx": 0.220 * s, "ry": 0.120 * s, "n": 14, "rot": math.pi / 14, "w": vest_top_w(0.95, 0.42)},  # Seamless sculpted armhole-crown curve!
+        {"c": (0,  0.000,      1.442 * s), "rx": 0.184 * s, "ry": 0.104 * s, "n": 14, "rot": math.pi / 14, "w": vest_top_w(0.90, 0.32)},
+        {"c": (0,  0.003 * s,  1.464 * s), "rx": 0.126 * s, "ry": 0.084 * s, "n": 14, "rot": math.pi / 14, "w": {"Chest": 0.78, "Neck": 0.22}},
+        {"c": (0,  0.005 * s,  1.474 * s), "rx": 0.082 * s, "ry": 0.072 * s, "n": 14, "rot": math.pi / 14, "w": {"Chest": 0.55, "Neck": 0.45}},
+    ], color=c_v, ring_colors=[c_vt, c_v, c_v, c_v, c_v, c_v, c_v, c_v, c_vt], cap_bottom=True, cap_top=True, smooth=True)
+    # Sculpted V-neck vest lapels cleanly proud of upper chest
+    for sx in (-1.0, 1.0):
         mb.add_limb([
             ((sx * 0.088 * s, -0.108 * s, 1.434 * s), 0.019 * s, 0.013 * s, {"Chest": 0.88, "Neck": 0.12}),
             ((sx * 0.054 * s, -0.148 * s, 1.356 * s), 0.021 * s, 0.014 * s, {"Chest": 1.0}),
@@ -4082,15 +4091,37 @@ def build_equipment_pack_glb():
     add_equip("cape_classic",    "Cape_Back", True, "matte", lambda mb: add_cape_geom(mb, (0, 0, 0), 1.0, "#F2F2F2"))
 
     def build_cape_skill(mb):
-        """Grand broad-shouldered ceremonial Skillcape clearing Wear_Platebody & Wear_LegsSkirt cleanly!"""
+        """Grand broad-shouldered ceremonial Skillcape w/ 100% flush S-curve conforming side trim stripes (ZERO air slit during billow!)."""
         add_cape_geom(mb, (0, 0, 0), 1.0, "#F2F2F2", trim_color="#C2C2C2")
         c_trim = "#C8C8C8"
-        # Raised ceremonial shoulder mantle pads + trim stripes aligned cleanly to new rear drape slope!
+        # Exact S-curve stations matching add_cape_geom so trim stripes hug the cape with 0.0mm air gap!
+        cape_sections = [
+            ( 0.00, 0.19, 0.048, 0.017),
+            (-0.24, 0.21, 0.072, 0.016),
+            (-0.54, 0.24, 0.105, 0.015),
+            (-0.82, 0.26, 0.132, 0.014),
+            (-1.02, 0.25, 0.145, 0.011),
+        ]
         for sx in (-1.0, 1.0):
-            mb.add_wedge((sx * 0.23, -0.025, 0.045), (0.145, 0.155, 0.062), taper_top=(0.82, 0.80), color=c_trim, rot_euler=(0, sx * math.radians(16), 0), smooth=False)
-            mb.add_wedge((sx * 0.205, 0.112, -0.50), (0.056, 0.020, 0.96), taper_top=(0.85, 0.9), color=c_trim, rot_euler=(math.radians(-5.6), 0, 0), smooth=False)
-        # Central sculpted crest medallion on upper back
-        mb.add_lobe((0.0, 0.104, -0.34), (0.075, 0.018, 0.095), color="#FFFFFF", subdiv=2, smooth=True, ao_strength=0.35)
+            # Raised ceremonial shoulder mantle pads
+            mb.add_wedge((sx * 0.23, -0.020, 0.045), (0.145, 0.155, 0.062), taper_top=(0.82, 0.80), color=c_trim, rot_euler=(0, sx * math.radians(16), 0), smooth=False)
+            # Flush S-curve conforming side trim ribbon wrapping the exact add_cape_geom wing edge (0.0mm gap & zero hem split!)
+            trim_rings = []
+            for dz, hw, by, th in cape_sections:
+                x_in = sx * (hw * 0.72)
+                x_out = sx * (hw + 0.005)
+                # Exact add_cape_geom front & back surface Y interpolated at x = 0.72*hw, and outer edge at y = by - 0.016
+                y_front_in = by - (0.51 * th + 0.49 * 0.016) - 0.003
+                y_back_in = by + (0.56 * th - 0.44 * 0.016) + 0.006
+                y_edge_f = by - 0.016 - 0.004
+                y_edge_b = by - 0.016 + 0.011
+                pts = [(x_in, y_front_in, dz), (x_out, y_edge_f, dz), (x_out, y_edge_b, dz), (x_in, y_back_in, dz)]
+                if sx < 0:
+                    pts = list(reversed(pts))
+                trim_rings.append((pts, None))
+            mb.add_loft(trim_rings, color=c_trim, cap_bottom=True, cap_top=True, smooth=True)
+        # Central sculpted crest medallion seated 100% flush onto the S-curve back surface (by=0.083 + th=0.016 -> y=0.099)
+        mb.add_lobe((0.0, 0.098, -0.34), (0.075, 0.018, 0.095), color="#FFFFFF", subdiv=2, smooth=True, ao_strength=0.35)
     add_equip("cape_skill",      "Cape_Back", True, "matte", build_cape_skill)
 
     def build_cape_fire(mb):

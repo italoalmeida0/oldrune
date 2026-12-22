@@ -569,11 +569,35 @@ function tryResolveStaticFile(baseDir: string, urlPathname: string): string | nu
   return null;
 }
 
+function normalizeWeakEtag(tag: string): string {
+  const trimmed = tag.trim();
+  return trimmed.startsWith('W/') || trimmed.startsWith('w/') ? trimmed.slice(2).trim() : trimmed;
+}
+
+function matchesIfNoneMatch(ifNoneMatchHeader: string, currentEtag: string): boolean {
+  if (ifNoneMatchHeader.trim() === '*') return true;
+  const target = normalizeWeakEtag(currentEtag);
+  const parts = ifNoneMatchHeader.split(',');
+  for (let i = 0; i < parts.length; i++) {
+    if (normalizeWeakEtag(parts[i]) === target) return true;
+  }
+  return false;
+}
+
 function serveFile(filePath: string, req: Request): Response {
   const ext = extname(filePath).toLowerCase();
   const contentType = MIME_BY_EXT[ext] ?? 'application/octet-stream';
+
+  let hasVersionParam = false;
+  try {
+    const parsedUrl = new URL(req.url);
+    const v = parsedUrl.searchParams.get('v');
+    hasVersionParam = Boolean(v && v.length > 0);
+  } catch {
+    // ignore malformed URL
+  }
+
   const isCacheableAsset =
-    ext === '.glb' ||
     ext === '.png' ||
     ext === '.jpg' ||
     ext === '.jpeg' ||
@@ -585,11 +609,49 @@ function serveFile(filePath: string, req: Request): Response {
     ext === '.txt' ||
     ext === '.xml' ||
     ext === '.webmanifest';
-  const cacheHeader = isCacheableAsset ? 'public, max-age=3600' : 'no-cache';
+
+  let cacheHeader: string;
+  if (ext === '.html') {
+    cacheHeader = 'no-cache';
+  } else if (hasVersionParam) {
+    // Content-hashed static asset (?v=<sha256>): safe for browser + Cloudflare CDN immutable caching
+    cacheHeader = 'public, max-age=31536000, immutable';
+  } else if (ext === '.glb' || ext === '.gltf' || ext === '.json') {
+    // Unversioned 3D models & data manifests MUST revalidate via ETag so CDN/browsers never serve stale assets
+    cacheHeader = 'public, max-age=0, must-revalidate';
+  } else if (isCacheableAsset) {
+    cacheHeader = 'public, max-age=3600';
+  } else {
+    cacheHeader = 'no-cache';
+  }
 
   const file = Bun.file(filePath);
-  const size = file.size;
+  let size = file.size;
+  let etag: string | null = null;
+  try {
+    const st = statSync(filePath);
+    size = st.size;
+    etag = `W/"${st.size.toString(16)}-${Math.trunc(st.mtimeMs).toString(16)}"`;
+  } catch {
+    // fallback without ETag if stat fails
+  }
+
   const rangeHeader = req.headers.get('range');
+  if (!rangeHeader && etag) {
+    const inm = req.headers.get('if-none-match');
+    if (inm && matchesIfNoneMatch(inm, etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          'Cache-Control': cacheHeader,
+          ...SECURITY_HEADERS,
+        },
+      });
+    }
+  }
+
+  const etagHeaders: Record<string, string> = etag ? { ETag: etag } : {};
 
   // Support HTTP 206 Partial Content byte-range requests (including suffix ranges) for smooth HTML5 <video> seeking
   if (rangeHeader && size > 0 && (ext === '.mp4' || ext === '.webm' || ext === '.mp3' || ext === '.ogg')) {
@@ -620,6 +682,7 @@ function serveFile(filePath: string, req: Request): Response {
             'Content-Length': String(end - start + 1),
             'Accept-Ranges': 'bytes',
             'Cache-Control': cacheHeader,
+            ...etagHeaders,
             ...SECURITY_HEADERS,
           },
         });
@@ -636,6 +699,7 @@ function serveFile(filePath: string, req: Request): Response {
       'Content-Type': contentType,
       'Accept-Ranges': 'bytes',
       'Cache-Control': cacheHeader,
+      ...etagHeaders,
       ...SECURITY_HEADERS,
     },
   });

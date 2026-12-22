@@ -1,6 +1,7 @@
 // Open OldRune Wiki (`/wiki`) — Client Application, Hash Router, Global Search & Multi-Language i18n (EN | PT-BR | ES)
 import './styles.css';
 import type { WikiData } from './types.js';
+import { versionedAssetUrl } from '../render/assetUrl.js';
 import { renderSkillIcon, renderUiIcon, type UiIconName } from '../shared/customSvgIcons.js';
 import { buildWikiLinkIndex, wl } from './autolink.js';
 import { WIKI_GUIDES, getGuideTitle, renderGuidePage, renderHomeOverview } from './guides.js';
@@ -279,7 +280,7 @@ async function bootWiki(): Promise<void> {
 
   let data: WikiData;
   try {
-    const res = await fetch('/wiki-data.json');
+    const res = await fetch(versionedAssetUrl('/wiki-data.json'));
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = (await res.json()) as WikiData;
   } catch (err) {
