@@ -249,6 +249,51 @@ const VALID_ADMIN_ACTIONS = new Set<AdminActionName>([
   'spawn',
   'promote',
   'demote',
+  // Wave 16B — Admin Panel PRO MAX
+  'open_bank',
+  'clear_inv',
+  'clear_bank',
+  'clear_equip',
+  'delete_inv_slot',
+  'delete_bank_item',
+  'delete_equip_slot',
+  'give_bank',
+  'give_kit',
+  'complete_quest',
+  'reset_quest',
+  'reset_skills',
+  'skip_tutorial',
+  'clear_temp_npcs',
+  'clear_ground',
+  'save_all',
+  'kick_all',
+  // Wave 16D — Spigot / EssentialsX / ClearLagg / ChatControl / Maintenance
+  'freeze',
+  'unfreeze',
+  'smite',
+  'kill',
+  'heal_all',
+  'tpall',
+  'clearlag',
+  'xp_rate',
+  'drop_party',
+  'mute_chat',
+  'slow_chat',
+  'clear_chat',
+  'staff_chat',
+  'title_broadcast',
+  'maintenance',
+  // Wave 16E — Timed Bonus Events, Bidirectional OpenInv/Bank Editor, Jail & Temp-Ban
+  'start_event',
+  'stop_event',
+  'extend_event',
+  'set_inv_qty',
+  'set_bank_qty',
+  'eco_gp',
+  'clone_inv',
+  'jail',
+  'unjail',
+  'tempban',
 ]);
 
 class SlidingWindowRateLimiter {
@@ -1026,6 +1071,13 @@ export function startOsrsServer(
 
       // === Auth Endpoints ===
       if (pathname === '/api/register' && req.method === 'POST') {
+        if (world.isMaintenanceMode()) {
+          return jsonResponse(
+            req,
+            { ok: false, error: world.getMaintenanceReason(), maintenance: true },
+            503
+          );
+        }
         if (!loadtestBypass) {
           const lim = registerLimiter.checkAndConsume(clientIp);
           if (!lim.allowed) {
@@ -1126,6 +1178,13 @@ export function startOsrsServer(
             res.status
           );
         }
+        if (world.isMaintenanceMode() && !res.isAdmin) {
+          return jsonResponse(
+            req,
+            { ok: false, error: world.getMaintenanceReason(), maintenance: true },
+            503
+          );
+        }
         const shouldRemember =
           requestedRemember !== undefined ? requestedRemember : res.rememberMe !== false;
         const secure = isSecureRequest(req);
@@ -1169,11 +1228,21 @@ export function startOsrsServer(
             req,
             {
               ok: false,
+              ...(res.unauthenticated ? { unauthenticated: true } : {}),
+              ...(res.reason ? { reason: res.reason } : {}),
               error: res.error,
               ...(res.reuseDetected ? { reuseDetected: true } : {}),
             },
             res.status,
             { 'Set-Cookie': buildClearRefreshCookieHeader(secure) }
+          );
+        }
+        if (world.isMaintenanceMode() && !res.isAdmin) {
+          return jsonResponse(
+            req,
+            { ok: false, error: world.getMaintenanceReason(), maintenance: true },
+            503,
+            { 'Set-Cookie': buildRefreshCookieHeader(res.newRefreshToken, secure) }
           );
         }
         return jsonResponse(
@@ -1240,7 +1309,12 @@ export function startOsrsServer(
         const authHeader = await extractLogoutAuthHeader(req);
         const account = auth.authenticateBearer(authHeader);
         if (!account) {
-          return jsonResponse(req, { ok: false, error: 'Authentication required.' }, 401);
+          // Idempotent logout: cleanly return 200 when session was already revoked/expired (0 red 401 DevTools noise).
+          return jsonResponse(
+            req,
+            { ok: true, alreadyLoggedOut: true, found: false, disconnected: false, inCombat: false },
+            200
+          );
         }
         const res = world.handlePlayerTabClose(account.id);
         return jsonResponse(req, { ok: true, ...res }, 200);
@@ -1374,6 +1448,26 @@ export function startOsrsServer(
           return jsonResponse(req, world.getAdminOverview(), 200);
         }
 
+        if (pathname === '/api/admin/player-storage' && req.method === 'GET') {
+          const target = (url.searchParams.get('target') ?? '').trim().slice(0, 32);
+          const res = world.getAdminPlayerStorage(target, account.id);
+          return jsonResponse(req, res, res.ok ? 200 : 404);
+        }
+
+        if (pathname === '/api/admin/accounts' && req.method === 'GET') {
+          const q = (url.searchParams.get('q') ?? '').trim().slice(0, 48);
+          const rawLimit = Number(url.searchParams.get('limit') ?? 50);
+          const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.floor(rawLimit))) : 50;
+          return jsonResponse(req, world.getAdminAccountsList(q, limit), 200);
+        }
+
+        if (pathname === '/api/admin/audit-log' && req.method === 'GET') {
+          const q = (url.searchParams.get('q') ?? '').trim().slice(0, 64);
+          const rawLimit = Number(url.searchParams.get('limit') ?? 100);
+          const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(300, Math.floor(rawLimit))) : 100;
+          return jsonResponse(req, world.getAdminAuditLog(q, limit), 200);
+        }
+
         if (pathname === '/api/admin/action' && req.method === 'POST') {
           const parsed = await readBoundedJsonBody(req, MAX_AUTH_BODY_BYTES);
           if (!parsed.ok) return jsonResponse(req, { ok: false, error: parsed.error }, parsed.status);
@@ -1381,17 +1475,39 @@ export function startOsrsServer(
           if (!VALID_ADMIN_ACTIONS.has(rawAction as AdminActionName)) {
             return jsonResponse(req, { ok: false, error: 'Invalid admin action.' }, 400);
           }
+          let valueField =
+            typeof parsed.data.value === 'string' ? parsed.data.value.trim().slice(0, 512) : undefined;
+          if (rawAction === 'start_event' && (!valueField || !valueField.startsWith('{'))) {
+            const eventObj: Record<string, unknown> = {
+              kind: typeof parsed.data.kind === 'string' ? parsed.data.kind : valueField || 'xp_boost',
+              multiplier:
+                typeof parsed.data.multiplier === 'number'
+                  ? parsed.data.multiplier
+                  : typeof parsed.data.qty === 'number'
+                    ? parsed.data.qty
+                    : 2,
+              durationMinutes:
+                typeof parsed.data.durationMinutes === 'number'
+                  ? parsed.data.durationMinutes
+                  : typeof parsed.data.duration === 'number'
+                    ? parsed.data.duration
+                    : 60,
+              skill: typeof parsed.data.skill === 'string' ? parsed.data.skill : 'all',
+              label: typeof parsed.data.label === 'string' ? parsed.data.label : '',
+            };
+            valueField = JSON.stringify(eventObj);
+          }
           const payload: AdminActionRequest = {
             action: rawAction as AdminActionName,
             target: typeof parsed.data.target === 'string' ? parsed.data.target.trim().slice(0, 32) : undefined,
-            value: typeof parsed.data.value === 'string' ? parsed.data.value.trim().slice(0, 240) : undefined,
+            value: valueField,
             qty: typeof parsed.data.qty === 'number' && Number.isFinite(parsed.data.qty) ? parsed.data.qty : undefined,
             reason: typeof parsed.data.reason === 'string' ? parsed.data.reason.trim().slice(0, 160) : undefined,
           };
 
           const result = world.executeAdminAction(account.id, payload);
 
-          if (payload.action === 'ban' && result.ok && payload.target) {
+          if ((payload.action === 'ban' || payload.action === 'tempban') && result.ok && payload.target) {
             const bannedAcc = world.db.getAccountByUsername(payload.target);
             if (bannedAcc) auth.revokeAccountSessions(bannedAcc.id);
           }

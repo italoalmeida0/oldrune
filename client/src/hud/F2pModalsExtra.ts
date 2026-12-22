@@ -13,9 +13,54 @@ import type { C2SMessage, EquipmentMap, ItemStack } from '../../../shared/index.
 import { CLUE_I18N } from '../../../shared/i18n.js';
 import { getItem } from '../../../shared/items.js';
 import type { SkillId } from '../../../shared/skills.js';
-import { getLang, t, tClue } from '../i18n/index.js';
+import { getLang, t, tClue, tSkill } from '../i18n/index.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import { escapeHtml } from './hudTypes.js';
 import { formatGp, formatOsrsStack, spriteAtlas } from './spriteAtlas.js';
+
+const SKILL_GUIDE_CAT_I18N: Record<string, { 'pt-BR': string; es: string }> = {
+  Overview: { 'pt-BR': 'Visão Geral', es: 'Resumen' },
+  Weapons: { 'pt-BR': 'Armas', es: 'Armas' },
+  Special: { 'pt-BR': 'Especiais', es: 'Especiales' },
+  'Weapons & Gear': { 'pt-BR': 'Armas e Equip.', es: 'Armas y Equipo' },
+  Armour: { 'pt-BR': 'Armaduras', es: 'Armaduras' },
+  Shields: { 'pt-BR': 'Escudos', es: 'Escudos' },
+  'Bows & Arrows': { 'pt-BR': 'Arcos e Flechas', es: 'Arcos y Flechas' },
+  Prayers: { 'pt-BR': 'Orações', es: 'Oraciones' },
+  Combat: { 'pt-BR': 'Combate', es: 'Combate' },
+  'Teleports & Utility': { 'pt-BR': 'Teleportes e Util.', es: 'Teletransp. y Util.' },
+  'F2P Altars': { 'pt-BR': 'Altares F2P', es: 'Altares F2P' },
+  'Health & Food': { 'pt-BR': 'Vida e Comida', es: 'Salud y Comida' },
+  Ores: { 'pt-BR': 'Minérios', es: 'Minerales' },
+  Pickaxes: { 'pt-BR': 'Picaretas', es: 'Picos' },
+  Smelting: { 'pt-BR': 'Fundição', es: 'Fundición' },
+  'Anvil Tiers': { 'pt-BR': 'Bigorna', es: 'Yunque' },
+  'Fishing Spots': { 'pt-BR': 'Pesca', es: 'Pesca' },
+  'Meats & Fish': { 'pt-BR': 'Carnes e Peixes', es: 'Carnes y Peces' },
+  'Baking & Pies': { 'pt-BR': 'Tortas e Pães', es: 'Tartas y Pan' },
+  Logs: { 'pt-BR': 'Toras', es: 'Troncos' },
+  Trees: { 'pt-BR': 'Árvores', es: 'Árboles' },
+  'Axes & Canoes': { 'pt-BR': 'Machados e Canoas', es: 'Hachas y Canoas' },
+  'Leather & Spinning': { 'pt-BR': 'Couro e Fiação', es: 'Cuero e Hilado' },
+  'Gems & Jewellery': { 'pt-BR': 'Gemas e Joias', es: 'Gemas y Joyería' },
+  'Slayer Masters & Gear': { 'pt-BR': 'Mestres e Equip.', es: 'Maestros y Equipo' },
+  'Slayer Monsters (Morytania Slayer Tower)': {
+    'pt-BR': 'Monstros (Morytania Slayer Tower)',
+    es: 'Monstruos (Morytania Slayer Tower)',
+  },
+  'Potions (Free Bonus Skill)': { 'pt-BR': 'Poções (Bônus)', es: 'Pociones (Bono)' },
+  'Bows & Stringing (Free Bonus Skill)': { 'pt-BR': 'Arcos e Cordas (Bônus)', es: 'Arcos y Cuerdas (Bono)' },
+  'Agility Courses (Free Bonus Skill)': { 'pt-BR': 'Circuitos (Bônus)', es: 'Circuitos (Bono)' },
+  'Run Energy & Shortcuts': { 'pt-BR': 'Energia e Atalhos', es: 'Energía y Atajos' },
+  'Pickpocketing (Free Bonus Skill)': { 'pt-BR': 'Furto (Bônus)', es: 'Robo (Bono)' },
+  'Market Stalls': { 'pt-BR': 'Barracas', es: 'Puestos' },
+};
+
+export function localizeSkillGuideCategory(name: string): string {
+  const lang = getLang();
+  if (lang === 'en') return name;
+  return SKILL_GUIDE_CAT_I18N[name]?.[lang] ?? name;
+}
 
 // ============================================================================
 // 1. COMPLETE AUTHENTIC F2P SKILL GUIDES (15 F2P Skills + Multi-Category Tabs)
@@ -460,7 +505,10 @@ export function buildItemsKeptOnDeathBody(
     b.type = 'button';
     b.className = `osrs-stone-btn${on ? ' active' : ''}`;
     b.style.fontSize = '10px';
-    b.textContent = `${on ? '✓ ' : ''}${label}`;
+    b.style.display = 'inline-flex';
+    b.style.alignItems = 'center';
+    b.style.gap = '3px';
+    b.innerHTML = `${on ? renderHudIcon('check', 11) : ''}<span>${escapeHtml(label)}</span>`;
     b.addEventListener('click', () => {
       onToggle();
       onRerender();
@@ -469,21 +517,21 @@ export function buildItemsKeptOnDeathBody(
   };
 
   toggleRow.appendChild(
-    mkChk('Protect Item Prayer', state.protectItem, () => {
+    mkChk(t('death.protectItem'), state.protectItem, () => {
       state.protectItem = !state.protectItem;
       state.kept = undefined;
       state.lost = undefined;
     })
   );
   toggleRow.appendChild(
-    mkChk('PK Skulled', state.skulled, () => {
+    mkChk(t('death.skulled'), state.skulled, () => {
       state.skulled = !state.skulled;
       state.kept = undefined;
       state.lost = undefined;
     })
   );
   toggleRow.appendChild(
-    mkChk('Deep Wilderness (>20)', state.wildernessLevel > 20, () => {
+    mkChk(t('death.deepWildy'), state.wildernessLevel > 20, () => {
       state.wildernessLevel = state.wildernessLevel > 20 ? 0 : 25;
       state.kept = undefined;
       state.lost = undefined;
@@ -556,7 +604,7 @@ export function buildItemsKeptOnDeathBody(
       const empty = document.createElement('div');
       empty.className = 'osrs-p11 osrs-shadow';
       empty.style.color = '#9e9278';
-      empty.textContent = 'None';
+      empty.textContent = t('common.none');
       grid.appendChild(empty);
     } else {
       for (const st of list) {
@@ -585,15 +633,15 @@ export function buildItemsKeptOnDeathBody(
     return box;
   };
 
-  wrap.appendChild(mkBox('Items Kept on Death', '#00FF00', keptList));
-  wrap.appendChild(mkBox('Items Lost on Death', '#FF4040', lostList));
+  wrap.appendChild(mkBox(t('death.keptHeading'), '#00FF00', keptList));
+  wrap.appendChild(mkBox(t('death.lostHeading'), '#FF4040', lostList));
 
   const footer = document.createElement('div');
   footer.className = 'osrs-b12 osrs-shadow';
   footer.style.display = 'flex';
   footer.style.justifyContent = 'space-between';
   footer.style.color = '#FFFF00';
-  footer.innerHTML = `<span>Guide Risk Value: ${formatGp(riskGp)} gp</span><span style="color:#C9B992;font-size:10px">${state.wildernessLevel > 20 ? 'Deep Wildy (>20)' : 'Standard Death'}</span>`;
+  footer.innerHTML = `<span>${escapeHtml(t('death.riskValue', { gp: formatGp(riskGp) }))}</span><span style="color:#C9B992;font-size:10px">${escapeHtml(state.wildernessLevel > 20 ? t('death.deepWildyShort') : t('death.standardDeath'))}</span>`;
   wrap.appendChild(footer);
 
   return wrap;
@@ -631,7 +679,7 @@ export function buildPriceCheckerBody(
     empty.style.textAlign = 'center';
     empty.style.color = '#C9B992';
     empty.style.marginTop = '48px';
-    empty.textContent = 'Click items in your Inventory (or "Deposit All") to check GE & High Alch values.';
+    empty.textContent = t('priceCheck.empty');
     grid.appendChild(empty);
   } else {
     items.forEach((st, idx) => {
@@ -645,7 +693,11 @@ export function buildPriceCheckerBody(
       cell.className = 'osrs-bank-cell';
       cell.style.height = '48px';
       cell.style.flexDirection = 'column';
-      cell.title = `${def?.name ?? st.itemId} — GE: ${formatGp(guide)} gp ea | High Alch: ${formatGp(highAlch)} gp ea (Click to remove)`;
+      cell.title = t('priceCheck.cellTip', {
+        item: def?.name ?? st.itemId,
+        ge: formatGp(guide),
+        ha: formatGp(highAlch),
+      });
 
       const img = document.createElement('img');
       img.className = 'osrs-item-icon osrs-crisp';
@@ -673,7 +725,7 @@ export function buildPriceCheckerBody(
 
   const totals = document.createElement('div');
   totals.className = 'osrs-p11 osrs-shadow';
-  totals.innerHTML = `<div style="color:#FFFF00;font-weight:700">Total GE Value: ${formatGp(totalGuide)} gp</div><div style="color:#00FF80">High Alch Total: ${formatGp(totalHighAlch)} gp</div>`;
+  totals.innerHTML = `<div style="color:#FFFF00;font-weight:700">${escapeHtml(t('priceCheck.totalGe', { gp: formatGp(totalGuide) }))}</div><div style="color:#00FF80">${escapeHtml(t('priceCheck.totalHa', { gp: formatGp(totalHighAlch) }))}</div>`;
 
   const btns = document.createElement('div');
   btns.style.display = 'flex';
@@ -682,14 +734,14 @@ export function buildPriceCheckerBody(
   const addAllBtn = document.createElement('button');
   addAllBtn.type = 'button';
   addAllBtn.className = 'osrs-stone-btn green';
-  addAllBtn.textContent = 'Deposit All';
+  addAllBtn.textContent = t('priceCheck.depositAll');
   addAllBtn.disabled = inventory.every((it) => !it);
   addAllBtn.addEventListener('click', onDepositAll);
 
   const clrBtn = document.createElement('button');
   clrBtn.type = 'button';
   clrBtn.className = 'osrs-stone-btn';
-  clrBtn.textContent = 'Clear';
+  clrBtn.textContent = t('priceCheck.clear');
   clrBtn.disabled = items.length === 0;
   clrBtn.addEventListener('click', onClear);
 
@@ -758,7 +810,9 @@ export function buildJewelleryBody(
   qtyRow.style.display = 'flex';
   qtyRow.style.justifyContent = 'space-between';
   qtyRow.style.alignItems = 'center';
-  qtyRow.innerHTML = `<span class="osrs-p11 osrs-shadow" style="color:#E6D8B5">Gold Bars: <strong style="color:#FFFF00">${state.goldBars}</strong> · Silver Bars: <strong style="color:#E0E4EC">${state.silverBars}</strong></span>`;
+  qtyRow.style.flexWrap = 'wrap';
+  qtyRow.style.gap = '4px';
+  qtyRow.innerHTML = `<span class="osrs-p11 osrs-shadow" style="color:#E6D8B5">${escapeHtml(t('jewellery.barsCount', { gold: state.goldBars, silver: state.silverBars }))}</span>`;
   const qBtns = document.createElement('div');
   qBtns.style.display = 'flex';
   qBtns.style.gap = '3px';
@@ -767,7 +821,7 @@ export function buildJewelleryBody(
     b.type = 'button';
     b.className = `osrs-stone-btn${selectedQty === q ? ' active' : ''}`;
     b.style.padding = '1px 6px';
-    b.textContent = q === 28 ? 'All' : `${q}`;
+    b.textContent = q === 28 ? t('makex.all') : `${q}`;
     b.addEventListener('click', () => onSelectQty(q));
     qBtns.appendChild(b);
   }
@@ -782,12 +836,21 @@ export function buildJewelleryBody(
   scroll.style.flexDirection = 'column';
   scroll.style.gap = '6px';
 
+  const catLabels: Record<'Rings' | 'Necklaces' | 'Amulets' | 'Silver', string> = {
+    Rings: t('jewellery.catRings'),
+    Necklaces: t('jewellery.catNecklaces'),
+    Amulets: t('jewellery.catAmulets'),
+    Silver: t('jewellery.catSilver'),
+  };
+  const craftSkillName = tSkill('crafting');
+  const lvlWord = t('skillguide.level');
+
   for (const cat of ['Rings', 'Necklaces', 'Amulets', 'Silver'] as const) {
     const sec = document.createElement('div');
     sec.style.background = '#332b22';
     sec.style.border = '1px solid #14110d';
     sec.style.padding = '5px 7px';
-    sec.innerHTML = `<div class="osrs-p11 osrs-shadow" style="color:#FF981F;font-weight:700;margin-bottom:4px">${cat}</div>`;
+    sec.innerHTML = `<div class="osrs-p11 osrs-shadow" style="color:#FF981F;font-weight:700;margin-bottom:4px">${escapeHtml(catLabels[cat])}</div>`;
     const row = document.createElement('div');
     row.style.display = 'grid';
     row.style.gridTemplateColumns = 'repeat(5, 1fr)';
@@ -805,10 +868,12 @@ export function buildJewelleryBody(
       btn.style.flexDirection = 'column';
       btn.style.alignItems = 'center';
       btn.style.padding = '4px';
-      btn.title = `${r.name} — Crafting Lvl ${r.level}${r.gemReq ? ` (requires cut ${r.gemReq})` : ''}`;
+      btn.title = r.gemReq
+        ? t('jewellery.tipGem', { item: r.name, skill: craftSkillName, lvl: `${lvlWord} ${r.level}`, gem: r.gemReq })
+        : t('jewellery.tip', { item: r.name, skill: craftSkillName, lvl: `${lvlWord} ${r.level}` });
       btn.innerHTML = `
         <img class="osrs-item-icon osrs-crisp" src="${spriteAtlas.getItemIconUrl(r.itemId)}" />
-        <div class="osrs-p11 osrs-shadow" style="font-size:9px;color:${lvlOk ? '#FFFFFF' : '#FF4040'}">Lvl ${r.level}</div>
+        <div class="osrs-p11 osrs-shadow" style="font-size:9px;color:${lvlOk ? '#FFFFFF' : '#FF4040'}">${escapeHtml(lvlWord)} ${r.level}</div>
       `;
       btn.addEventListener('click', () => onCraft(r.recipeId, selectedQty));
       row.appendChild(btn);
@@ -851,7 +916,6 @@ export function buildClueScrollBody(clue: ClueScrollModalPayload): HTMLDivElemen
   const wrap = document.createElement('div');
   wrap.className = 'osrs-clue-parchment-body';
 
-  const lang = getLang();
   const stepBadge = document.createElement('div');
   stepBadge.style.fontSize = '11px';
   stepBadge.style.color = '#6a4b22';
@@ -859,12 +923,7 @@ export function buildClueScrollBody(clue: ClueScrollModalPayload): HTMLDivElemen
   stepBadge.style.marginBottom = '8px';
   const stepNum = clue.stepIndex + 1;
   const totalNum = Math.max(1, clue.totalSteps);
-  stepBadge.textContent =
-    lang === 'pt-BR'
-      ? `Pista ${stepNum} de ${totalNum}`
-      : lang === 'es'
-        ? `Pista ${stepNum} de ${totalNum}`
-        : `Clue Step ${stepNum} of ${totalNum}`;
+  stepBadge.textContent = t('clue.stepOf', { step: stepNum, total: totalNum });
   wrap.appendChild(stepBadge);
 
   if (clue.mapRegion) {
@@ -992,12 +1051,12 @@ const CANOE_TIERS: readonly {
   name: string;
   level: number;
   maxStops: number;
-  desc: string;
+  descKey: string;
 }[] = [
-  { tier: 'log', name: 'Log Canoe', level: 12, maxStops: 1, desc: 'Travels 1 stop up or down River Lum' },
-  { tier: 'dugout', name: 'Dugout Canoe', level: 27, maxStops: 2, desc: 'Travels up to 2 stops along River Lum' },
-  { tier: 'stable', name: 'Stable Dugout', level: 42, maxStops: 3, desc: 'Travels anywhere along safe River Lum' },
-  { tier: 'waka', name: 'Waka Canoe', level: 57, maxStops: 9, desc: 'Travels anywhere — including Wilderness Pond!' },
+  { tier: 'log', name: 'Log Canoe', level: 12, maxStops: 1, descKey: 'canoe.descLog' },
+  { tier: 'dugout', name: 'Dugout Canoe', level: 27, maxStops: 2, descKey: 'canoe.descDugout' },
+  { tier: 'stable', name: 'Stable Dugout', level: 42, maxStops: 3, descKey: 'canoe.descStable' },
+  { tier: 'waka', name: 'Waka Canoe', level: 57, maxStops: 9, descKey: 'canoe.descWaka' },
 ];
 
 const CANOE_STATIONS: readonly { id: string; name: string; idx: number; wildy?: boolean }[] = [
@@ -1005,13 +1064,13 @@ const CANOE_STATIONS: readonly { id: string; name: string; idx: number; wildy?: 
   { id: 'champions_guild', name: "Champions' Guild", idx: 1 },
   { id: 'barbarian_village', name: 'Barbarian Village', idx: 2 },
   { id: 'edgeville', name: 'Edgeville', idx: 3 },
-  { id: 'wilderness_pond', name: 'Wilderness Pond (Lvl 35)', idx: 4, wildy: true },
+  { id: 'wilderness_pond', name: 'Wilderness Pond (Lv 35)', idx: 4, wildy: true },
 ];
 
 export function buildCanoeBody(
   state: CanoeOpenPayload,
   selectedTier: 'log' | 'dugout' | 'stable' | 'waka',
-  onSelectTier: (t: 'log' | 'dugout' | 'stable' | 'waka') => void,
+  onSelectTier: (tier: 'log' | 'dugout' | 'stable' | 'waka') => void,
   onTravel: (stationId: string, tier: 'log' | 'dugout' | 'stable' | 'waka', destId: string) => void
 ): HTMLDivElement {
   const wrap = document.createElement('div');
@@ -1025,10 +1084,11 @@ export function buildCanoeBody(
   tierGrid.style.display = 'grid';
   tierGrid.style.gridTemplateColumns = 'repeat(4, 1fr)';
   tierGrid.style.gap = '6px';
+  const lvlWord = t('skillguide.level');
 
-  for (const t of CANOE_TIERS) {
-    const ok = state.woodcuttingLevel >= t.level;
-    const active = selectedTier === t.tier;
+  for (const ct of CANOE_TIERS) {
+    const ok = state.woodcuttingLevel >= ct.level;
+    const active = selectedTier === ct.tier;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `osrs-stone-btn${active ? ' active' : ''}`;
@@ -1038,19 +1098,19 @@ export function buildCanoeBody(
     btn.style.padding = '6px 4px';
     btn.style.opacity = ok ? '1' : '0.45';
     btn.disabled = !ok;
-    btn.title = t.desc;
+    btn.title = t(ct.descKey);
     btn.innerHTML = `
-      <span style="color:#FFFF00;font-weight:700;font-size:11px">${t.name}</span>
-      <span style="color:${ok ? '#00FF00' : '#FF4040'};font-size:10px">WC Lvl ${t.level}</span>
+      <span style="color:#FFFF00;font-weight:700;font-size:11px">${escapeHtml(ct.name)}</span>
+      <span style="color:${ok ? '#00FF00' : '#FF4040'};font-size:10px">${escapeHtml(lvlWord)} ${ct.level}</span>
     `;
-    btn.addEventListener('click', () => onSelectTier(t.tier));
+    btn.addEventListener('click', () => onSelectTier(ct.tier));
     tierGrid.appendChild(btn);
   }
   wrap.appendChild(tierGrid);
 
   // Step 2: River Lum Destination Map
   const curStation = CANOE_STATIONS.find((s) => s.id === state.stationId) ?? CANOE_STATIONS[0];
-  const tierDef = CANOE_TIERS.find((t) => t.tier === selectedTier) ?? CANOE_TIERS[0];
+  const tierDef = CANOE_TIERS.find((ct) => ct.tier === selectedTier) ?? CANOE_TIERS[0];
 
   const mapBox = document.createElement('div');
   mapBox.style.background = '#2b4a68';
@@ -1064,7 +1124,7 @@ export function buildCanoeBody(
   hdr.className = 'osrs-p11 osrs-shadow';
   hdr.style.color = '#FFE082';
   hdr.style.textAlign = 'center';
-  hdr.textContent = `River Lum Destinations from ${curStation.name} (${tierDef.name})`;
+  hdr.textContent = t('canoe.destHeader', { from: curStation.name, tier: tierDef.name });
   mapBox.appendChild(hdr);
 
   for (const dest of [...CANOE_STATIONS].reverse()) {
@@ -1080,12 +1140,19 @@ export function buildCanoeBody(
     row.className = `osrs-stone-btn${reachable ? ' green' : ''}`;
     row.style.display = 'flex';
     row.style.justifyContent = 'space-between';
+    row.style.alignItems = 'center';
     row.style.padding = '5px 10px';
     row.disabled = !reachable;
     row.innerHTML = `
       <span style="color:${dest.wildy ? '#FF6666' : '#FFFFFF'}">${escapeHtml(dest.name)}</span>
-      <span style="color:${isHere ? '#FFFF00' : reachable ? '#00FF00' : '#999999'}">${
-        isHere ? escapeHtml(t('worldmap.youAreHere')) : reachable ? 'Paddle Here ►' : dest.wildy ? 'Needs Waka (57)' : 'Out of range'
+      <span style="display:inline-flex;align-items:center;gap:3px;color:${isHere ? '#FFFF00' : reachable ? '#00FF00' : '#999999'}">${
+        isHere
+          ? escapeHtml(t('worldmap.youAreHere'))
+          : reachable
+            ? `${escapeHtml(t('canoe.paddleHere'))}${renderHudIcon('chevronRight', 11)}`
+            : dest.wildy
+              ? escapeHtml(t('canoe.needsWaka'))
+              : escapeHtml(t('canoe.outOfRange'))
       }</span>
     `;
     row.addEventListener('click', () => onTravel(curStation.id, tierDef.tier, dest.id));
@@ -1145,8 +1212,8 @@ export function buildStrongholdBootsBody(onChoose: (bootId: 'fancy_boots' | 'fig
   wrap.style.gap = '10px';
 
   const choices: { id: 'fancy_boots' | 'fighting_boots'; name: string; desc: string }[] = [
-    { id: 'fancy_boots', name: 'Fancy Boots', desc: 'Vibrant rainbow-striped boots of style (+1 all melee/ranged Def).' },
-    { id: 'fighting_boots', name: 'Fighting Boots', desc: 'Spiked warrior boots of battle (+1 all melee/ranged Def).' },
+    { id: 'fancy_boots', name: 'Fancy Boots', desc: t('stronghold.fancyDesc') },
+    { id: 'fighting_boots', name: 'Fighting Boots', desc: t('stronghold.fightingDesc') },
   ];
 
   for (const c of choices) {
@@ -1161,13 +1228,13 @@ export function buildStrongholdBootsBody(onChoose: (bootId: 'fancy_boots' | 'fig
     card.style.textAlign = 'center';
     card.innerHTML = `
       <img class="osrs-item-icon osrs-crisp" src="${spriteAtlas.getItemIconUrl(c.id)}" />
-      <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${c.name}</div>
-      <div class="osrs-p11 osrs-shadow" style="color:#E6D8B5">${c.desc}</div>
+      <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml(c.name)}</div>
+      <div class="osrs-p11 osrs-shadow" style="color:#E6D8B5">${escapeHtml(c.desc)}</div>
     `;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'osrs-stone-btn green';
-    btn.textContent = `Claim ${c.name}`;
+    btn.textContent = t('stronghold.claimBoot', { item: c.name });
     btn.addEventListener('click', () => onChoose(c.id));
     card.appendChild(btn);
     wrap.appendChild(card);
@@ -1179,19 +1246,19 @@ export function buildStrongholdBootsBody(onChoose: (bootId: 'fancy_boots' | 'fig
 // ============================================================================
 // 8. CLASSIC REPORT ABUSE MODAL
 // ============================================================================
-const REPORT_RULES: readonly string[] = [
-  '1. Seriously offensive language',
-  '2. Scamming / Item luring',
-  '3. Bug abuse',
-  '4. Staff impersonation',
-  '5. Account sharing / buying',
-  '6. Macroing or use of bots',
-  '7. Encouraging rule breaking',
-  '8. Misuse of customer support',
-  '9. Advertising / website spam',
-  '10. Real-world item trading',
-  '11. Asking for personal details',
-  '12. Disruptive behaviour',
+const REPORT_RULE_KEYS: readonly string[] = [
+  'report.rule1',
+  'report.rule2',
+  'report.rule3',
+  'report.rule4',
+  'report.rule5',
+  'report.rule6',
+  'report.rule7',
+  'report.rule8',
+  'report.rule9',
+  'report.rule10',
+  'report.rule11',
+  'report.rule12',
 ];
 
 export function buildReportAbuseBody(
@@ -1206,18 +1273,20 @@ export function buildReportAbuseBody(
   const topRow = document.createElement('div');
   topRow.style.display = 'flex';
   topRow.style.alignItems = 'center';
+  topRow.style.flexWrap = 'wrap';
   topRow.style.gap = '8px';
 
   const lbl = document.createElement('span');
   lbl.className = 'osrs-p11 osrs-shadow';
   lbl.style.color = '#FF981F';
-  lbl.textContent = 'Enter player name:';
+  lbl.textContent = t('report.enterName');
 
   const nameInput = document.createElement('input');
   nameInput.className = 'osrs-input';
   nameInput.style.flex = '1';
+  nameInput.style.minWidth = '110px';
   nameInput.maxLength = 16;
-  nameInput.placeholder = 'Username...';
+  nameInput.placeholder = t('report.namePh');
 
   const ignoreWrap = document.createElement('label');
   ignoreWrap.className = 'osrs-p11 osrs-shadow';
@@ -1227,26 +1296,36 @@ export function buildReportAbuseBody(
   ignoreWrap.style.color = '#E6D8B5';
   const ignoreChk = document.createElement('input');
   ignoreChk.type = 'checkbox';
-  ignoreWrap.append(ignoreChk, document.createTextNode('Add to Ignore'));
+  ignoreWrap.append(ignoreChk, document.createTextNode(t('report.addIgnore')));
 
   topRow.append(lbl, nameInput, ignoreWrap);
   wrap.appendChild(topRow);
 
   const rulesGrid = document.createElement('div');
+  rulesGrid.className = 'osrs-report-grid osrs-scroll';
   rulesGrid.style.display = 'grid';
-  rulesGrid.style.gridTemplateColumns = '1fr 1fr';
+  rulesGrid.style.gridTemplateColumns =
+    typeof window !== 'undefined' && window.innerWidth <= 430 ? '1fr' : 'repeat(2, minmax(0, 1fr))';
   rulesGrid.style.gap = '4px';
+  rulesGrid.style.maxHeight = '230px';
 
-  for (const rule of REPORT_RULES) {
+  for (const ruleKey of REPORT_RULE_KEYS) {
+    const ruleText = t(ruleKey);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'osrs-stone-btn';
     b.style.textAlign = 'left';
     b.style.fontSize = '10px';
     b.style.padding = '4px 7px';
-    b.textContent = rule;
+    b.style.whiteSpace = 'normal';
+    b.style.lineHeight = '1.25';
+    b.style.height = 'auto';
+    b.style.minHeight = '28px';
+    b.style.minWidth = '0';
+    b.style.overflowWrap = 'anywhere';
+    b.textContent = ruleText;
     b.addEventListener('click', () => {
-      onSubmit(nameInput.value.trim() || 'Unknown player', rule, ignoreChk.checked);
+      onSubmit(nameInput.value.trim() || t('report.unknownPlayer'), ruleText, ignoreChk.checked);
     });
     rulesGrid.appendChild(b);
   }
@@ -1268,7 +1347,7 @@ export function buildSailingOverlay(
 
   const card = document.createElement('div');
   card.className = 'osrs-parchment-surface osrs-no-shadow osrs-sailing-card';
-  card.innerHTML = `<div class="osrs-q8" style="color:#4a2c0c;font-size:16px;text-align:center;margin-bottom:6px">Sailing from ${escapeHtml(fromName)} to ${escapeHtml(toName)}...</div>`;
+  card.innerHTML = `<div class="osrs-q8" style="color:#4a2c0c;font-size:16px;text-align:center;margin-bottom:6px">${escapeHtml(t('sailing.voyage', { from: fromName, to: toName }))}</div>`;
 
   const canvas = document.createElement('canvas');
   canvas.width = 360;

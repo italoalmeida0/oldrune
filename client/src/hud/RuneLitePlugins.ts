@@ -49,6 +49,8 @@ import {
 } from './hudTypes.js';
 import { formatGp, getCombatLevelColor, spriteAtlas } from './spriteAtlas.js';
 import { isMobileMode } from './uiMode.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
+import { renderSkillIcon, renderUiIcon } from '../shared/customSvgIcons.js';
 
 export const RUNELITE_PLUGINS_STORAGE_KEY = 'oldrune_plugins_v1';
 export const GROUND_MARKERS_STORAGE_KEY = 'oldrune_ground_markers_v1';
@@ -126,7 +128,7 @@ export interface RuneLitePluginSettings {
   hideOtherPlayers: boolean;
   hideNpcs: boolean;
   distantHorizons: boolean;
-  distantHorizonsDistance: number; // 140..260 (default 240)
+  distantHorizonsDistance: number; // 240..960 (default 640)
   lowHpNotifier: boolean;
 }
 
@@ -174,7 +176,7 @@ export const DEFAULT_RUNELITE_PLUGINS: RuneLitePluginSettings = {
   hideOtherPlayers: false,
   hideNpcs: false,
   distantHorizons: true,
-  distantHorizonsDistance: 240,
+  distantHorizonsDistance: 640,
   lowHpNotifier: true,
 };
 
@@ -313,11 +315,7 @@ export interface RuneLitePluginsCallbacks {
   onQuestHighlightItemsChange?: (itemIds: ReadonlySet<string> | null) => void;
 }
 
-// 100% Handcrafted Pure-SVG Icons (ZERO Unicode emojis!)
-const SVG_WRENCH =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' +
-  '<path d="M13.8 4.4a3.6 3.6 0 0 1-4.7 3.4L4.2 12.7a1.5 1.5 0 0 1-2.1-2.1L7 5.7a3.6 3.6 0 0 1 4.6-4.7L9.8 2.8l1.4 1.4 1.8-1.8a3.6 3.6 0 0 1 .8 2z" fill="#E8C252" stroke="#181209" stroke-width="1" stroke-linejoin="round"/></svg>';
-
+// Handcrafted Pure-SVG Helpers (ZERO Unicode emojis!)
 const SVG_TILES =
   '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
   '<polygon points="8,1.5 14.5,5.5 8,9.5 1.5,5.5" fill="none" stroke="#4CE8FF" stroke-width="1.4" stroke-linejoin="round"/>' +
@@ -339,73 +337,15 @@ const SVG_SWORDS =
   '<path d="M3 13l8.5-8.5M13 13L4.5 4.5" stroke="#E4ECF4" stroke-width="1.8" stroke-linecap="round"/>' +
   '<path d="M2.5 10.5l3 3M13.5 10.5l-3 3" stroke="#D8A430" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
-const SVG_CHEST =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
-  '<rect x="2" y="4" width="12" height="9.5" rx="1.2" fill="#9A6428" stroke="#181108" stroke-width="1.1"/>' +
-  '<line x1="2" y1="8" x2="14" y2="8" stroke="#181108" stroke-width="1.2"/>' +
-  '<rect x="6.8" y="6.8" width="2.4" height="2.8" fill="#FFD848" stroke="#181108" stroke-width="0.8"/></svg>';
-
-const SVG_HOURGLASS =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
-  '<path d="M4 2h8M4 14h8M5 2v2.5L8 8l3-3.5V2M5 14v-2.5L8 8l3 3.5V14" fill="none" stroke="#66E0FF" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
-const SVG_EYE_OFF =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
-  '<path d="M1.8 8C3.5 4.8 5.6 3.5 8 3.5s4.5 1.3 6.2 4.5C12.5 11.2 10.4 12.5 8 12.5S3.5 11.2 1.8 8z" fill="none" stroke="#D2C4A0" stroke-width="1.2"/>' +
-  '<circle cx="8" cy="8" r="1.8" fill="#D2C4A0"/>' +
-  '<line x1="2.5" y1="2.5" x2="13.5" y2="13.5" stroke="#FF6655" stroke-width="1.5" stroke-linecap="round"/></svg>';
-
 const SVG_HORIZON =
   '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
   '<path d="M1.5 12.5L6 5.5l3.2 4.4L11.5 7l3 5.5H1.5z" fill="#5CA864" stroke="#141008" stroke-width="1" stroke-linejoin="round"/>' +
   '<circle cx="11.5" cy="4" r="1.6" fill="#FFD848"/></svg>';
 
-const SVG_CALC =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
-  '<rect x="2.5" y="1.5" width="11" height="13" rx="1.2" fill="#4C4234" stroke="#141008" stroke-width="1.1"/>' +
-  '<rect x="4.2" y="3.2" width="7.6" height="2.8" fill="#8CD8A0" stroke="#141008" stroke-width="0.7"/>' +
-  '<rect x="4.2" y="7.5" width="2" height="2" fill="#FFD848"/><rect x="7" y="7.5" width="2" height="2" fill="#FFD848"/><rect x="9.8" y="7.5" width="2" height="2" fill="#FF8C42"/>' +
-  '<rect x="4.2" y="10.4" width="2" height="2" fill="#E6D8B5"/><rect x="7" y="10.4" width="2" height="2" fill="#E6D8B5"/><rect x="9.8" y="10.4" width="2" height="2" fill="#4CE8FF"/></svg>';
-
-const SVG_ROUTE =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' +
-  '<circle cx="3.5" cy="12.5" r="2" fill="#FFD54F" stroke="#141008" stroke-width="0.9"/>' +
-  '<circle cx="12.5" cy="3.5" r="2.2" fill="#00E5FF" stroke="#141008" stroke-width="0.9"/>' +
-  '<path d="M4.8 11.2C6 8.2 10 8 11.2 4.8" fill="none" stroke="#00E5FF" stroke-width="1.6" stroke-dasharray="2 1.8" stroke-linecap="round"/></svg>';
-
-const SVG_MARKER =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
-  '<polygon points="8,8.5 14,11.5 8,14.5 2,11.5" fill="rgba(255,213,79,0.28)" stroke="#FFD54F" stroke-width="1.3" stroke-linejoin="round"/>' +
-  '<path d="M8 2a2.6 2.6 0 0 0-2.6 2.6c0 2 2.6 5.4 2.6 5.4s2.6-3.4 2.6-5.4A2.6 2.6 0 0 0 8 2z" fill="#FF5252" stroke="#161108" stroke-width="0.9"/>' +
-  '<circle cx="8" cy="4.6" r="1" fill="#FFF3C0"/></svg>';
-
-const SVG_MAGNIFIER =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
-  '<circle cx="6.8" cy="6.8" r="4.4" fill="rgba(255,216,72,0.18)" stroke="#FFD848" stroke-width="1.4"/>' +
-  '<line x1="10.2" y1="10.2" x2="14" y2="14" stroke="#E6D8B5" stroke-width="2" stroke-linecap="round"/></svg>';
-
-const SVG_BOSS_CROWN =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' +
-  '<path d="M2 12L1.5 5l3.5 2.8L8 3l3 4.8L14.5 5L14 12z" fill="#FFD43B" stroke="#181108" stroke-width="1.1" stroke-linejoin="round"/>' +
-  '<rect x="2.4" y="10.4" width="11.2" height="2" fill="#C93828"/></svg>';
-
-const SVG_QUEST_SCROLL =
-  '<svg class="rl-svg-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' +
-  '<circle cx="8" cy="8" r="6.2" fill="#1F5896" stroke="#0C1C2E" stroke-width="1.1"/>' +
-  '<polygon points="8,3 9.4,6.4 13,6.8 10.2,9.2 11,12.8 8,10.8 5,12.8 5.8,9.2 3,6.8 6.6,6.4" fill="#66EEFF"/></svg>';
-
-const SVG_CHECK_OK =
-  '<svg class="rl-svg-icon" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">' +
-  '<path d="M2 6.2L4.8 9L10 3" fill="none" stroke="#58FF7A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
 const SVG_CHECK_BANK =
   '<svg class="rl-svg-icon" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">' +
   '<rect x="1.5" y="3" width="9" height="6.8" rx="1" fill="#D89828" stroke="#181006" stroke-width="0.9"/>' +
   '<line x1="1.5" y1="5.8" x2="10.5" y2="5.8" stroke="#181006" stroke-width="0.9"/></svg>';
-
-const SVG_CHECK_MISS =
-  '<svg class="rl-svg-icon" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">' +
-  '<path d="M3 3l6 6M9 3L3 9" fill="none" stroke="#FF6B6B" stroke-width="1.7" stroke-linecap="round"/></svg>';
 
 const SVG_PRAYER =
   '<svg class="rl-svg-icon" viewBox="0 0 14 14" width="12" height="12" aria-hidden="true">' +
@@ -443,7 +383,7 @@ const SVG_DRAIN =
 function clampDrawDistance(v: unknown): number {
   const n = Number(v);
   if (!Number.isFinite(n)) return DEFAULT_RUNELITE_PLUGINS.distantHorizonsDistance;
-  return Math.max(140, Math.min(260, Math.round(n / 10) * 10));
+  return Math.max(240, Math.min(960, Math.round(n / 40) * 40));
 }
 
 function clampInt(v: unknown, min: number, max: number, fb: number): number {
@@ -528,7 +468,11 @@ function loadPersistedPlugins(): RuneLitePluginSettings {
       hideOtherPlayers: p.hideOtherPlayers ?? DEFAULT_RUNELITE_PLUGINS.hideOtherPlayers,
       hideNpcs: p.hideNpcs ?? DEFAULT_RUNELITE_PLUGINS.hideNpcs,
       distantHorizons: p.distantHorizons ?? DEFAULT_RUNELITE_PLUGINS.distantHorizons,
-      distantHorizonsDistance: clampDrawDistance(p.distantHorizonsDistance),
+      distantHorizonsDistance:
+        !(p as Record<string, unknown>).dhHorizonV2 &&
+        (p.distantHorizonsDistance === undefined || Number(p.distantHorizonsDistance) <= 320)
+          ? DEFAULT_RUNELITE_PLUGINS.distantHorizonsDistance
+          : clampDrawDistance(p.distantHorizonsDistance),
       lowHpNotifier: p.lowHpNotifier ?? DEFAULT_RUNELITE_PLUGINS.lowHpNotifier,
     };
   } catch {
@@ -538,7 +482,10 @@ function loadPersistedPlugins(): RuneLitePluginSettings {
 
 function savePersistedPlugins(cfg: RuneLitePluginSettings): void {
   try {
-    window.localStorage.setItem(RUNELITE_PLUGINS_STORAGE_KEY, JSON.stringify(cfg));
+    window.localStorage.setItem(
+      RUNELITE_PLUGINS_STORAGE_KEY,
+      JSON.stringify({ ...cfg, dhHorizonV2: true })
+    );
   } catch {
     // ignore quota errors
   }
@@ -625,6 +572,83 @@ function isBossArchetype(typeId: string): boolean {
   return Boolean(arch?.isBoss);
 }
 
+function rlOnOff(on: boolean): string {
+  const lang = getLang();
+  if (lang === 'pt-BR') return on ? 'Lig.' : 'Desl.';
+  if (lang === 'es') return on ? 'Sí' : 'No';
+  return on ? 'ON' : 'OFF';
+}
+
+const SKILL_CALC_CAT_I18N: Readonly<Record<string, readonly [string, string]>> = {
+  Adamant: ['Adamant', 'Adamantita'],
+  Alchemy: ['Alquimia', 'Alquimia'],
+  Allotment: ['Lote', 'Parcela'],
+  Altar: ['Altar', 'Altar'],
+  Arrows: ['Flechas', 'Flechas'],
+  Bait: ['Isca', 'Cebo'],
+  Bake: ['Assar', 'Hornear'],
+  Bind: ['Vínculo', 'Atadura'],
+  Bird: ['Ave', 'Ave'],
+  Bonus: ['Bônus', 'Bonif.'],
+  Boss: ['Chefe', 'Jefe'],
+  Bow: ['Arco', 'Arco'],
+  Box: ['Caixa', 'Caja'],
+  Bronze: ['Bronze', 'Bronce'],
+  Bury: ['Enterrar', 'Enterrar'],
+  Cage: ['Armadilha', 'Jaula'],
+  Canoe: ['Canoa', 'Canoa'],
+  Combat: ['Combate', 'Combate'],
+  Cooked: ['Cozido', 'Cocido'],
+  Curse: ['Maldição', 'Maldición'],
+  "D'hide": ['Couro Drag.', 'Cuero Drag.'],
+  Enchant: ['Encantar', 'Encantar'],
+  Essence: ['Essência', 'Esencia'],
+  Fish: ['Peixe', 'Pez'],
+  Gem: ['Gema', 'Gema'],
+  Gems: ['Gemas', 'Gemas'],
+  Harpoon: ['Arpão', 'Arpón'],
+  Herb: ['Erva', 'Hierba'],
+  High: ['Alto', 'Alto'],
+  Iron: ['Ferro', 'Hierro'],
+  Jewellery: ['Joias', 'Joyería'],
+  Lap: ['Volta', 'Vuelta'],
+  Leather: ['Couro', 'Cuero'],
+  Logs: ['Troncos', 'Troncos'],
+  Low: ['Baixo', 'Bajo'],
+  Lure: ['Isca Mosca', 'Señuelo'],
+  Mahogany: ['Mogno', 'Caoba'],
+  Meat: ['Carne', 'Carne'],
+  Mid: ['Médio', 'Medio'],
+  Mithril: ['Mithril', 'Mithril'],
+  Net: ['Rede', 'Red'],
+  Oak: ['Carvalho', 'Roble'],
+  Ore: ['Minério', 'Mineral'],
+  Pickpocket: ['Furtar', 'Hurtar'],
+  Plank: ['Tábua', 'Tablón'],
+  Potion: ['Poção', 'Poción'],
+  Runes: ['Runas', 'Runas'],
+  Runite: ['Runita', 'Runita'],
+  Smelt: ['Fundir', 'Fundir'],
+  Special: ['Especial', 'Especial'],
+  Spin: ['Fiando', 'Hilar'],
+  Stall: ['Barraca', 'Puesto'],
+  Steel: ['Aço', 'Acero'],
+  String: ['Encordoar', 'Encordar'],
+  Task: ['Tarefa', 'Tarea'],
+  Teleport: ['Teleporte', 'Teletransp.'],
+  Tree: ['Árvore', 'Árbol'],
+  Unstrung: ['Sem Corda', 'Sin Cuerda'],
+  Utility: ['Utilidade', 'Utilidad'],
+};
+
+function localizeSkillCalcCategory(cat: string): string {
+  const lang = getLang();
+  if (lang === 'en') return cat;
+  const entry = SKILL_CALC_CAT_I18N[cat];
+  if (!entry) return cat;
+  return lang === 'pt-BR' ? entry[0] : entry[1];
+}
+
 // Concise, layout-safe EN | PT-BR | ES copy for all Wave 15 / 15B plugins (NPC & Item names stay 100% English!)
 function w15Copy() {
   const lang = getLang();
@@ -640,7 +664,7 @@ function w15Copy() {
       xpMoveRecent: 'Recentes no topo',
       xpHideMaxed: 'Ocultar Nv 99',
       xpSaveSession: 'Salvar sessão',
-      skillCalcTitle: 'Calculadora de Perícias',
+      skillCalcTitle: 'Calculadora de Habilidades',
       skillCalcDesc: 'Calcule ações exatas para qualquer nível alvo (1–99) com filtros e bônus.',
       openCalc: 'Abrir Calculadora',
       currentXp: 'XP Atual',
@@ -719,6 +743,19 @@ function w15Copy() {
       qhArrows: 'Setas 3D/Mini',
       qhWorldMap: 'Pin Mapa Mundi',
       qhInvItems: 'Destacar mochila',
+      tipActivePrayers: 'oração(ões) ativa(s)',
+      tipPoisoned: 'Envenenado',
+      tipAntipoison: 'Imunidade a veneno',
+      tipAntifire: 'Proteção antifogo',
+      tipStamina: 'Poção de estamina',
+      tipFreeze: 'Congelado / Telebloqueio',
+      tipCombat: 'Timer de combate / X-log',
+      tipHomeTp: 'Ritual de Teleporte Casa',
+      killsWord: 'abate',
+      killsPlural: 'abates',
+      awaitingDrops: 'aguardando drops',
+      totalWord: 'Total',
+      pasteMarkersJson: 'Cole o JSON dos Marcadores de Tile:',
     };
   }
   if (lang === 'es') {
@@ -812,6 +849,19 @@ function w15Copy() {
       qhArrows: 'Flechas 3D/Mini',
       qhWorldMap: 'Pin Mapa Mundi',
       qhInvItems: 'Resaltar mochila',
+      tipActivePrayers: 'oración(es) activa(s)',
+      tipPoisoned: 'Envenenado',
+      tipAntipoison: 'Inmunidad a veneno',
+      tipAntifire: 'Protección antifuego',
+      tipStamina: 'Poción de estamina',
+      tipFreeze: 'Congelado / Telebloqueo',
+      tipCombat: 'Temporizador de combate / X-log',
+      tipHomeTp: 'Ritual de Teletransporte a Casa',
+      killsWord: 'baja',
+      killsPlural: 'bajas',
+      awaitingDrops: 'esperando botín',
+      totalWord: 'Total',
+      pasteMarkersJson: 'Pega el JSON de Marcadores de Suelo:',
     };
   }
   return {
@@ -904,6 +954,19 @@ function w15Copy() {
     qhArrows: 'Minimap & 3D arrows',
     qhWorldMap: 'World map pin',
     qhInvItems: 'Highlight inv items',
+    tipActivePrayers: 'active prayer(s)',
+    tipPoisoned: 'Poisoned',
+    tipAntipoison: 'Antipoison immunity',
+    tipAntifire: 'Antifire protection',
+    tipStamina: 'Stamina potion',
+    tipFreeze: 'Frozen / Teleblock',
+    tipCombat: 'In-combat / X-log timer',
+    tipHomeTp: 'Home Teleport ritual',
+    killsWord: 'kill',
+    killsPlural: 'kills',
+    awaitingDrops: 'awaiting drops',
+    totalWord: 'Total',
+    pasteMarkersJson: 'Paste Ground Markers JSON:',
   };
 }
 
@@ -1067,7 +1130,7 @@ export class RuneLitePlugins {
     this.wrenchOrbEl.className = 'rl-plugins-orb osrs-stone-btn hidden';
     this.wrenchOrbEl.dataset.pluginsOrb = 'true';
     this.wrenchOrbEl.title = t('plugins.title');
-    this.wrenchOrbEl.innerHTML = `${SVG_WRENCH}<span>${escapeHtml(t('settings.plugins'))}</span>`;
+    this.wrenchOrbEl.innerHTML = `${renderHudIcon('plugins', 13, 'rl-svg-icon')}<span>${escapeHtml(t('settings.plugins'))}</span>`;
     this.wrenchOrbEl.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.toggleHub();
@@ -1142,7 +1205,7 @@ export class RuneLitePlugins {
 
     this.unsubLang = onLangChange(() => {
       this.wrenchOrbEl.title = t('plugins.title');
-      this.wrenchOrbEl.innerHTML = `${SVG_WRENCH}<span>${escapeHtml(t('settings.plugins'))}</span>`;
+      this.wrenchOrbEl.innerHTML = `${renderHudIcon('plugins', 13, 'rl-svg-icon')}<span>${escapeHtml(t('settings.plugins'))}</span>`;
       this.lastPathHtml = '';
       this.lastTimersHtml = '';
       this.lastQuestHelperHtml = '';
@@ -2639,9 +2702,9 @@ export class RuneLitePlugins {
     const fullText = `${labelText} ${distText}`;
     const html =
       `<span class="rl-path-pill-main" title="${escapeHtml(fullText)}">` +
-      `${SVG_ROUTE}<span class="rl-path-pill-text">${escapeHtml(labelText)}</span>` +
+      `${renderHudIcon('pathRoute', 13, 'rl-svg-icon')}<span class="rl-path-pill-text">${escapeHtml(labelText)}</span>` +
       `<span class="rl-path-pill-dist">${escapeHtml(distText)}</span></span>` +
-      `<button type="button" class="rl-path-pill-close" data-rl-action="clear-path" title="${escapeHtml(c.clearPath)}">✕</button>`;
+      `<button type="button" class="rl-path-pill-close" data-rl-action="clear-path" title="${escapeHtml(c.clearPath)}" aria-label="${escapeHtml(c.clearPath)}">${renderHudIcon('close', 10, 'rl-svg-icon')}</button>`;
     if (html !== this.lastPathHtml) {
       this.lastPathHtml = html;
       this.pathPillEl.style.borderColor = this.settings.shortestPathColor;
@@ -2671,11 +2734,12 @@ export class RuneLitePlugins {
     const pct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, tgt.maxHp)) * 100)));
     const lvlCol =
       tgt.combatLevel > 0 ? getCombatLevelColor(tgt.combatLevel, this.playerCombatLevel) : '#FFFF00';
+    const c = w15Copy();
     const html =
       `<div class="rl-opponent-hdr">` +
       `<span class="rl-opponent-name">${escapeHtml(tgt.name)}</span>` +
       (tgt.combatLevel > 0
-        ? `<span class="rl-opponent-lvl" style="color:${lvlCol}">Lvl ${tgt.combatLevel}</span>`
+        ? `<span class="rl-opponent-lvl" style="color:${lvlCol}">${escapeHtml(c.lvlShort)} ${tgt.combatLevel}</span>`
         : '') +
       `</div>` +
       `<div class="rl-opponent-bar-wrap">` +
@@ -2699,6 +2763,7 @@ export class RuneLitePlugins {
       return;
     }
 
+    const c = w15Copy();
     const pills: string[] = [];
 
     // Boss Respawn Timer chips (all 22 bosses: MM:SS + KC + TTK tooltip + golden <=5s pulse!)
@@ -2716,7 +2781,7 @@ export class RuneLitePlugins {
         const ttkTip = bt.lastTtkSec ? ` · TTK ${bt.lastTtkSec}s` : '';
         pills.push(
           `<div class="rl-timer-pill boss${urgent}" data-boss-timer="${escapeHtml(bt.typeId)}" title="${escapeHtml(bt.name)} · KC ${bt.kc}${ttkTip}">` +
-            `${SVG_BOSS_CROWN}<span>${escapeHtml(bt.name)} · ${formatCountdownMmSs(remSec)} (KC ${bt.kc})</span></div>`
+            `${renderHudIcon('skull', 12, 'rl-svg-icon')}<span>${escapeHtml(bt.name)} · ${formatCountdownMmSs(remSec)} (KC ${bt.kc})</span></div>`
         );
       }
     }
@@ -2724,7 +2789,7 @@ export class RuneLitePlugins {
     if (showBuffs) {
       if (this.activePrayers.length > 0) {
         pills.push(
-          `<div class="rl-timer-pill prayer" title="${this.activePrayers.length} active prayer(s)">` +
+          `<div class="rl-timer-pill prayer" title="${this.activePrayers.length} ${escapeHtml(c.tipActivePrayers)}">` +
             `${SVG_PRAYER}<span>${this.activePrayers.length} · ${this.currentPrayer}/${this.maxPrayer}</span></div>`
         );
       }
@@ -2732,40 +2797,40 @@ export class RuneLitePlugins {
       if (this.poisonedUntilMs > now) {
         const rem = Math.ceil((this.poisonedUntilMs - now) / 1000);
         pills.push(
-          `<div class="rl-timer-pill poison" title="Poisoned">${SVG_POISON}<span>${rem}s</span></div>`
+          `<div class="rl-timer-pill poison" title="${escapeHtml(c.tipPoisoned)}">${SVG_POISON}<span>${rem}s</span></div>`
         );
       } else if (this.antipoisonUntilMs > now) {
         const rem = (this.antipoisonUntilMs - now) / 1000;
         pills.push(
-          `<div class="rl-timer-pill poison" title="Antipoison immunity">${SVG_POISON}<span>${formatCountdownMmSs(rem)}</span></div>`
+          `<div class="rl-timer-pill poison" title="${escapeHtml(c.tipAntipoison)}">${SVG_POISON}<span>${formatCountdownMmSs(rem)}</span></div>`
         );
       }
 
       if (this.antifireUntilMs > now) {
         const rem = (this.antifireUntilMs - now) / 1000;
         pills.push(
-          `<div class="rl-timer-pill antifire" title="Antifire protection">${SVG_FIRE}<span>${formatCountdownMmSs(rem)}</span></div>`
+          `<div class="rl-timer-pill antifire" title="${escapeHtml(c.tipAntifire)}">${SVG_FIRE}<span>${formatCountdownMmSs(rem)}</span></div>`
         );
       }
 
       if (this.staminaUntilMs > now) {
         const rem = (this.staminaUntilMs - now) / 1000;
         pills.push(
-          `<div class="rl-timer-pill stamina" title="Stamina potion">${SVG_STAMINA}<span>${formatCountdownMmSs(rem)}</span></div>`
+          `<div class="rl-timer-pill stamina" title="${escapeHtml(c.tipStamina)}">${SVG_STAMINA}<span>${formatCountdownMmSs(rem)}</span></div>`
         );
       }
 
       if (this.freezeUntilMs > now) {
         const rem = Math.ceil((this.freezeUntilMs - now) / 1000);
         pills.push(
-          `<div class="rl-timer-pill freeze" title="Frozen / Teleblock">${SVG_FREEZE}<span>${rem}s</span></div>`
+          `<div class="rl-timer-pill freeze" title="${escapeHtml(c.tipFreeze)}">${SVG_FREEZE}<span>${rem}s</span></div>`
         );
       }
 
       if (this.combatTimerUntilMs > now) {
         const rem = Math.ceil((this.combatTimerUntilMs - now) / 1000);
         pills.push(
-          `<div class="rl-timer-pill combat" title="In-combat / X-log timer">${SVG_SWORDS}<span>${rem}s</span></div>`
+          `<div class="rl-timer-pill combat" title="${escapeHtml(c.tipCombat)}">${SVG_SWORDS}<span>${rem}s</span></div>`
         );
       }
 
@@ -2773,7 +2838,7 @@ export class RuneLitePlugins {
         const elapsedSec = (now - this.homeTpStartedAtMs) / 1000;
         const rem = Math.max(0, Math.ceil(9.6 - elapsedSec));
         pills.push(
-          `<div class="rl-timer-pill hometp" title="Home Teleport ritual">${SVG_HOME_TP}<span>${rem}s</span></div>`
+          `<div class="rl-timer-pill hometp" title="${escapeHtml(c.tipHomeTp)}">${SVG_HOME_TP}<span>${rem}s</span></div>`
         );
       }
 
@@ -2860,7 +2925,7 @@ export class RuneLitePlugins {
       if (def?.requiredQp && def.requiredQp > 0) {
         const ok = this.selfQuestPoints >= def.requiredQp;
         reqPills.push(
-          `<span class="rl-qh-req ${ok ? 'have' : 'miss'}">${ok ? SVG_CHECK_OK : SVG_CHECK_MISS} ${def.requiredQp} QP</span>`
+          `<span class="rl-qh-req ${ok ? 'have' : 'miss'}">${ok ? renderHudIcon('check', 10, 'rl-svg-icon') : renderHudIcon('cross', 10, 'rl-svg-icon')} ${def.requiredQp} QP</span>`
         );
       }
       if (def?.requiredSkills) {
@@ -2869,7 +2934,7 @@ export class RuneLitePlugins {
           const ok = cur >= reqLvl;
           const skName = tSkill(sid) || SKILL_META[sid].name;
           reqPills.push(
-            `<span class="rl-qh-req ${ok ? 'have' : 'miss'}">${ok ? SVG_CHECK_OK : SVG_CHECK_MISS} ${reqLvl} ${escapeHtml(skName)}</span>`
+            `<span class="rl-qh-req ${ok ? 'have' : 'miss'}">${ok ? renderHudIcon('check', 10, 'rl-svg-icon') : renderHudIcon('cross', 10, 'rl-svg-icon')} ${reqLvl} ${escapeHtml(skName)}</span>`
           );
         }
       }
@@ -2888,7 +2953,7 @@ export class RuneLitePlugins {
                 const cls = doneStep ? 'done' : activeStep ? 'active' : 'upcoming';
                 return (
                   `<div class="rl-qh-step ${cls}">` +
-                  `${doneStep ? SVG_CHECK_OK : activeStep ? '<span class="rl-qh-dot">▶</span>' : '<span class="rl-qh-dot">•</span>'}` +
+                  `${doneStep ? renderHudIcon('check', 10, 'rl-svg-icon') : activeStep ? renderHudIcon('chevronRight', 10, 'rl-svg-icon') : '<span class="rl-qh-dot"></span>'}` +
                   `<span>${escapeHtml(sTitle)}</span>` +
                   `</div>`
                 );
@@ -2897,7 +2962,7 @@ export class RuneLitePlugins {
             `</div>`
           : '';
 
-      // Live Inventory + Bank Item Checklist ([✓] green inv, [Bank] amber in bank, [✗] red missing!)
+      // Live Inventory + Bank Item Checklist with REAL 20x18 Item Sprites + crisp SVG check/cross!
       const reqItems: readonly QuestHelperItemReq[] =
         step?.requiredItems && step.requiredItems.length > 0
           ? step.requiredItems
@@ -2915,12 +2980,20 @@ export class RuneLitePlugins {
                 const okInv = haveInv >= req.qty;
                 const okBank = !okInv && haveInv + haveBank >= req.qty;
                 const cls = okInv ? 'have' : okBank ? 'bank' : 'miss';
-                const icon = okInv ? SVG_CHECK_OK : okBank ? SVG_CHECK_BANK : SVG_CHECK_MISS;
+                const icon = okInv
+                  ? renderHudIcon('check', 11, 'rl-svg-icon')
+                  : okBank
+                    ? SVG_CHECK_BANK
+                    : renderHudIcon('cross', 11, 'rl-svg-icon');
                 const badge = okBank ? `[${c.inBank}]` : `${Math.min(haveInv, req.qty)}/${req.qty}`;
+                const spriteUrl = spriteAtlas.getItemIconUrl(req.itemId);
                 return (
                   `<div class="rl-qh-item ${cls}" title="${escapeHtml(req.name)}">` +
-                  `<span class="rl-qh-item-lbl">${icon}<span>${escapeHtml(req.name)}</span></span>` +
-                  `<span>${escapeHtml(badge)}</span>` +
+                  `<span class="rl-qh-item-lbl">` +
+                  `<img class="rl-qh-item-sprite osrs-crisp" src="${spriteUrl}" width="20" height="18" alt="" />` +
+                  `${icon}<span class="rl-qh-item-name">${escapeHtml(req.name)}</span>` +
+                  `</span>` +
+                  `<span class="rl-qh-item-qty">${escapeHtml(badge)}</span>` +
                   `</div>`
                 );
               })
@@ -2953,20 +3026,36 @@ export class RuneLitePlugins {
       const footerActionsHtml =
         !isComplete && step
           ? `<div class="rl-qh-actions">` +
-            `<button type="button" class="osrs-stone-btn green" data-rl-action="qh-guide">${escapeHtml(c.guidePath)}</button>` +
-            `<button type="button" class="osrs-stone-btn" data-rl-action="qh-clear">${escapeHtml(c.clearBeacon)}</button>` +
+            `<button type="button" class="osrs-stone-btn osrs-btn-with-icon green" data-rl-action="qh-guide" title="${escapeHtml(c.guidePath)}">${renderHudIcon('pathRoute', 11, 'rl-svg-icon')}<span>${escapeHtml(c.guidePath)}</span></button>` +
+            `<button type="button" class="osrs-stone-btn osrs-btn-with-icon" data-rl-action="qh-clear" title="${escapeHtml(c.clearBeacon)}">${renderHudIcon('close', 10, 'rl-svg-icon')}<span>${escapeHtml(c.clearBeacon)}</span></button>` +
             `</div>`
           : '';
 
       bodyHtml = scrollBodyHtml + footerActionsHtml;
     }
 
+    const qhLang = getLang();
+    const qhToggleTip = this.questHelperCollapsed
+      ? qhLang === 'pt-BR'
+        ? 'Expandir'
+        : qhLang === 'es'
+          ? 'Expandir'
+          : 'Expand'
+      : qhLang === 'pt-BR'
+        ? 'Recolher'
+        : qhLang === 'es'
+          ? 'Contraer'
+          : 'Collapse';
+
     const html =
       `<div class="rl-card-hdr">` +
       `<button type="button" class="rl-card-toggle" data-rl-action="qh-collapse" title="${escapeHtml(c.questHelperTitle)}">` +
-      `${SVG_QUEST_SCROLL}<span class="rl-tracker-title">${escapeHtml(c.questHelperTitle)}</span>` +
+      `${renderHudIcon('questStar', 13, 'rl-svg-icon')}<span class="rl-tracker-title">${escapeHtml(c.questHelperTitle)}</span>` +
       `</button>` +
-      `<button type="button" class="rl-card-reset" data-rl-action="qh-close" title="${escapeHtml(t('settings.close'))}">✕</button>` +
+      `<div class="rl-card-hdr-btns">` +
+      `<button type="button" class="rl-card-reset" data-rl-action="qh-collapse-btn" title="${escapeHtml(qhToggleTip)}" aria-label="${escapeHtml(qhToggleTip)}">${renderHudIcon(this.questHelperCollapsed ? 'expand' : 'collapse', 10, 'rl-svg-icon')}</button>` +
+      `<button type="button" class="rl-card-reset" data-rl-action="qh-close" title="${escapeHtml(t('settings.close'))}" aria-label="${escapeHtml(t('settings.close'))}">${renderHudIcon('close', 10, 'rl-svg-icon')}</button>` +
+      `</div>` +
       `</div>` +
       (bodyHtml ? bodyHtml : '');
 
@@ -2974,12 +3063,14 @@ export class RuneLitePlugins {
       this.lastQuestHelperHtml = html;
       this.questHelperEl.innerHTML = html;
 
-      this.questHelperEl.querySelector('[data-rl-action="qh-collapse"]')?.addEventListener('click', () => {
+      const toggleQhCollapse = () => {
         this.cb.onSfx?.('ui_click');
         this.questHelperCollapsed = !this.questHelperCollapsed;
         this.lastQuestHelperHtml = '';
         this.refreshDynamicWidgets(true);
-      });
+      };
+      this.questHelperEl.querySelector('[data-rl-action="qh-collapse"]')?.addEventListener('click', toggleQhCollapse);
+      this.questHelperEl.querySelector('[data-rl-action="qh-collapse-btn"]')?.addEventListener('click', toggleQhCollapse);
       this.questHelperEl.querySelector('[data-rl-action="qh-close"]')?.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.closeQuestHelper();
@@ -3072,7 +3163,7 @@ export class RuneLitePlugins {
             `<img class="osrs-crisp" src="${iconUrl}" width="14" height="14" alt="" />` +
             `<span class="rl-xp-name">${escapeHtml(skName)}</span>` +
             `<span class="rl-xp-lvl">${escapeHtml(t('skillguide.level'))} ${curLvl}</span>` +
-            `<button type="button" class="rl-xp-row-reset" data-rl-reset-skill="${escapeHtml(st.skill)}" title="${escapeHtml(t('plugins.reset'))}">✕</button>` +
+            `<button type="button" class="rl-xp-row-reset" data-rl-reset-skill="${escapeHtml(st.skill)}" title="${escapeHtml(t('plugins.reset'))}" aria-label="${escapeHtml(t('plugins.reset'))}">${renderHudIcon('close', 9, 'rl-svg-icon')}</button>` +
             `</div>` +
             `<div class="rl-xp-meta">` +
             `<span>+${formatCompactNumber(st.sessionXp)}</span>` +
@@ -3096,8 +3187,8 @@ export class RuneLitePlugins {
       `</button>` +
       `<div class="rl-card-hdr-btns">` +
       `<span class="rl-chip-val">+${formatCompactNumber(totalSessionXp)}</span>` +
-      `<button type="button" class="rl-card-reset${this.xpPaused ? ' active' : ''}" data-rl-action="pause-xp" title="${escapeHtml(this.xpPaused ? c.xpResume : c.xpPause)}">${this.xpPaused ? '▶' : '❚❚'}</button>` +
-      `<button type="button" class="rl-card-reset" data-rl-action="reset-xp" title="${escapeHtml(t('plugins.reset'))}" aria-label="${escapeHtml(t('plugins.reset'))}">↺</button>` +
+      `<button type="button" class="rl-card-reset${this.xpPaused ? ' active' : ''}" data-rl-action="pause-xp" title="${escapeHtml(this.xpPaused ? c.xpResume : c.xpPause)}" aria-label="${escapeHtml(this.xpPaused ? c.xpResume : c.xpPause)}">${this.xpPaused ? renderHudIcon('play', 10, 'rl-svg-icon') : renderHudIcon('pause', 10, 'rl-svg-icon')}</button>` +
+      `<button type="button" class="rl-card-reset" data-rl-action="reset-xp" title="${escapeHtml(t('plugins.reset'))}" aria-label="${escapeHtml(t('plugins.reset'))}">${renderHudIcon('reset', 10, 'rl-svg-icon')}</button>` +
       `</div>` +
       `</div>` +
       (bodyHtml ? `<div class="rl-card-body">${bodyHtml}</div>` : '');
@@ -3141,10 +3232,12 @@ export class RuneLitePlugins {
       .sort((a, b) => b.totalGp - a.totalGp || b.qty - a.qty)
       .slice(0, 6);
 
+    const c = w15Copy();
+    const killsLbl = this.totalKills === 1 ? c.killsWord : c.killsPlural;
     let bodyHtml = '';
     if (!this.lootCollapsed) {
       if (items.length === 0) {
-        bodyHtml = `<div class="rl-xp-rem">${this.totalKills} kill${this.totalKills === 1 ? '' : 's'} — awaiting drops</div>`;
+        bodyHtml = `<div class="rl-xp-rem">${this.totalKills} ${escapeHtml(killsLbl)} — ${escapeHtml(c.awaitingDrops)}</div>`;
       } else {
         bodyHtml =
           `<div class="rl-loot-grid">` +
@@ -3160,18 +3253,18 @@ export class RuneLitePlugins {
             })
             .join('') +
           `</div>` +
-          `<div class="rl-xp-rem">${this.totalKills} kill${this.totalKills === 1 ? '' : 's'} · Total: <strong style="color:#FFD848">${formatCompactNumber(this.totalLootGp)} gp</strong></div>`;
+          `<div class="rl-xp-rem">${this.totalKills} ${escapeHtml(killsLbl)} · ${escapeHtml(c.totalWord)}: <strong style="color:#FFD848">${formatCompactNumber(this.totalLootGp)} gp</strong></div>`;
       }
     }
 
     const html =
       `<div class="rl-card-hdr">` +
       `<button type="button" class="rl-card-toggle" data-rl-action="toggle-loot" title="${escapeHtml(t('plugins.lootTracker.title'))}">` +
-      `${SVG_CHEST}<span class="rl-tracker-title">${escapeHtml(t('plugins.lootTracker.title'))}</span>` +
+      `${renderHudIcon('lootBag', 13, 'rl-svg-icon')}<span class="rl-tracker-title">${escapeHtml(t('plugins.lootTracker.title'))}</span>` +
       `</button>` +
       `<div class="rl-card-hdr-btns">` +
       `<span class="rl-chip-val">${formatCompactNumber(this.totalLootGp)} gp</span>` +
-      `<button type="button" class="rl-card-reset" data-rl-action="reset-loot" title="${escapeHtml(t('plugins.reset'))}" aria-label="${escapeHtml(t('plugins.reset'))}">↺</button>` +
+      `<button type="button" class="rl-card-reset" data-rl-action="reset-loot" title="${escapeHtml(t('plugins.reset'))}" aria-label="${escapeHtml(t('plugins.reset'))}">${renderHudIcon('reset', 10, 'rl-svg-icon')}</button>` +
       `</div>` +
       `</div>` +
       (bodyHtml ? `<div class="rl-card-body">${bodyHtml}</div>` : '');
@@ -3219,6 +3312,30 @@ export class RuneLitePlugins {
   // =========================================================================
   // SKILL CALCULATOR MODAL RENDERER (ALL 23 SKILLS — FULL RUNELITE PARITY!)
   // =========================================================================
+  private renderSkillCalcMethodIcon(m: SkillCalcMethod): string {
+    if (m.iconItemId) {
+      return (
+        `<span class="rl-sc-icon-slot">` +
+        `<img class="rl-sc-item-icon osrs-crisp" src="${spriteAtlas.getItemIconUrl(m.iconItemId)}" width="24" height="22" alt="" />` +
+        `</span>`
+      );
+    }
+    if (m.iconKind === 'spell') {
+      if (m.iconKey) {
+        return (
+          `<span class="rl-sc-icon-slot">` +
+          `<img class="rl-sc-item-icon osrs-crisp" src="${spriteAtlas.getUiIconUrl(`spell_${m.iconKey}`)}" width="22" height="22" alt="" />` +
+          `</span>`
+        );
+      }
+      return `<span class="rl-sc-icon-slot">${renderUiIcon('spellCombat', 20, 'rl-svg-icon')}</span>`;
+    }
+    if (m.iconKind === 'npc') {
+      return `<span class="rl-sc-icon-slot">${renderHudIcon('npcMonster', 20, 'rl-svg-icon')}</span>`;
+    }
+    return `<span class="rl-sc-icon-slot">${renderSkillIcon(m.iconKey || this.calcSkill, 20, 'rl-svg-icon')}</span>`;
+  }
+
   private renderSkillCalculator(): void {
     if (!this.skillCalcOpen) return;
     const c = w15Copy();
@@ -3228,11 +3345,12 @@ export class RuneLitePlugins {
     bar.className = 'osrs-modal-titlebar';
     const titleSpan = document.createElement('span');
     titleSpan.className = 'rl-hub-title';
-    titleSpan.innerHTML = `${SVG_CALC}<span>${escapeHtml(c.skillCalcTitle)} — ${escapeHtml(tSkill(this.calcSkill) || SKILL_META[this.calcSkill].name)}</span>`;
+    titleSpan.innerHTML = `${renderHudIcon('calc', 14, 'rl-svg-icon')}<span>${escapeHtml(c.skillCalcTitle)} — ${escapeHtml(tSkill(this.calcSkill) || SKILL_META[this.calcSkill].name)}</span>`;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'osrs-close-x';
-    closeBtn.textContent = 'X';
+    closeBtn.setAttribute('aria-label', t('settings.close'));
+    closeBtn.innerHTML = renderHudIcon('close', 11, 'rl-svg-icon');
     closeBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.closeSkillCalculator();
@@ -3243,7 +3361,7 @@ export class RuneLitePlugins {
     const body = document.createElement('div');
     body.className = 'rl-sc-body';
 
-    // 23-skill crisp icon picker grid
+    // 23-skill crisp vector icon picker grid
     const skillGrid = document.createElement('div');
     skillGrid.className = 'rl-sc-skill-grid';
     for (const sid of SKILL_IDS) {
@@ -3252,13 +3370,8 @@ export class RuneLitePlugins {
       btn.dataset.calcSkill = sid;
       btn.className = `rl-sc-skill-btn${this.calcSkill === sid ? ' active' : ''}`;
       btn.title = tSkill(sid) || SKILL_META[sid].name;
-      const img = document.createElement('img');
-      img.className = 'osrs-crisp';
-      img.src = spriteAtlas.getUiIconUrl(`skill_${sid}`);
-      img.width = 18;
-      img.height = 18;
-      img.alt = btn.title;
-      btn.appendChild(img);
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = renderSkillIcon(sid, 20, 'rl-svg-icon');
       btn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.calcSkill = sid;
@@ -3363,7 +3476,7 @@ export class RuneLitePlugins {
         const cbBtn = document.createElement('button');
         cbBtn.type = 'button';
         cbBtn.className = `osrs-stone-btn rl-sub-btn${this.calcCategory === cat ? ' active' : ''}`;
-        cbBtn.textContent = cat === 'All' ? c.allCats : cat;
+        cbBtn.textContent = cat === 'All' ? c.allCats : localizeSkillCalcCategory(cat);
         cbBtn.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
           this.calcCategory = cat;
@@ -3438,9 +3551,11 @@ export class RuneLitePlugins {
       if (pinned) {
         const effXp = pinned.xp * this.calcBonusMult;
         const pAct = xpRem > 0 ? Math.ceil(xpRem / Math.max(0.1, effXp)) : 0;
-        pinSpan.textContent = `${c.pinned}: ${pinned.name} (${formatNumber(pAct)})`;
+        pinSpan.innerHTML =
+          `${renderHudIcon('pin', 11, 'rl-svg-icon')}${this.renderSkillCalcMethodIcon(pinned)}` +
+          `<span>${escapeHtml(c.pinned)}: ${escapeHtml(pinned.name)} (${formatNumber(pAct)})</span>`;
       } else {
-        pinSpan.textContent = '';
+        pinSpan.innerHTML = '';
       }
 
       const q = this.calcSearch.trim().toLowerCase();
@@ -3457,6 +3572,7 @@ export class RuneLitePlugins {
 
       let html =
         `<div class="rl-sc-row hdr">` +
+        `<span></span>` +
         `<span>${escapeHtml(c.colLv)}</span>` +
         `<span>${escapeHtml(c.colMethod)}</span>` +
         `<span class="rl-sc-xp">${escapeHtml(c.colXp)}</span>` +
@@ -3474,8 +3590,9 @@ export class RuneLitePlugins {
           const isPinned = this.calcPinnedMethodId === m.id;
           html +=
             `<div class="rl-sc-row${unlocked ? '' : ' locked'}${isPinned ? ' pinned' : ''}" data-calc-method-id="${escapeHtml(m.id)}">` +
+            `${this.renderSkillCalcMethodIcon(m)}` +
             `<span class="${unlocked ? 'rl-sc-lvl-ok' : 'rl-sc-lvl-lock'}">${m.level}</span>` +
-            `<span class="rl-sc-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</span>` +
+            `<span class="rl-sc-name" title="${escapeHtml(m.name)}">${isPinned ? renderHudIcon('pin', 10, 'rl-svg-icon') + ' ' : ''}${escapeHtml(m.name)}</span>` +
             `<span class="rl-sc-xp">${escapeHtml(xpText)}</span>` +
             `<span class="rl-sc-actions">${formatNumber(actions)}</span>` +
             `</div>`;
@@ -3535,7 +3652,7 @@ export class RuneLitePlugins {
     bar.className = 'osrs-modal-titlebar';
     const titleSpan = document.createElement('span');
     titleSpan.className = 'rl-hub-title';
-    titleSpan.innerHTML = `${SVG_WRENCH}<span>${escapeHtml(t('plugins.title'))} — ${escapeHtml(t('plugins.subtitle'))} (14)</span>`;
+    titleSpan.innerHTML = `${renderHudIcon('plugins', 14, 'rl-svg-icon')}<span>${escapeHtml(t('plugins.title'))} — ${escapeHtml(t('plugins.subtitle'))} (14)</span>`;
 
     const hdrRight = document.createElement('div');
     hdrRight.style.display = 'flex';
@@ -3544,10 +3661,10 @@ export class RuneLitePlugins {
 
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
-    resetBtn.className = 'osrs-stone-btn';
+    resetBtn.className = 'osrs-stone-btn osrs-btn-with-icon';
     resetBtn.style.fontSize = '10px';
     resetBtn.style.padding = '2px 7px';
-    resetBtn.textContent = t('plugins.reset');
+    resetBtn.innerHTML = `${renderHudIcon('reset', 11, 'rl-svg-icon')}<span>${escapeHtml(t('plugins.reset'))}</span>`;
     resetBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.resetDefaults();
@@ -3556,7 +3673,8 @@ export class RuneLitePlugins {
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'osrs-close-x';
-    closeBtn.textContent = 'X';
+    closeBtn.setAttribute('aria-label', t('settings.close'));
+    closeBtn.innerHTML = renderHudIcon('close', 11, 'rl-svg-icon');
     closeBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.closeHub();
@@ -3568,6 +3686,9 @@ export class RuneLitePlugins {
 
     const searchWrap = document.createElement('div');
     searchWrap.className = 'rl-hub-search-row';
+    const searchIcon = document.createElement('span');
+    searchIcon.className = 'osrs-inline-icon-lbl';
+    searchIcon.innerHTML = renderHudIcon('search', 13, 'rl-svg-icon');
     const searchInput = document.createElement('input');
     searchInput.className = 'osrs-input';
     searchInput.type = 'text';
@@ -3578,7 +3699,7 @@ export class RuneLitePlugins {
       this.hubSearch = searchInput.value;
       renderCards();
     });
-    searchWrap.appendChild(searchInput);
+    searchWrap.append(searchIcon, searchInput);
     this.hubModalEl.appendChild(searchWrap);
 
     const listEl = document.createElement('div');
@@ -3591,7 +3712,7 @@ export class RuneLitePlugins {
       btn.dataset.pluginToggle = testId;
       btn.className = `rl-switch${on ? ' on' : ''}`;
       btn.setAttribute('aria-pressed', String(on));
-      btn.textContent = on ? t('plugins.on') : t('plugins.off');
+      btn.textContent = rlOnOff(on);
       btn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         onToggle();
@@ -3604,7 +3725,7 @@ export class RuneLitePlugins {
       btn.type = 'button';
       btn.dataset.pluginSub = testId;
       btn.className = `osrs-stone-btn rl-sub-btn${on ? ' active' : ''}`;
-      btn.textContent = `${label}: ${on ? t('plugins.on') : t('plugins.off')}`;
+      btn.textContent = `${label}: ${rlOnOff(on)}`;
       btn.title = label;
       btn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
@@ -3648,8 +3769,8 @@ export class RuneLitePlugins {
           );
           const rst = document.createElement('button');
           rst.type = 'button';
-          rst.className = 'osrs-stone-btn rl-sub-btn';
-          rst.textContent = `${t('plugins.reset')} XP`;
+          rst.className = 'osrs-stone-btn osrs-btn-with-icon rl-sub-btn';
+          rst.innerHTML = `${renderHudIcon('reset', 11, 'rl-svg-icon')}<span>${escapeHtml(t('plugins.reset'))} XP</span>`;
           rst.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.resetXpTracker();
@@ -3662,7 +3783,7 @@ export class RuneLitePlugins {
         group: 'core',
         name: c.timersTitle,
         desc: c.timersDesc,
-        icon: SVG_HOURGLASS,
+        icon: renderHudIcon('clock', 15, 'rl-svg-icon'),
         enabled: () => this.settings.boostsTimers,
         toggle: () => this.updateSettings({ boostsTimers: !this.settings.boostsTimers }),
       },
@@ -3671,15 +3792,15 @@ export class RuneLitePlugins {
         group: 'core',
         name: c.skillCalcTitle,
         desc: c.skillCalcDesc,
-        icon: SVG_CALC,
+        icon: renderHudIcon('calc', 15, 'rl-svg-icon'),
         enabled: () => this.settings.skillCalculator,
         toggle: () => this.updateSettings({ skillCalculator: !this.settings.skillCalculator }),
         buildExtras: (el) => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'osrs-stone-btn green rl-sub-btn';
+          btn.className = 'osrs-stone-btn osrs-btn-with-icon green rl-sub-btn';
           btn.dataset.hubOpenSkillCalc = 'true';
-          btn.textContent = c.openCalc;
+          btn.innerHTML = `${renderHudIcon('calc', 12, 'rl-svg-icon')}<span>${escapeHtml(c.openCalc)}</span>`;
           btn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.openSkillCalculator();
@@ -3692,7 +3813,7 @@ export class RuneLitePlugins {
         group: 'core',
         name: c.shortestPathTitle,
         desc: c.shortestPathDesc,
-        icon: SVG_ROUTE,
+        icon: renderHudIcon('pathRoute', 15, 'rl-svg-icon'),
         enabled: () => this.settings.shortestPath,
         toggle: () => this.updateSettings({ shortestPath: !this.settings.shortestPath }),
         buildExtras: (el) => {
@@ -3726,8 +3847,8 @@ export class RuneLitePlugins {
           }
           const goBtn = document.createElement('button');
           goBtn.type = 'button';
-          goBtn.className = 'osrs-stone-btn green rl-sub-btn';
-          goBtn.textContent = c.go;
+          goBtn.className = 'osrs-stone-btn osrs-btn-with-icon green rl-sub-btn';
+          goBtn.innerHTML = `${renderHudIcon('pathRoute', 11, 'rl-svg-icon')}<span>${escapeHtml(c.go)}</span>`;
           goBtn.addEventListener('click', () => {
             if (sel.value === '__active_quest__' && activeStep) {
               this.cb.onSfx?.('ui_click');
@@ -3748,8 +3869,8 @@ export class RuneLitePlugins {
           });
           const clrBtn = document.createElement('button');
           clrBtn.type = 'button';
-          clrBtn.className = 'osrs-stone-btn rl-sub-btn';
-          clrBtn.textContent = c.clearPath;
+          clrBtn.className = 'osrs-stone-btn osrs-btn-with-icon rl-sub-btn';
+          clrBtn.innerHTML = `${renderHudIcon('close', 10, 'rl-svg-icon')}<span>${escapeHtml(c.clearPath)}</span>`;
           clrBtn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.clearShortestPath();
@@ -3797,7 +3918,7 @@ export class RuneLitePlugins {
         group: 'core',
         name: c.groundMarkersTitle,
         desc: c.groundMarkersDesc,
-        icon: SVG_MARKER,
+        icon: renderHudIcon('pinMarker', 15, 'rl-svg-icon'),
         enabled: () => this.settings.groundMarkers,
         toggle: () => this.updateSettings({ groundMarkers: !this.settings.groundMarkers }),
         buildExtras: (el) => {
@@ -3856,8 +3977,8 @@ export class RuneLitePlugins {
 
           const expBtn = document.createElement('button');
           expBtn.type = 'button';
-          expBtn.className = 'osrs-stone-btn rl-sub-btn';
-          expBtn.textContent = `${c.exportJson} (${this.groundMarkers.length})`;
+          expBtn.className = 'osrs-stone-btn osrs-btn-with-icon rl-sub-btn';
+          expBtn.innerHTML = `${renderHudIcon('exportIcon', 11, 'rl-svg-icon')}<span>${escapeHtml(c.exportJson)} (${this.groundMarkers.length})</span>`;
           expBtn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             const json = this.exportGroundMarkersJson();
@@ -3868,11 +3989,11 @@ export class RuneLitePlugins {
           });
           const impBtn = document.createElement('button');
           impBtn.type = 'button';
-          impBtn.className = 'osrs-stone-btn rl-sub-btn';
-          impBtn.textContent = c.importJson;
+          impBtn.className = 'osrs-stone-btn osrs-btn-with-icon rl-sub-btn';
+          impBtn.innerHTML = `${renderHudIcon('importIcon', 11, 'rl-svg-icon')}<span>${escapeHtml(c.importJson)}</span>`;
           impBtn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
-            const raw = window.prompt('Paste Ground Markers JSON:', this.exportGroundMarkersJson());
+            const raw = window.prompt(c.pasteMarkersJson, this.exportGroundMarkersJson());
             if (!raw) return;
             const res = this.importGroundMarkersJson(raw);
             if (res.ok) {
@@ -3881,8 +4002,8 @@ export class RuneLitePlugins {
           });
           const clrBtn = document.createElement('button');
           clrBtn.type = 'button';
-          clrBtn.className = 'osrs-stone-btn rl-sub-btn';
-          clrBtn.textContent = c.clearMarkers;
+          clrBtn.className = 'osrs-stone-btn osrs-btn-with-icon rl-sub-btn';
+          clrBtn.innerHTML = `${renderHudIcon('trash', 11, 'rl-svg-icon')}<span>${escapeHtml(c.clearMarkers)}</span>`;
           clrBtn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.clearGroundMarkers();
@@ -3895,7 +4016,7 @@ export class RuneLitePlugins {
         group: 'core',
         name: c.examineTitle,
         desc: c.examineDesc,
-        icon: SVG_MAGNIFIER,
+        icon: renderHudIcon('search', 15, 'rl-svg-icon'),
         enabled: () => this.settings.examine,
         toggle: () => this.updateSettings({ examine: !this.settings.examine }),
         buildExtras: (el) => {
@@ -3918,7 +4039,7 @@ export class RuneLitePlugins {
         group: 'core',
         name: c.bossTimerTitle,
         desc: c.bossTimerDesc,
-        icon: SVG_BOSS_CROWN,
+        icon: renderHudIcon('skull', 15, 'rl-svg-icon'),
         enabled: () => this.settings.bossTimer,
         toggle: () => this.updateSettings({ bossTimer: !this.settings.bossTimer }),
         buildExtras: (el) => {
@@ -3935,15 +4056,15 @@ export class RuneLitePlugins {
         group: 'core',
         name: c.questHelperTitle,
         desc: c.questHelperDesc,
-        icon: SVG_QUEST_SCROLL,
+        icon: renderHudIcon('questStar', 15, 'rl-svg-icon'),
         enabled: () => this.settings.questHelper,
         toggle: () => this.updateSettings({ questHelper: !this.settings.questHelper }),
         buildExtras: (el) => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'osrs-stone-btn green rl-sub-btn';
+          btn.className = 'osrs-stone-btn osrs-btn-with-icon green rl-sub-btn';
           btn.dataset.hubOpenQuestHelper = 'true';
-          btn.textContent = c.openHelper;
+          btn.innerHTML = `${renderHudIcon('questStar', 12, 'rl-svg-icon')}<span>${escapeHtml(c.openHelper)}</span>`;
           btn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.openQuestHelper();
@@ -4021,14 +4142,14 @@ export class RuneLitePlugins {
         group: 'util',
         name: t('plugins.lootTracker.title'),
         desc: t('plugins.lootTracker.desc'),
-        icon: SVG_CHEST,
+        icon: renderHudIcon('lootBag', 15, 'rl-svg-icon'),
         enabled: () => this.settings.lootTracker,
         toggle: () => this.updateSettings({ lootTracker: !this.settings.lootTracker }),
         buildExtras: (el) => {
           const rst = document.createElement('button');
           rst.type = 'button';
-          rst.className = 'osrs-stone-btn rl-sub-btn';
-          rst.textContent = `${t('plugins.reset')} (${this.totalKills})`;
+          rst.className = 'osrs-stone-btn osrs-btn-with-icon rl-sub-btn';
+          rst.innerHTML = `${renderHudIcon('reset', 11, 'rl-svg-icon')}<span>${escapeHtml(t('plugins.reset'))} (${this.totalKills})</span>`;
           rst.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.resetLootTracker();
@@ -4042,7 +4163,7 @@ export class RuneLitePlugins {
         group: 'util',
         name: t('plugins.entityHider.title'),
         desc: t('plugins.entityHider.desc'),
-        icon: SVG_EYE_OFF,
+        icon: renderHudIcon('eyeOff', 15, 'rl-svg-icon'),
         enabled: () => this.settings.entityHider,
         toggle: () => {
           const nextOn = !this.settings.entityHider;
@@ -4095,9 +4216,9 @@ export class RuneLitePlugins {
             lbl.textContent = `${t('plugins.distantHorizons.distance')}: ${this.settings.distantHorizonsDistance}m`;
             const range = document.createElement('input');
             range.type = 'range';
-            range.min = '140';
-            range.max = '260';
-            range.step = '10';
+            range.min = '240';
+            range.max = '960';
+            range.step = '40';
             range.value = `${this.settings.distantHorizonsDistance}`;
             range.dataset.pluginRange = 'distantHorizonsDistance';
             range.addEventListener('input', () => {

@@ -107,6 +107,7 @@ export interface SelfVitalsDelta {
   spectator?: boolean;
   flyY?: number;
   flySpeed?: number;
+  frozen?: boolean;
 }
 
 export type TickFrameSource = 'full' | 'self' | 'sector';
@@ -1608,7 +1609,7 @@ export type C2SMessage =
   | { t: 'music_unlock'; trackId: string }
   | { t: 'meta_req'; ids: number[] }
   | { t: 'command'; text: string }
-  | { t: 'toggle_spectator'; enabled?: boolean }
+  | { t: 'toggle_spectator'; enabled?: boolean; x?: number; z?: number; plane?: Plane }
   | { t: 'spectator_move'; x: number; z: number; plane?: Plane; flyY?: number; facing?: number }
   | { t: 'spectator_speed'; speed: number };
 
@@ -1670,6 +1671,18 @@ export interface FullPlayerSyncPayload {
   spectator?: boolean;
   flyY?: number;
   flySpeed?: number;
+  frozen?: boolean;
+}
+
+export interface ServerBonusEvent {
+  id: string;
+  kind: 'xp_boost' | 'drop_rate' | 'gold_boost';
+  label: string;
+  multiplier: number;
+  skill?: SkillId | 'all';
+  startedAt: number;
+  endsAt: number;
+  createdBy: string;
 }
 
 export type S2CMessage =
@@ -1709,4 +1722,12 @@ export type S2CMessage =
   | { t: 'makeover_salon_open'; mode: 'hair' | 'clothes' | 'makeover'; costGp: number; appearance: PlayerAppearance }
   | { t: 'modal_close' }
   | { t: 'spectator_state'; spectator: boolean; flyY: number; flySpeed: number; plane: Plane; x: number; z: number }
+  | {
+      t: 'admin_fx';
+      kind: 'clear_chat' | 'title_banner' | 'events_sync' | 'frozen_state';
+      title?: string;
+      subtitle?: string;
+      events?: ServerBonusEvent[];
+      frozen?: boolean;
+    }
   | { t: 'logout_ok' };

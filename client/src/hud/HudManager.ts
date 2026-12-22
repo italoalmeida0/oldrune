@@ -21,9 +21,9 @@ import {
 import { getItem } from '../../../shared/items.js';
 import { totalXp } from '../../../shared/skills.js';
 import { getZoneAt, WorldMapData } from '../../../shared/worldMap.js';
-import { onLangChange, t } from '../i18n/index.js';
+import { getLang, onLangChange, t, tSkill } from '../i18n/index.js';
 import { AccountSecurityModal } from './AccountSecurityModal.js';
-import { AdminPanelModal } from './AdminPanelModal.js';
+import { AdminPanelModal, type ServerBonusEvent } from './AdminPanelModal.js';
 import { ChatboxHud } from './ChatboxHud.js';
 import { ContextMenu } from './ContextMenu.js';
 import { ControlPanel } from './ControlPanel.js';
@@ -33,7 +33,7 @@ import {
   AuthResponse,
   ContextMenuOption,
   DEFAULT_HUD_SETTINGS,
-  EYE_OFF_SPECTATOR_SVG,
+  escapeHtml,
   HoverTargetInfo,
   HudAudioSnapshot,
   HudCallbacks,
@@ -51,6 +51,7 @@ import { ModalsHud } from './ModalsHud.js';
 import { spriteAtlas } from './spriteAtlas.js';
 import { getUiMode, isMobileMode, onUiModeChange, setUiMode, type UiMode } from './uiMode.js';
 import { WorldMapModal } from './WorldMapModal.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 
 const SETTINGS_STORAGE_KEY = 'open_oldrune_hud_settings_v1';
 const LEGACY_SETTINGS_STORAGE_KEY = 'gielinor2007_hud_settings_v1';
@@ -161,6 +162,13 @@ export class HudManager {
   private readonly worldPrepTextEl: HTMLSpanElement;
   private worldPrepKey: 'worldPrep' | 'finishingWorld' | 'custom' | null = null;
   private readonly spectatorBannerEl: HTMLDivElement;
+  private readonly frozenBannerEl: HTMLDivElement;
+  private readonly serverTitleBannerEl: HTMLDivElement;
+  private readonly bonusEventsEl: HTMLDivElement;
+  private serverTitleHideTimer: ReturnType<typeof setTimeout> | null = null;
+  private bonusEventsTickId: ReturnType<typeof setInterval> | null = null;
+  private activeBonusEvents: ServerBonusEvent[] = [];
+  private isFrozen = false;
 
   private settings: HudSettings;
   private playerState: FullPlayerSyncPayload | null = null;
@@ -233,6 +241,26 @@ export class HudManager {
     this.spectatorBannerEl.setAttribute('role', 'status');
     this.fixedFrame.appendChild(this.spectatorBannerEl);
 
+    // Live Non-Intrusive Timed Server Bonus Events HUD Pill (2x XP / 2x Drops / 2x GP countdown!)
+    this.bonusEventsEl = document.createElement('div');
+    this.bonusEventsEl.className = 'osrs-bonus-events-bar hidden';
+    this.bonusEventsEl.dataset.bonusEventsBar = 'true';
+    this.fixedFrame.appendChild(this.bonusEventsEl);
+
+    // Crisp Cyan [FROZEN] Victim HUD Pill (when frozen by an administrator!)
+    this.frozenBannerEl = document.createElement('div');
+    this.frozenBannerEl.className = 'osrs-frozen-banner hidden';
+    this.frozenBannerEl.dataset.frozenBanner = 'true';
+    this.frozenBannerEl.setAttribute('role', 'status');
+    this.fixedFrame.appendChild(this.frozenBannerEl);
+
+    // Gilded Spigot /title Server Broadcast Banner (auto-fades after 6s, click to dismiss)
+    this.serverTitleBannerEl = document.createElement('div');
+    this.serverTitleBannerEl.className = 'osrs-server-title-banner hidden';
+    this.serverTitleBannerEl.dataset.serverTitleBanner = 'true';
+    this.serverTitleBannerEl.addEventListener('click', () => this.hideServerTitleBanner());
+    this.fixedFrame.appendChild(this.serverTitleBannerEl);
+
     this.shell.appendChild(this.fixedFrame);
     this.root.appendChild(this.shell);
 
@@ -275,9 +303,15 @@ export class HudManager {
           this.plugins.setPoisonedUntil(0);
           this.cb.onSend({ t: 'inv_use', slot, action: 'Drink' });
         } else {
+          const lang = getLang();
           this.chatbox.pushMessage({
             channel: 'game',
-            text: 'You have no antipoison potion in your inventory to cure your poison.',
+            text:
+              lang === 'pt-BR'
+                ? 'Você não tem uma poção antiveneno na mochila para curar o veneno.'
+                : lang === 'es'
+                  ? 'No tienes una poción antiveneno en tu inventario para curar el veneno.'
+                  : 'You have no antipoison potion in your inventory to cure your poison.',
             ts: Date.now(),
           });
         }
@@ -576,6 +610,12 @@ export class HudManager {
       if (this.spectatorState.spectator) {
         this.renderSpectatorBanner();
       }
+      if (this.activeBonusEvents.length > 0) {
+        this.renderBonusEventsBar();
+      }
+      if (this.isFrozen) {
+        this.renderFrozenBanner();
+      }
     });
     if (isMobileMode()) {
       this.controlPanel.setCollapsed(true);
@@ -729,6 +769,105 @@ export class HudManager {
     this.worldPrepPill.classList.remove('hidden');
   }
 
+  showServerTitleBanner(title: string, subtitle = ''): void {
+    if (this.serverTitleHideTimer) {
+      clearTimeout(this.serverTitleHideTimer);
+      this.serverTitleHideTimer = null;
+    }
+    this.serverTitleBannerEl.innerHTML =
+      `<div class="osrs-server-title-hdr">${renderHudIcon('crown', 16, 'osrs-hud-svg')}<span>${escapeHtml(title)}</span></div>` +
+      (subtitle ? `<div class="osrs-server-title-sub">${escapeHtml(subtitle)}</div>` : '');
+    this.serverTitleBannerEl.classList.remove('hidden', 'fading');
+    this.serverTitleHideTimer = setTimeout(() => {
+      this.serverTitleBannerEl.classList.add('fading');
+      this.serverTitleHideTimer = setTimeout(() => {
+        this.hideServerTitleBanner();
+      }, 450);
+    }, 5600);
+  }
+
+  hideServerTitleBanner(): void {
+    if (this.serverTitleHideTimer) {
+      clearTimeout(this.serverTitleHideTimer);
+      this.serverTitleHideTimer = null;
+    }
+    this.serverTitleBannerEl.classList.add('hidden');
+    this.serverTitleBannerEl.classList.remove('fading');
+  }
+
+  setActiveBonusEvents(events: readonly ServerBonusEvent[]): void {
+    const now = Date.now();
+    this.activeBonusEvents = events.filter((ev) => ev && (ev.endsAt === 0 || ev.endsAt > now));
+    this.adminPanel.setActiveEvents(this.activeBonusEvents);
+    this.renderBonusEventsBar();
+    if (this.activeBonusEvents.length > 0 && !this.bonusEventsTickId) {
+      this.bonusEventsTickId = setInterval(() => this.renderBonusEventsBar(), 1000);
+    } else if (this.activeBonusEvents.length === 0 && this.bonusEventsTickId) {
+      clearInterval(this.bonusEventsTickId);
+      this.bonusEventsTickId = null;
+    }
+  }
+
+  private renderBonusEventsBar(): void {
+    const now = Date.now();
+    const live = this.activeBonusEvents.filter((ev) => ev.endsAt === 0 || ev.endsAt > now);
+    if (live.length !== this.activeBonusEvents.length) {
+      this.activeBonusEvents = live;
+      this.adminPanel.setActiveEvents(live);
+    }
+    if (!this.inWorld || live.length === 0) {
+      this.bonusEventsEl.classList.add('hidden');
+      this.bonusEventsEl.innerHTML = '';
+      if (live.length === 0 && this.bonusEventsTickId) {
+        clearInterval(this.bonusEventsTickId);
+        this.bonusEventsTickId = null;
+      }
+      return;
+    }
+    const lang = getLang();
+    const pills = live.map((ev) => {
+      const kindIcon =
+        ev.kind === 'drop_rate'
+          ? renderHudIcon('lootBag', 12, 'osrs-hud-svg')
+          : ev.kind === 'gold_boost'
+            ? renderHudIcon('priceCheck', 12, 'osrs-hud-svg')
+            : renderHudIcon('questStar', 12, 'osrs-hud-svg');
+      const kindLabel =
+        ev.kind === 'xp_boost'
+          ? ev.skill && ev.skill !== 'all'
+            ? `${tSkill(ev.skill) || ev.skill} XP`
+            : 'XP'
+          : ev.kind === 'drop_rate'
+            ? lang === 'pt-BR'
+              ? 'Drops'
+              : lang === 'es'
+                ? 'Botín'
+                : 'Drops'
+            : lang === 'pt-BR'
+              ? 'Ouro'
+              : lang === 'es'
+                ? 'Oro'
+                : 'GP';
+      let remStr = '';
+      if (ev.endsAt > 0) {
+        const sec = Math.max(0, Math.ceil((ev.endsAt - now) / 1000));
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+        remStr = h > 0 ? ` · ${h}:${pad(m)}:${pad(s)}` : ` · ${pad(m)}:${pad(s)}`;
+      }
+      const cls = `osrs-bonus-pill kind-${ev.kind}`;
+      return (
+        `<span class="${cls}" title="${escapeHtml(ev.label || `${ev.multiplier}x ${kindLabel}`)}">` +
+        `${kindIcon}<span>${ev.multiplier}x ${escapeHtml(kindLabel)}${remStr}</span></span>`
+      );
+    });
+    this.bonusEventsEl.classList.toggle('below-spectator', this.spectatorState.spectator);
+    this.bonusEventsEl.innerHTML = pills.join('');
+    this.bonusEventsEl.classList.remove('hidden');
+  }
+
   showLoginScreen(
     mode: 'landing' | 'login' | 'register' | 'forgot' | 'reset' = 'landing',
     message = ''
@@ -750,6 +889,9 @@ export class HudManager {
     this.worldMap.close();
     this.contextMenu.close();
     this.chatbox.clearOverlays();
+    this.hideServerTitleBanner();
+    this.setActiveBonusEvents([]);
+    this.setFrozenState(false);
     this.loginScreen.showLogin(mode, message);
     this.applyLayoutMode();
   }
@@ -765,6 +907,32 @@ export class HudManager {
     if (!isAdmin && this.adminPanel.isOpen()) {
       this.adminPanel.close();
     }
+  }
+
+  setFrozenState(frozen: boolean): void {
+    const next = Boolean(frozen);
+    if (this.isFrozen === next && next === !this.frozenBannerEl.classList.contains('hidden')) {
+      return;
+    }
+    this.isFrozen = next;
+    this.renderFrozenBanner();
+  }
+
+  private renderFrozenBanner(): void {
+    if (!this.isFrozen) {
+      this.frozenBannerEl.classList.add('hidden');
+      this.frozenBannerEl.innerHTML = '';
+      return;
+    }
+    const lang = getLang();
+    const label =
+      lang === 'pt-BR'
+        ? 'CONGELADO — Movimento bloqueado por um administrador'
+        : lang === 'es'
+          ? 'CONGELADO — Movimiento bloqueado por un administrador'
+          : 'FROZEN — Movement locked by an administrator';
+    this.frozenBannerEl.innerHTML = `${renderHudIcon('lock', 13, 'osrs-hud-svg')}<span>${escapeHtml(label)}</span>`;
+    this.frozenBannerEl.classList.remove('hidden');
   }
 
   getSpectatorState(): SpectatorHudState {
@@ -788,6 +956,7 @@ export class HudManager {
     this.adminPanel.setSpectatorActive(next.spectator);
     if (next.spectator !== prev.spectator) {
       this.syncTutorialRawMode();
+      this.renderBonusEventsBar();
     }
     if (!changed && next.spectator === !this.spectatorBannerEl.classList.contains('hidden')) {
       return;
@@ -810,13 +979,13 @@ export class HudManager {
 
     const badge = document.createElement('div');
     badge.className = 'osrs-spectator-badge osrs-b12 osrs-shadow';
-    badge.innerHTML = `${EYE_OFF_SPECTATOR_SVG}<span>${t('spectator.badge')}</span>`;
+    badge.innerHTML = `${renderHudIcon('eyeOff', 13, 'osrs-hud-svg')}<span>${escapeHtml(t('spectator.badge'))}</span>`;
 
     const exitBtn = document.createElement('button');
     exitBtn.type = 'button';
     exitBtn.dataset.spectatorExit = 'true';
-    exitBtn.className = 'osrs-stone-btn red osrs-spectator-exit-btn';
-    exitBtn.textContent = t('spectator.exit');
+    exitBtn.className = 'osrs-stone-btn osrs-btn-with-icon red osrs-spectator-exit-btn';
+    exitBtn.innerHTML = `${renderHudIcon('landDown', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('spectator.exit'))}</span>`;
     exitBtn.title = t('spectator.controlsHint');
     exitBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
@@ -831,8 +1000,8 @@ export class HudManager {
     const speedGroup = document.createElement('div');
     speedGroup.className = 'osrs-spectator-pill-group';
     const speedLbl = document.createElement('span');
-    speedLbl.className = 'osrs-p11 osrs-shadow osrs-spectator-lbl';
-    speedLbl.textContent = t('spectator.speed', { speed: this.spectatorState.flySpeed });
+    speedLbl.className = 'osrs-p11 osrs-shadow osrs-spectator-lbl osrs-inline-icon-lbl';
+    speedLbl.innerHTML = `${renderHudIcon('wings', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('spectator.speed', { speed: this.spectatorState.flySpeed }))}</span>`;
     speedGroup.appendChild(speedLbl);
     for (const sp of [1, 2, 3, 4, 5]) {
       const b = document.createElement('button');
@@ -851,8 +1020,8 @@ export class HudManager {
     const planeGroup = document.createElement('div');
     planeGroup.className = 'osrs-spectator-pill-group';
     const planeLbl = document.createElement('span');
-    planeLbl.className = 'osrs-p11 osrs-shadow osrs-spectator-lbl';
-    planeLbl.textContent = t('spectator.plane', { plane: this.spectatorState.plane });
+    planeLbl.className = 'osrs-p11 osrs-shadow osrs-spectator-lbl osrs-inline-icon-lbl';
+    planeLbl.innerHTML = `${renderHudIcon('stairs', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('spectator.plane', { plane: this.spectatorState.plane }))}</span>`;
     planeGroup.appendChild(planeLbl);
     for (const pl of [0, 1, 2] as Plane[]) {
       const b = document.createElement('button');
@@ -889,7 +1058,7 @@ export class HudManager {
     this.modals.closeModal(false);
     this.accountSecurity.close();
     this.plugins.closeHub();
-    this.adminPanel.open('players');
+    this.adminPanel.open('vault');
   }
 
   /**
@@ -983,6 +1152,7 @@ export class HudManager {
     this.loginScreen.hide();
     this.shell.classList.remove('hidden');
     this.applyLayoutMode();
+    this.renderBonusEventsBar();
 
     // Auto-open Tutorial Island Character Makeover on step 0 / needsMakeover!
     if (this.playerState && (this.playerState.needsMakeover || this.playerState.tutorialStep === 0)) {
@@ -1048,6 +1218,10 @@ export class HudManager {
     this.playerState = { ...state };
     if (state.isAdmin !== undefined) {
       this.setIsAdmin(Boolean(state.isAdmin));
+    }
+    const maybeFrozen = (state as unknown as { frozen?: boolean }).frozen;
+    if (maybeFrozen !== undefined) {
+      this.setFrozenState(Boolean(maybeFrozen));
     }
     if (state.spectator !== undefined || state.flyY !== undefined || state.flySpeed !== undefined) {
       this.setSpectatorState({
@@ -1347,9 +1521,15 @@ export class HudManager {
         this.showLoginScreen('landing', t('login.loggedOut'));
         break;
       default: {
-        // Gracefully handle batched public chat frames (10k-player sector pub/sub batch!)
+        // Gracefully handle batched public chat frames & Wave 16D/16E Spigot admin_fx events
         const raw = msg as unknown as {
           t?: string;
+          kind?: string;
+          title?: string;
+          subtitle?: string;
+          message?: string;
+          frozen?: boolean;
+          events?: readonly ServerBonusEvent[];
           items?: readonly {
             from: string;
             fromPlayerId?: number;
@@ -1359,6 +1539,18 @@ export class HudManager {
             channel?: HudChatEvent['channel'];
           }[];
         };
+        if (raw.t === 'admin_fx') {
+          if (raw.kind === 'title_banner' && raw.title) {
+            this.showServerTitleBanner(raw.title, raw.subtitle ?? '');
+          } else if (raw.kind === 'clear_chat') {
+            this.chatbox.clearPublicChat(raw.message);
+          } else if (raw.kind === 'events_sync' && Array.isArray(raw.events)) {
+            this.setActiveBonusEvents(raw.events);
+          } else if (raw.kind === 'frozen_state') {
+            this.setFrozenState(Boolean(raw.frozen));
+          }
+          break;
+        }
         if (raw.t === 'public_chat_batch' && Array.isArray(raw.items) && raw.items.length > 0) {
           const nowTs = Date.now();
           const filtered: HudChatEvent[] = [];
@@ -1681,6 +1873,11 @@ export class HudManager {
   }
 
   destroy(): void {
+    this.hideServerTitleBanner();
+    if (this.bonusEventsTickId) {
+      clearInterval(this.bonusEventsTickId);
+      this.bonusEventsTickId = null;
+    }
     this.unsubUiMode();
     this.unsubLang();
     window.removeEventListener('resize', this.resizeHandler);

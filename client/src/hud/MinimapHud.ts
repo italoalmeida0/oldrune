@@ -17,9 +17,8 @@ import { NPC_SPAWNS } from '../../../shared/npcs.js';
 import { QUESTS } from '../../../shared/quests.js';
 import { SKILL_META, skillIdFromIndex } from '../../../shared/skills.js';
 import type { XpDropEvent } from '../../../shared/types.js';
-import { onLangChange, t, tSkill } from '../i18n/index.js';
+import { getLang, onLangChange, t, tSkill } from '../i18n/index.js';
 import {
-  GOLD_CROWN_SVG,
   type ContextMenuOption,
   type GroundMarkerDef,
   type HoverTargetInfo,
@@ -27,6 +26,7 @@ import {
   type QuestBeaconTarget,
   type TelemetrySnapshot,
 } from './hudTypes.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import { drawMapFacilityIcon, MapFacilityKind, spriteAtlas } from './spriteAtlas.js';
 
 export interface MinimapCallbacks {
@@ -192,11 +192,59 @@ export class MinimapHud {
     const ring = document.createElement('div');
     ring.className = 'osrs-minimap-ring';
 
+    const mmCopy = () => {
+      const l = getLang();
+      if (l === 'pt-BR') {
+        return {
+          clickWalk: 'Clique para andar',
+          lookNorth: 'Olhar Norte',
+          toggleXp: 'Alternar XP e contador',
+          totalXp: 'XP Total:',
+          hp: 'Pontos de Vida',
+          prayerTip: 'Clique para Orações Rápidas (Botão direito para configurar)',
+          runTip: 'Clique para alternar Correr / Andar',
+          specTip: 'Clique para alternar Ataque Especial',
+          multiCombat: 'Zona de Combate Múltiplo',
+          pkSkulled: 'Caveira PK — Você perderá todos os itens ao morrer (exceto 1 com Protect Item)',
+          online: ' online',
+        };
+      }
+      if (l === 'es') {
+        return {
+          clickWalk: 'Haz clic para caminar',
+          lookNorth: 'Mirar al Norte',
+          toggleXp: 'Alternar XP y contador',
+          totalXp: 'XP Total:',
+          hp: 'Puntos de Vida',
+          prayerTip: 'Clic para Oraciones Rápidas (Clic derecho para configurar)',
+          runTip: 'Clic para alternar Correr / Caminar',
+          specTip: 'Clic para alternar Ataque Especial',
+          multiCombat: 'Zona de Combate Múltiple',
+          pkSkulled: 'Calavera PK — Perderás todos los objetos al morir (excepto 1 con Protect Item)',
+          online: ' en línea',
+        };
+      }
+      return {
+        clickWalk: 'Click to walk',
+        lookNorth: 'Look North',
+        toggleXp: 'Toggle XP Drops & Counter',
+        totalXp: 'Total XP:',
+        hp: 'Hitpoints',
+        prayerTip: 'Click to toggle Quick-Prayers (Right-click to Setup)',
+        runTip: 'Click to toggle Run / Walk',
+        specTip: 'Click to toggle Special Attack',
+        multiCombat: 'Multi-way Combat Zone',
+        pkSkulled: 'PK Skulled — You will lose all items on death (except 1 with Protect Item)',
+        online: ' online',
+      };
+    };
+    const initCopy = mmCopy();
+
     this.mapCanvas = document.createElement('canvas');
     this.mapCanvas.width = MINIMAP_DIA;
     this.mapCanvas.height = MINIMAP_DIA;
     this.mapCanvas.className = 'osrs-minimap-canvas osrs-crisp';
-    this.mapCanvas.title = 'Click to walk';
+    this.mapCanvas.title = initCopy.clickWalk;
     this.mapCanvas.addEventListener('click', (e) => this.handleMinimapClick(e));
     this.mapCtx = this.mapCanvas.getContext('2d');
     ring.appendChild(this.mapCanvas);
@@ -206,7 +254,7 @@ export class MinimapHud {
     const compassBtn = document.createElement('button');
     compassBtn.type = 'button';
     compassBtn.className = 'osrs-compass-orb';
-    compassBtn.title = 'Look North';
+    compassBtn.title = initCopy.lookNorth;
     this.compassCanvas = document.createElement('canvas');
     this.compassCanvas.width = 30;
     this.compassCanvas.height = 30;
@@ -236,7 +284,7 @@ export class MinimapHud {
     this.xpOrbEl = document.createElement('button');
     this.xpOrbEl.type = 'button';
     this.xpOrbEl.className = 'osrs-xp-orb active';
-    this.xpOrbEl.title = 'Toggle XP Drops & Counter';
+    this.xpOrbEl.title = initCopy.toggleXp;
     this.xpIconImg = document.createElement('img');
     this.xpIconImg.className = 'osrs-crisp';
     this.xpIconImg.style.width = '22px';
@@ -254,10 +302,14 @@ export class MinimapHud {
     this.xpOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
     this.xpOrbEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      const lang = getLang();
+      const xpDropsLbl = lang === 'pt-BR' ? 'XP flutuante' : lang === 'es' ? 'XP flotante' : 'XP drops';
+      const sessXpLbl = lang === 'pt-BR' ? 'XP da Sessão' : lang === 'es' ? 'XP de Sesión' : 'Session XP';
       this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
         {
           verb: this.xpTrackerVisible ? 'Hide' : 'Show',
-          targetName: 'XP drops',
+          targetName: xpDropsLbl,
+          targetKind: 'none',
           onSelect: () => {
             this.xpTrackerVisible = !this.xpTrackerVisible;
             this.xpOrbEl.classList.toggle('active', this.xpTrackerVisible);
@@ -266,7 +318,8 @@ export class MinimapHud {
         },
         {
           verb: 'Reset',
-          targetName: 'Session XP',
+          targetName: sessXpLbl,
+          targetKind: 'none',
           onSelect: () => {
             this.sessionXpVal = 0;
             this.xpSessionSpan.textContent = '';
@@ -277,10 +330,14 @@ export class MinimapHud {
     this.root.appendChild(this.xpOrbEl);
 
     // 4. World Map Globe Orb (Bottom-Right)
+    const getWorldMapLabel = () => {
+      const lang = getLang();
+      return lang === 'pt-BR' ? 'Mapa-Múndi' : lang === 'es' ? 'Mapa Mundial' : 'World Map';
+    };
     const worldMapBtn = document.createElement('button');
     worldMapBtn.type = 'button';
     worldMapBtn.className = 'osrs-worldmap-orb';
-    worldMapBtn.title = `${t('hud.worldMap')} (M)`;
+    worldMapBtn.title = `${getWorldMapLabel()} (M)`;
     this.worldMapIconImg = document.createElement('img');
     this.worldMapIconImg.className = 'osrs-crisp';
     this.worldMapIconImg.style.width = '24px';
@@ -291,13 +348,13 @@ export class MinimapHud {
       this.cb.onOpenWorldMap();
     });
     worldMapBtn.addEventListener('mouseenter', () =>
-      this.cb.onHoverChange?.({ verb: 'Open', targetName: 'World Map', targetKind: 'none' })
+      this.cb.onHoverChange?.({ verb: 'Open', targetName: getWorldMapLabel(), targetKind: 'none' })
     );
     worldMapBtn.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
     worldMapBtn.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
-        { verb: 'Open', targetName: 'World Map', onSelect: () => this.cb.onOpenWorldMap() },
+        { verb: 'Open', targetName: getWorldMapLabel(), targetKind: 'none', onSelect: () => this.cb.onOpenWorldMap() },
       ]);
     });
     this.root.appendChild(worldMapBtn);
@@ -342,7 +399,7 @@ export class MinimapHud {
       return { pill, fill, val, img };
     };
 
-    const hp = mkOrb('orb-hp', '#B81D1D', 'Hitpoints', () => {
+    const hp = mkOrb('orb-hp', '#B81D1D', initCopy.hp, () => {
       if (this.isPoisoned) this.cb.onCurePoison?.();
     });
     this.hpOrbEl = hp.pill;
@@ -358,13 +415,14 @@ export class MinimapHud {
     this.hpOrbEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (this.isPoisoned) {
+        const poisonLbl = getLang() === 'pt-BR' ? 'Veneno' : getLang() === 'es' ? 'Veneno' : 'Poison';
         this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
-          { verb: 'Cure', targetName: 'Poison', onSelect: () => this.cb.onCurePoison?.() },
+          { verb: 'Cure', targetName: poisonLbl, targetKind: 'none', onSelect: () => this.cb.onCurePoison?.() },
         ]);
       }
     });
 
-    const prayer = mkOrb('orb-prayer', '#29B8C8', 'Click to toggle Quick-Prayers (Right-click to Setup)', () =>
+    const prayer = mkOrb('orb-prayer', '#29B8C8', initCopy.prayerTip, () =>
       this.cb.onToggleQuickPrayers()
     );
     this.prayerOrbEl = prayer.pill;
@@ -377,13 +435,15 @@ export class MinimapHud {
     this.prayerOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
     this.prayerOrbEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      const qpLbl =
+        getLang() === 'pt-BR' ? 'Orações Rápidas' : getLang() === 'es' ? 'Oraciones Rápidas' : 'Quick-prayers';
       this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
-        { verb: 'Activate', targetName: 'Quick-prayers', onSelect: () => this.cb.onToggleQuickPrayers() },
-        { verb: 'Setup', targetName: 'Quick-prayers', onSelect: () => this.cb.onOpenQuickPrayerSetup?.() },
+        { verb: 'Activate', targetName: qpLbl, targetKind: 'none', onSelect: () => this.cb.onToggleQuickPrayers() },
+        { verb: 'Setup', targetName: qpLbl, targetKind: 'none', onSelect: () => this.cb.onOpenQuickPrayerSetup?.() },
       ]);
     });
 
-    const run = mkOrb('orb-run', '#C8A828', 'Click to toggle Run / Walk', () =>
+    const run = mkOrb('orb-run', '#C8A828', initCopy.runTip, () =>
       this.cb.onToggleRun()
     );
     this.runOrbEl = run.pill;
@@ -396,12 +456,13 @@ export class MinimapHud {
     this.runOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
     this.runOrbEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      const runLbl = getLang() === 'pt-BR' ? 'Correr' : getLang() === 'es' ? 'Correr' : 'Run';
       this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
-        { verb: 'Toggle', targetName: 'Run', onSelect: () => this.cb.onToggleRun() },
+        { verb: 'Toggle', targetName: runLbl, targetKind: 'none', onSelect: () => this.cb.onToggleRun() },
       ]);
     });
 
-    const spec = mkOrb('orb-spec', '#2D9EC4', 'Click to toggle Special Attack', () =>
+    const spec = mkOrb('orb-spec', '#2D9EC4', initCopy.specTip, () =>
       this.cb.onToggleSpec()
     );
     this.specOrbEl = spec.pill;
@@ -409,24 +470,27 @@ export class MinimapHud {
     this.specValEl = spec.val;
     this.specIconImg = spec.img;
     this.specOrbEl.classList.add('no-spec');
-    this.specOrbEl.addEventListener('mouseenter', () =>
+    this.specOrbEl.addEventListener('mouseenter', () => {
+      const specLbl = getLang() === 'en' ? 'Special Attack' : 'Ataque Especial';
       this.cb.onHoverChange?.({
         verb: this.specHasWeapon ? 'Use' : 'Check',
         targetName: this.specHasWeapon
           ? `${this.specWeaponName} (${this.specEnergyCost}%)`
-          : 'Special Attack',
+          : specLbl,
         targetKind: 'none',
-      })
-    );
+      });
+    });
     this.specOrbEl.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
     this.specOrbEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      const specLbl = getLang() === 'en' ? 'Special Attack' : 'Ataque Especial';
       this.cb.onOpenContextMenu?.(e.clientX, e.clientY, [
         {
           verb: 'Use',
           targetName: this.specHasWeapon
             ? `${this.specWeaponName} (${this.specEnergyCost}%)`
-            : 'Special Attack',
+            : specLbl,
+          targetKind: 'none',
           onSelect: () => this.cb.onToggleSpec(),
         },
       ]);
@@ -437,7 +501,11 @@ export class MinimapHud {
     // 6. Total XP Tracker Pill + Floating XP Drops Layer
     this.xpTrackerEl = document.createElement('div');
     this.xpTrackerEl.className = 'osrs-xp-tracker';
-    this.xpTrackerEl.innerHTML = `<span class="osrs-p11 osrs-shadow" style="color:#FF981F;font-weight:700">Total XP:</span>`;
+    const xpTotalLabel = document.createElement('span');
+    xpTotalLabel.className = 'osrs-p11 osrs-shadow';
+    xpTotalLabel.style.color = '#FF981F';
+    xpTotalLabel.style.fontWeight = '700';
+    xpTotalLabel.textContent = initCopy.totalXp;
     this.xpTotalSpan = document.createElement('span');
     this.xpTotalSpan.className = 'osrs-b12 osrs-shadow';
     this.xpTotalSpan.style.color = '#FFFFFF';
@@ -446,7 +514,7 @@ export class MinimapHud {
     this.xpSessionSpan.className = 'osrs-p11 osrs-shadow';
     this.xpSessionSpan.style.color = '#00FF80';
     this.xpSessionSpan.style.marginLeft = '4px';
-    this.xpTrackerEl.append(this.xpTotalSpan, this.xpSessionSpan);
+    this.xpTrackerEl.append(xpTotalLabel, this.xpTotalSpan, this.xpSessionSpan);
     hudShell.appendChild(this.xpTrackerEl);
 
     this.xpDropsLayer = document.createElement('div');
@@ -478,7 +546,8 @@ export class MinimapHud {
     const onlineWrap = document.createElement('span');
     this.telOnlineValEl = document.createElement('strong');
     this.telOnlineValEl.className = 'ok';
-    onlineWrap.append(this.telOnlineValEl, document.createTextNode(' online'));
+    const onlineTextNode = document.createTextNode(initCopy.online);
+    onlineWrap.append(this.telOnlineValEl, onlineTextNode);
     this.telemetryEl.append(fpsWrap, sep1, tickWrap, sep2, onlineWrap);
     hudShell.appendChild(this.telemetryEl);
 
@@ -486,8 +555,8 @@ export class MinimapHud {
     this.adminOrbEl = document.createElement('button');
     this.adminOrbEl.type = 'button';
     this.adminOrbEl.className = 'osrs-admin-orb osrs-stone-btn hidden';
-    this.adminOrbEl.title = 'Open Admin Panel';
-    this.adminOrbEl.innerHTML = `${GOLD_CROWN_SVG}<span>Admin</span>`;
+    this.adminOrbEl.title = t('admin.title');
+    this.adminOrbEl.innerHTML = `${renderHudIcon('crown', 13, 'osrs-hud-svg')}<span>Admin</span>`;
     this.adminOrbEl.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.cb.onOpenAdminPanel?.();
@@ -498,9 +567,8 @@ export class MinimapHud {
     this.wildernessBadgeEl = document.createElement('div');
     this.wildernessBadgeEl.className = 'osrs-wilderness-badge hidden';
     const skullSpan = document.createElement('span');
-    skullSpan.style.color = '#E8E4DA';
-    skullSpan.style.fontSize = '14px';
-    skullSpan.textContent = '☠';
+    skullSpan.className = 'osrs-inline-icon-lbl';
+    skullSpan.innerHTML = renderHudIcon('skull', 14, 'osrs-hud-svg');
     this.wildernessLevelTextEl = document.createElement('span');
     this.wildernessRangeTextEl = document.createElement('span');
     this.wildernessRangeTextEl.className = 'osrs-wilderness-range';
@@ -509,7 +577,7 @@ export class MinimapHud {
 
     this.multiCombatBadgeEl = document.createElement('div');
     this.multiCombatBadgeEl.className = 'osrs-multicombat-badge hidden';
-    this.multiCombatBadgeEl.title = 'Multi-way Combat Zone';
+    this.multiCombatBadgeEl.title = initCopy.multiCombat;
     this.multiCombatImg = document.createElement('img');
     this.multiCombatImg.className = 'osrs-crisp';
     this.multiCombatImg.style.width = '24px';
@@ -519,7 +587,7 @@ export class MinimapHud {
 
     this.pkSkullBadgeEl = document.createElement('div');
     this.pkSkullBadgeEl.className = 'osrs-pkskull-badge hidden';
-    this.pkSkullBadgeEl.title = 'PK Skulled — You will lose all items on death (except 1 with Protect Item)';
+    this.pkSkullBadgeEl.title = initCopy.pkSkulled;
     this.pkSkullImg = document.createElement('img');
     this.pkSkullImg.className = 'osrs-crisp';
     this.pkSkullImg.style.width = '22px';
@@ -530,6 +598,19 @@ export class MinimapHud {
     this.refreshIcons();
     spriteAtlas.onReady(() => this.refreshIcons());
     this.unsubLang = onLangChange(() => {
+      const c = mmCopy();
+      this.mapCanvas.title = c.clickWalk;
+      compassBtn.title = c.lookNorth;
+      this.xpOrbEl.title = c.toggleXp;
+      worldMapBtn.title = `${getWorldMapLabel()} (M)`;
+      this.hpOrbEl.title = c.hp;
+      this.prayerOrbEl.title = c.prayerTip;
+      this.runOrbEl.title = c.runTip;
+      this.specOrbEl.title = c.specTip;
+      xpTotalLabel.textContent = c.totalXp;
+      onlineTextNode.nodeValue = c.online;
+      this.multiCombatBadgeEl.title = c.multiCombat;
+      this.pkSkullBadgeEl.title = c.pkSkulled;
       this.adminOrbEl.title = t('admin.title');
       if (this.lastWildernessLevel > 0) {
         this.wildernessLevelTextEl.textContent = t('hud.wilderness', {
@@ -976,11 +1057,22 @@ export class MinimapHud {
     this.specOrbEl.classList.toggle('has-spec', this.specHasWeapon);
     this.specOrbEl.classList.toggle('ready-spec', specReady);
     this.specOrbEl.classList.toggle('no-spec', !this.specHasWeapon);
+    const lang = getLang();
+    const specTitle = lang === 'en' ? 'Special Attack' : 'Ataque Especial';
+    const costLbl = lang === 'pt-BR' ? 'custo' : lang === 'es' ? 'coste' : 'cost';
+    const armedTag = lang === 'pt-BR' ? ' [ARMADO]' : lang === 'es' ? ' [ARMADO]' : ' [ARMED]';
+    const readyTag = lang === 'pt-BR' ? ' [PRONTO]' : lang === 'es' ? ' [LISTO]' : ' [READY]';
+    const noWepTip =
+      lang === 'pt-BR'
+        ? 'Equipe uma arma com ataque especial para ativar'
+        : lang === 'es'
+          ? 'Equipa un arma con ataque especial para activar'
+          : 'Wield a special attack weapon to activate';
     this.specOrbEl.title = this.specHasWeapon
-      ? `Special Attack: ${specInt}% — ${this.specWeaponName} (${this.specEnergyCost}% cost)${
-          v.specArmed ? ' [ARMED]' : specReady ? ' [READY]' : ''
+      ? `${specTitle}: ${specInt}% — ${this.specWeaponName} (${this.specEnergyCost}% ${costLbl})${
+          v.specArmed ? armedTag : specReady ? readyTag : ''
         }`
-      : `Special Attack: ${specInt}% (Wield a special attack weapon to activate)`;
+      : `${specTitle}: ${specInt}% (${noWepTip})`;
   }
 
   setTotalXp(totalXp: number): void {

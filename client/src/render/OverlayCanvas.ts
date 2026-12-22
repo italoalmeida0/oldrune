@@ -7,6 +7,7 @@
 // - Animated 4-Frame Yellow X (walk) & Red X (action) Click Crosshairs (cap 16)!
 
 import { HitsplatEvent, HitsplatKind, OverheadChat, Plane, WorldMapData, getTileHeight } from '../../../shared/index.js';
+import { getLang } from '../i18n/index.js';
 import type { SceneManager, ScreenProjectionOut } from './SceneManager.js';
 import type { TrackedPlayerVisual } from './CharacterRenderer.js';
 import type { TrackedNpcVisual } from './NpcRenderer.js';
@@ -918,15 +919,22 @@ export class OverlayCanvas {
     const scaleX = Math.abs(dirX) > 1e-4 ? halfW / Math.abs(dirX) : 1e6;
     const scaleY = Math.abs(dirY) > 1e-4 ? halfH / Math.abs(dirY) : 1e6;
     const tEdge = Math.min(scaleX, scaleY);
-    const px = Math.round(Math.max(padX, Math.min(this.width - padX, cx + dirX * tEdge)));
+    let px = Math.round(Math.max(padX, Math.min(this.width - padX, cx + dirX * tEdge)));
     const py = Math.round(Math.max(padTop, Math.min(this.height - padBot, cy + dirY * tEdge)));
 
     const planeSuffix = samePlane ? '' : ` · F${target.plane}`;
     const shortLabel = target.label.length > 26 ? `${target.label.slice(0, 24)}..` : target.label;
-    const pillText = `Quest: ${shortLabel} (${dist}m${planeSuffix})`;
+    const lang = getLang();
+    const questPrefix = lang === 'pt-BR' ? 'Missão:' : lang === 'es' ? 'Misión:' : 'Quest:';
+    const pillText = `${questPrefix} ${shortLabel} (${dist}m${planeSuffix})`;
     const tw = ctx.measureText(pillText).width;
     const pw = Math.round(tw + 24);
     const ph = 20;
+    if (isNarrow) {
+      const minX = 46 + Math.ceil(pw * 0.5);
+      const maxX = Math.max(minX, this.width - 46 - Math.ceil(pw * 0.5));
+      px = Math.round(Math.max(minX, Math.min(maxX, px)));
+    }
 
     // Dark carved-stone pill with gold border
     ctx.fillStyle = 'rgba(18, 13, 8, 0.86)';

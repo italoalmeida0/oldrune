@@ -227,6 +227,10 @@
   width: 21px;
   height: 21px;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   background-color: #7a241d;
   color: #f5deb3;
   border: 1px solid #000000;
@@ -235,7 +239,7 @@
     inset -1px -1px 0 #40100c;
   font-size: 12px;
   font-weight: 700;
-  line-height: 19px;
+  line-height: 1;
   text-align: center;
   cursor: pointer;
   text-shadow: 1px 1px 0 #000000;
@@ -348,7 +352,7 @@
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  z-index: 40;
+  z-index: 60;
 }
 
 .osrs-hud-shell.mode-resizable .osrs-hover-tooltip {
@@ -439,7 +443,7 @@
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  z-index: 40;
+  z-index: 60;
 }
 
 .osrs-hud-shell.mode-fixed .osrs-hover-tooltip {
@@ -1361,20 +1365,20 @@
   pointer-events: none;
 }
 
-/* --- Worn Equipment Paperdoll (11 Classic Slots) --- */
+/* --- Worn Equipment Paperdoll (11 Classic Slots — Compact so all 3 SVG Footer Buttons fit unclipped!) --- */
 .osrs-equip-paperdoll {
   display: grid;
-  grid-template-columns: repeat(3, 46px);
-  grid-template-rows: repeat(5, 38px);
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(5, 32px);
   justify-content: center;
-  gap: 5px 10px;
-  margin-top: 2px;
+  gap: 3px 10px;
+  margin-top: 0;
 }
 
 .osrs-equip-slot {
   position: relative;
-  width: 46px;
-  height: 38px;
+  width: 44px;
+  height: 32px;
   background: #2e261d;
   border: 1px solid #120f0b;
   box-shadow:
@@ -1449,14 +1453,16 @@
 }
 
 .osrs-prayer-btn.quick-checked::after {
-  content: '✓';
+  content: '';
   position: absolute;
-  right: 1px;
-  bottom: 0;
-  font-size: 11px;
-  font-weight: 700;
-  color: #00ff00;
-  text-shadow: 1px 1px 0 #000000;
+  right: 3px;
+  bottom: 3px;
+  width: 4px;
+  height: 8px;
+  border-right: 2px solid #00ff00;
+  border-bottom: 2px solid #00ff00;
+  transform: rotate(40deg);
+  filter: drop-shadow(1px 1px 0 #000000);
 }
 
 .osrs-prayer-btn img {
@@ -2126,6 +2132,10 @@
   flex-direction: column;
   color: var(--osrs-gold);
   position: relative;
+  box-sizing: border-box;
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 12px);
+  overflow-x: hidden;
 }
 
 .osrs-modal-titlebar {
@@ -2136,19 +2146,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   font-size: 13px;
   font-weight: 700;
   color: var(--osrs-gold);
   text-shadow: 1px 1px 0 #000000;
   flex-shrink: 0;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
-.osrs-bank-modal { width: 488px; height: 330px; }
-.osrs-trade-modal { width: 492px; height: 324px; }
-.osrs-ge-modal { width: 492px; height: 324px; }
-.osrs-smith-modal { width: 492px; height: 324px; }
-.osrs-shop-modal { width: 492px; height: 324px; }
-.osrs-makeover-modal { width: 500px; height: 324px; }
+.osrs-bank-modal {
+  width: min(544px, calc(100% - 12px));
+  height: min(352px, calc(100% - 12px));
+}
+.osrs-trade-modal { width: min(504px, calc(100% - 12px)); height: min(334px, calc(100% - 12px)); }
+.osrs-ge-modal { width: min(508px, calc(100% - 12px)); height: min(336px, calc(100% - 12px)); }
+.osrs-smith-modal { width: min(504px, calc(100% - 12px)); height: min(334px, calc(100% - 12px)); }
+.osrs-shop-modal { width: min(504px, calc(100% - 12px)); height: min(334px, calc(100% - 12px)); }
+.osrs-makeover-modal { width: min(504px, calc(100% - 12px)); height: min(334px, calc(100% - 12px)); }
 .osrs-makeover-body {
   flex: 1;
   display: grid;
@@ -2194,12 +2210,15 @@
 
 .osrs-bank-grid {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-auto-rows: 38px;
   gap: 2px;
   padding: 5px;
   background: #3e3529;
+  box-sizing: border-box;
 }
 
 .osrs-bank-cell {
@@ -2218,14 +2237,20 @@
 }
 
 .osrs-bank-toolbar {
-  height: 44px;
-  padding: 3px 6px;
+  height: auto;
+  min-height: 42px;
+  padding: 4px 6px;
   background: #3a3126;
   border-top: 2px solid #262018;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 4px 6px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .osrs-toolbar-group {
@@ -2233,17 +2258,30 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .osrs-toolbar-group-label {
   font-size: 9px;
   color: #d4c49c;
   text-shadow: 1px 1px 0 #000000;
+  white-space: nowrap;
 }
 
 .osrs-toolbar-btns {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 2px;
+  max-width: 100%;
+}
+
+.osrs-bank-toolbar .osrs-stone-btn {
+  padding: 2px 5px;
+  font-size: 10px;
+  line-height: 1.2;
 }
 
 /* 2-Screen Trade Window */
@@ -2728,7 +2766,7 @@
   position: absolute;
   left: 36px;
   right: 36px;
-  top: 96px;
+  top: 84px;
   height: 4px;
   background: #231d16;
   border-top: 1px solid #594d3e;
@@ -2742,8 +2780,8 @@
 }
 
 .osrs-equip-silhouette {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   opacity: 0.72;
   pointer-events: none;
 }
@@ -2752,13 +2790,13 @@
   margin-top: auto;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-  padding-top: 4px;
+  gap: 4px;
+  padding-top: 3px;
   border-top: 1px solid #262019;
 }
 
 .osrs-equip-icon-btn {
-  height: 30px;
+  height: 28px;
   padding: 2px;
 }
 
@@ -2864,21 +2902,56 @@
 }
 
 .osrs-emote-grid-4 .osrs-emote-btn {
-  padding: 4px 1px;
-  min-height: 44px;
+  padding: 3px 2px 4px;
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
 }
 
-.osrs-emote-grid-4 .emote-glyph {
-  font-size: 14px;
-  line-height: 16px;
-  color: #ffffff;
+.emote-icon-slot {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 35%, rgba(96, 82, 60, 0.52), rgba(24, 19, 14, 0.85));
+  border: 1px solid #16110c;
+  box-shadow: inset 1px 1px 0 rgba(255, 224, 160, 0.14), inset -1px -1px 0 rgba(0, 0, 0, 0.55);
+  flex-shrink: 0;
+}
+
+.emote-svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+  filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.85));
+}
+
+.emote-lock-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 10, 8, 0.92);
+  border: 1px solid #a83c32;
+  color: #ff7060;
 }
 
 .osrs-emote-grid-4 .emote-lbl {
-  font-size: 8px;
-  line-height: 9px;
+  font-size: 8.5px;
+  line-height: 9.5px;
+  letter-spacing: -0.2px;
   text-align: center;
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .osrs-emote-btn.locked {
@@ -3054,22 +3127,30 @@
 }
 
 .osrs-login-mode-btn {
-  min-width: 96px;
+  min-width: 90px;
   height: 26px;
-  padding: 2px 8px;
-  font-size: 11px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  gap: 3px;
+}
+
+.osrs-settings-mode-row .osrs-stone-btn {
+  padding: 3px 4px;
+  gap: 3px;
+  font-size: 9.5px;
 }
 
 .osrs-auto-badge {
   display: inline-block;
-  margin-left: 3px;
-  padding: 0 4px;
-  font-size: 9px;
+  margin-left: 2px;
+  padding: 0 3px;
+  font-size: 8.5px;
   line-height: 12px;
   color: #ffff00;
   background: rgba(14, 12, 9, 0.72);
   border: 1px solid #7a6a56;
   border-radius: 2px;
+  flex-shrink: 0;
 }
 
 .osrs-skip-tutorial-check {
@@ -3734,7 +3815,7 @@ body.osrs-mobile-mode .osrs-context-row {
 
 /* --- Responsive Mobile Sizing for ALL Modals & World Map --- */
 body.osrs-mobile-mode .osrs-hud-shell .osrs-modal-stage {
-  z-index: 50;
+  z-index: 60;
   padding:
     calc(6px + env(safe-area-inset-top))
     calc(6px + env(safe-area-inset-right))
@@ -4144,17 +4225,22 @@ body.osrs-mobile-mode .osrs-admin-modal {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  overflow-x: clip;
 }
 
 .osrs-admin-btn-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }
 
 .osrs-admin-tp-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -4178,10 +4264,19 @@ body.osrs-mobile-mode .osrs-admin-modal {
 .osrs-admin-picker-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 2px 5px;
   background: #2e261d;
   border: 1px solid transparent;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.osrs-admin-picker-row .osrs-stone-btn {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  font-size: 9.5px;
 }
 
 .osrs-admin-picker-row.selected,
@@ -4222,7 +4317,7 @@ body.osrs-mobile-mode .osrs-admin-modal {
   .osrs-admin-btn-grid,
   .osrs-admin-tp-grid,
   .osrs-admin-health-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -4317,8 +4412,12 @@ body.osrs-mobile-mode .rl-plugins-orb.hidden {
 
 .osrs-hud-shell.mode-fixed .rl-questhelper-card,
 .osrs-hud-shell.mode-fixed .rl-quest-card {
-  width: 184px;
+  width: 200px;
   max-height: 210px;
+}
+
+.osrs-hud-shell.mode-fixed .rl-questhelper-card .rl-tracker-title {
+  font-size: 9.5px;
 }
 
 .rl-opponent-box.hidden,
@@ -4837,7 +4936,7 @@ body.osrs-mobile-mode .rl-hub-modal {
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 48;
+  z-index: 32;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -5359,7 +5458,7 @@ body.osrs-mobile-mode .osrs-spectator-banner {
 /* Quest Helper Collapsible Overlay Card inside Top-Left Stack */
 .rl-questhelper-card,
 .rl-quest-card {
-  width: 216px;
+  width: 236px;
   max-width: 100%;
   max-height: min(380px, calc(100vh - 260px));
   background: rgba(30, 25, 19, 0.94);
@@ -5616,13 +5715,33 @@ body.osrs-mobile-mode .osrs-spectator-banner {
 
 .rl-sc-row {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 68px 82px;
+  grid-template-columns: 28px 34px minmax(0, 1fr) 58px 72px;
   align-items: center;
-  gap: 6px;
-  padding: 4px 7px;
+  gap: 5px;
+  padding: 3px 7px;
   border-bottom: 1px solid rgba(72, 61, 46, 0.45);
   font-size: 11px;
   color: #f0e4c8;
+}
+
+.rl-sc-icon-slot {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 14, 10, 0.85);
+  border: 1px solid #2b2319;
+  box-shadow: inset 1px 1px 0 rgba(255, 224, 150, 0.08);
+  flex-shrink: 0;
+}
+
+.rl-sc-item-icon {
+  width: 22px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
 }
 
 .rl-sc-row.hdr {
@@ -5675,9 +5794,10 @@ body.osrs-mobile-mode .rl-skillcalc-modal {
 }
 
 body.osrs-mobile-mode .rl-sc-row {
-  grid-template-columns: 36px minmax(0, 1fr) 56px 68px;
+  grid-template-columns: 26px 28px minmax(0, 1fr) 48px 58px;
   font-size: 10px;
-  padding: 5px 5px;
+  padding: 4px 5px;
+  gap: 4px;
 }
 
 body.osrs-mobile-mode .rl-questhelper-card,
@@ -5802,6 +5922,9 @@ body.osrs-mobile-mode .rl-qh-actions .osrs-stone-btn {
 }
 
 .rl-sc-pin-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: #66eeff;
   font-size: 10px;
   font-weight: 700;
@@ -5881,4 +6004,931 @@ body.osrs-mobile-mode .rl-qh-actions .osrs-stone-btn {
 .osrs-inv-slot.rl-quest-item-hl {
   box-shadow: inset 0 0 0 1.5px #ffd848, 0 0 6px rgba(255, 216, 72, 0.55) !important;
   background: rgba(255, 216, 72, 0.14) !important;
+}
+
+/* ============================================================================
+   WAVE 16 / 16B / 16C / 16D / 16E — CRISP HUD SVGs, QUEST ITEM SPRITES,
+   GILDED BROADCAST BANNER, LIVE BONUS EVENTS PILL & PRO MAX ADMIN PANEL
+   ============================================================================ */
+
+/* --- Universal Crisp SVG Alignment & Icon-Bearing Stone Controls --- */
+.osrs-hud-svg {
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.osrs-btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.osrs-btn-lbl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osrs-icon-only-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+}
+
+.osrs-inline-icon-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.style-hdr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.osrs-spec-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.osrs-wm-legend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+}
+
+.rl-hub-search-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 2px;
+}
+
+.rl-hub-search-row .osrs-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- Quest Helper Item Sprites & Subtle Step Indicator --- */
+.rl-qh-item-sprite {
+  width: 20px;
+  height: 18px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  background: rgba(14, 11, 8, 0.72);
+  border: 1px solid rgba(90, 76, 56, 0.55);
+  padding: 1px;
+  box-sizing: border-box;
+}
+
+.rl-qh-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rl-qh-item-qty {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 9px;
+}
+
+.rl-qh-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 11px;
+  min-height: 11px;
+}
+
+/* --- Wave 16D: Gilded Server Title Broadcast Banner (/title) --- */
+.osrs-server-title-banner {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 460;
+  pointer-events: none;
+  min-width: 280px;
+  max-width: min(560px, calc(100% - 36px));
+  padding: 10px 22px 11px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(30, 24, 16, 0.96) 0%, rgba(16, 12, 8, 0.96) 100%);
+  border: 2px solid #d4a63a;
+  box-shadow:
+    0 0 0 1px #000000,
+    inset 0 1px 0 rgba(255, 232, 148, 0.5),
+    inset 0 -1px 0 rgba(90, 62, 16, 0.8),
+    0 8px 26px rgba(0, 0, 0, 0.82);
+  transition: opacity 0.65s ease, transform 0.35s ease;
+  opacity: 1;
+}
+
+.osrs-server-title-banner.hidden {
+  display: none;
+}
+
+.osrs-server-title-banner.fading {
+  opacity: 0;
+  transform: translate(-50%, -8px);
+}
+
+.osrs-server-title-hdr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #ffe26a;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-shadow: 1px 2px 0 #000000, 0 0 10px rgba(255, 200, 56, 0.38);
+}
+
+.osrs-server-title-sub {
+  margin-top: 4px;
+  color: #f3e6c6;
+  font-size: 12px;
+  line-height: 1.35;
+  text-shadow: 1px 1px 0 #000000;
+  word-break: break-word;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-server-title-banner {
+  left: 260px;
+  top: 44px;
+  min-width: 240px;
+  max-width: 460px;
+  padding: 7px 14px;
+}
+
+body.osrs-mobile-mode .osrs-server-title-banner {
+  top: calc(56px + env(safe-area-inset-top));
+  min-width: 220px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 12px;
+}
+
+/* --- Wave 16E: Live Timed Bonus Events HUD Pill Bar (Top-Center; strictly below modals z-index: 60) --- */
+.osrs-bonus-events-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  max-width: min(560px, calc(100vw - 420px));
+}
+
+.osrs-bonus-events-bar.hidden {
+  display: none;
+}
+
+.osrs-bonus-events-bar.below-spectator {
+  top: 86px;
+}
+
+.osrs-bonus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  background: linear-gradient(180deg, rgba(36, 28, 16, 0.94), rgba(18, 14, 9, 0.94));
+  border: 1px solid #d4a63a;
+  box-shadow: 0 0 0 1px #000000, inset 0 1px 0 rgba(255, 226, 130, 0.32), 0 2px 8px rgba(0, 0, 0, 0.65);
+  color: #ffe26a;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-shadow: 1px 1px 0 #000000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.osrs-bonus-pill.kind-xp_boost {
+  border-color: #d9a834;
+  color: #ffe46e;
+}
+
+.osrs-bonus-pill.kind-drop_rate {
+  border-color: #36c49a;
+  color: #7effd4;
+}
+
+.osrs-bonus-pill.kind-gold_boost {
+  border-color: #e8b828;
+  color: #fff08a;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-bonus-events-bar {
+  left: 260px;
+  top: 6px;
+  max-width: 320px;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-bonus-events-bar.below-spectator {
+  top: 58px;
+}
+
+body.osrs-mobile-mode .osrs-bonus-events-bar {
+  top: calc(124px + env(safe-area-inset-top));
+  right: calc(6px + env(safe-area-inset-right));
+  left: auto;
+  transform: none;
+  max-width: 170px;
+  justify-content: flex-end;
+}
+
+body.osrs-mobile-mode .osrs-bonus-events-bar.below-spectator {
+  top: calc(124px + env(safe-area-inset-top));
+}
+
+/* --- Wave 16F: Victim-Side Crisp Cyan [FROZEN] HUD Banner --- */
+.osrs-frozen-banner {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 33;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  background: linear-gradient(180deg, rgba(12, 46, 62, 0.94), rgba(8, 28, 40, 0.94));
+  border: 1.5px solid #4ee6ff;
+  box-shadow: 0 0 0 1px #000000, 0 4px 14px rgba(0, 0, 0, 0.72);
+  color: #9bf3ff;
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow: 1px 1px 0 #000000;
+  pointer-events: none;
+  max-width: calc(100% - 24px);
+  text-align: center;
+}
+
+.osrs-frozen-banner.hidden {
+  display: none !important;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-frozen-banner {
+  left: 260px;
+  top: 38px;
+  max-width: 440px;
+}
+
+body.osrs-mobile-mode .osrs-frozen-banner {
+  top: calc(68px + env(safe-area-inset-top));
+  font-size: 10px;
+  padding: 3px 9px;
+}
+
+/* --- Wave 16B / 16D / 16E: Admin Panel PRO MAX Obsidian & Gold Command Center --- */
+.osrs-admin-modal {
+  width: min(740px, calc(100vw - 24px));
+  max-width: calc(100% - 12px);
+  max-height: min(560px, calc(100vh - 110px));
+  margin-bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #1b1713 0%, #14110e 100%);
+  border: 2px solid #9e7a2b;
+  box-shadow:
+    0 0 0 1px #000000,
+    inset 0 1px 0 rgba(255, 220, 128, 0.36),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.8),
+    0 12px 34px rgba(0, 0, 0, 0.82);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.osrs-admin-titlebar {
+  background: linear-gradient(180deg, #2d2418 0%, #1d1710 100%);
+  border-bottom: 1px solid #8a6a24;
+  min-height: 30px;
+  height: auto;
+  padding: 4px 8px;
+}
+
+.osrs-admin-pro-tag {
+  padding: 1px 5px;
+  background: linear-gradient(180deg, #d8a62a, #946a10);
+  border: 1px solid #000000;
+  color: #161006;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-shadow: none;
+  flex-shrink: 0;
+}
+
+.osrs-admin-hdr-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.osrs-admin-hdr-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 5px 8px;
+  background: #17130f;
+  border-bottom: 1px solid #2e2519;
+  flex-shrink: 0;
+}
+
+.osrs-adm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: #251f18;
+  border: 1px solid #443726;
+  color: #e4d6b5;
+  font-size: 10px;
+  font-weight: 700;
+  text-shadow: 1px 1px 0 #000000;
+  white-space: nowrap;
+}
+
+.osrs-adm-pill.ok {
+  border-color: #2c7a42;
+  background: rgba(24, 68, 34, 0.72);
+  color: #6cff95;
+}
+
+.osrs-adm-pill.warn {
+  border-color: #9e6b1a;
+  background: rgba(86, 54, 12, 0.72);
+  color: #ffd060;
+}
+
+.osrs-adm-pill.bad,
+.osrs-adm-pill.danger {
+  border-color: #942b22;
+  background: rgba(88, 22, 18, 0.72);
+  color: #ff7c70;
+}
+
+.osrs-adm-pill.gold {
+  border-color: #b88b26;
+  background: rgba(78, 58, 16, 0.72);
+  color: #ffe066;
+}
+
+.osrs-adm-pill.cyan {
+  border-color: #24788c;
+  background: rgba(16, 58, 72, 0.72);
+  color: #7eeeff;
+}
+
+.osrs-admin-tabs-6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  padding: 5px 8px;
+  background: #1d1812;
+  border-bottom: 1px solid #3c3020;
+  flex-shrink: 0;
+}
+
+.osrs-admin-tabs-6 .osrs-stone-btn {
+  padding: 4px 5px;
+  font-size: 10px;
+  min-width: 0;
+}
+
+.osrs-sec-status {
+  margin: 5px 8px 0;
+  padding: 5px 8px;
+  background: #231d16;
+  border: 1px solid #6b5634;
+  box-shadow: inset 1px 1px 0 rgba(255, 224, 150, 0.12);
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe888;
+  text-shadow: 1px 1px 0 #000000;
+  flex-shrink: 0;
+  word-break: break-word;
+}
+
+.osrs-sec-status.ok {
+  border-color: #2c7a42;
+  background: rgba(20, 62, 30, 0.78);
+  color: #6cff95;
+}
+
+.osrs-sec-status.err {
+  border-color: #942b22;
+  background: rgba(78, 18, 15, 0.78);
+  color: #ff7c70;
+}
+
+.osrs-admin-body {
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.osrs-admin-body > * {
+  flex-shrink: 0;
+}
+
+.osrs-admin-modal .osrs-admin-inline-form,
+.osrs-admin-modal .osrs-adm-chip-row {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.osrs-admin-modal select,
+.osrs-admin-modal .osrs-input {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.osrs-admin-tabs-6 .osrs-stone-btn.active {
+  background: linear-gradient(180deg, #5e4820, #3f2f12);
+  border-color: #e0b03b;
+  color: #ffe67a;
+}
+
+.osrs-admin-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.osrs-adm-gold-card {
+  background: linear-gradient(180deg, rgba(48, 37, 20, 0.85), rgba(26, 20, 13, 0.92));
+  border: 1px solid #8f6e24;
+  box-shadow: inset 0 1px 0 rgba(255, 220, 128, 0.16);
+}
+
+.osrs-adm-sub-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #d9be82;
+  letter-spacing: 0.3px;
+  text-shadow: 1px 1px 0 #000000;
+  margin-top: 2px;
+}
+
+.osrs-adm-whois-card {
+  background: #201a13;
+  border: 1px solid #4c3e2a;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.osrs-adm-whois-hdr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.osrs-adm-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.osrs-adm-vault-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 5px;
+  max-height: 230px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.osrs-adm-item-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px;
+  background: #251e16;
+  border: 1px solid #100c08;
+  box-shadow: inset 1px 1px 0 rgba(255, 225, 165, 0.08);
+  min-width: 0;
+}
+
+.osrs-adm-item-card:hover {
+  border-color: #9e7a2b;
+  background: #2e251b;
+}
+
+.osrs-adm-item-well {
+  position: relative;
+  width: 34px;
+  height: 30px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #17120d;
+  border: 1px solid #352b1f;
+  overflow: hidden;
+}
+
+.osrs-adm-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.osrs-adm-item-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #f3e4bd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.osrs-adm-item-meta {
+  font-size: 9.5px;
+  color: #b8a57e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.osrs-adm-item-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.osrs-adm-mini-btn {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.osrs-adm-danger-zone {
+  border: 1px solid #8a261e;
+  background: rgba(66, 16, 14, 0.42);
+}
+
+.osrs-adm-power-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.osrs-adm-power-grid .osrs-stone-btn {
+  padding: 4px 5px;
+  font-size: 10px;
+}
+
+.osrs-adm-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.osrs-adm-chip-row .osrs-stone-btn {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.osrs-adm-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 3px;
+}
+
+.osrs-adm-skill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 4px;
+  font-size: 9.5px;
+  min-width: 0;
+}
+
+.osrs-admin-picker-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  color: #efe2c0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osrs-admin-player-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffe270;
+}
+
+.osrs-admin-player-sub {
+  font-size: 10px;
+  color: #c8b893;
+  word-break: break-word;
+}
+
+.osrs-adm-active-events {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.osrs-adm-event-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  background: rgba(34, 26, 14, 0.88);
+  border: 1px solid #9c7926;
+  color: #f4e6c4;
+  font-size: 10.5px;
+}
+
+.osrs-adm-broadcast-preview {
+  padding: 8px 12px;
+  background: linear-gradient(180deg, rgba(44, 34, 18, 0.9), rgba(22, 16, 9, 0.94));
+  border: 1px solid #c89a2c;
+  text-align: center;
+}
+
+.osrs-adm-prev-hdr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #ffe26a;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.osrs-adm-prev-sub {
+  margin-top: 2px;
+  color: #f0e3c2;
+  font-size: 11px;
+}
+
+.osrs-adm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.osrs-adm-kpi-card {
+  background: #221c15;
+  border: 1px solid #473927;
+  box-shadow: inset 1px 1px 0 rgba(255, 224, 156, 0.08);
+  padding: 6px 5px;
+  text-align: center;
+  min-width: 0;
+}
+
+.osrs-adm-kpi-lbl {
+  font-size: 9.5px;
+  color: #bfb08e;
+  margin-bottom: 2px;
+}
+
+.osrs-adm-kpi-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffe270;
+  text-shadow: 1px 1px 0 #000000;
+}
+
+.osrs-adm-audit-table {
+  display: flex;
+  flex-direction: column;
+  max-height: 185px;
+  max-width: 100%;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #120e0a;
+  background: #1a1510;
+  box-sizing: border-box;
+}
+
+.osrs-adm-audit-row {
+  display: grid;
+  grid-template-columns: 56px 90px minmax(0, 118px) 78px minmax(0, 1fr);
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 9.5px;
+  color: #e4d6b5;
+  border-bottom: 1px solid rgba(74, 60, 42, 0.42);
+  align-items: center;
+  min-width: 0;
+}
+
+.osrs-adm-audit-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osrs-adm-audit-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.osrs-adm-audit-admin > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osrs-adm-audit-row.hdr {
+  position: sticky;
+  top: 0;
+  background: #2c2319;
+  color: #ffbc42;
+  font-weight: 700;
+  z-index: 1;
+}
+
+.osrs-adm-audit-det {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #c9b992;
+}
+
+/* --- Fixed Mode (765x503) & Mobile Responsive Overrides for Admin PRO MAX --- */
+.osrs-hud-shell.mode-fixed .osrs-admin-modal {
+  width: 496px;
+  max-height: 320px;
+  margin-bottom: 0;
+}
+
+.osrs-hud-shell.mode-fixed .osrs-admin-tabs-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.osrs-hud-shell.mode-fixed .osrs-adm-power-grid,
+.osrs-hud-shell.mode-fixed .osrs-adm-kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.osrs-mobile-mode .osrs-admin-modal {
+  width: calc(100vw - 12px);
+  max-height: calc(100dvh - 16px);
+  margin-bottom: 0;
+}
+
+body.osrs-mobile-mode .osrs-admin-tabs-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+body.osrs-mobile-mode .osrs-adm-power-grid,
+body.osrs-mobile-mode .osrs-adm-kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.osrs-mobile-mode .osrs-adm-audit-row {
+  grid-template-columns: 48px 72px minmax(0, 90px) minmax(0, 1fr);
+  gap: 4px;
+}
+
+body.osrs-mobile-mode .osrs-adm-audit-row > span:nth-child(4) {
+  display: none;
+}
+
+/* Wave 16F: Mobile Landscape orb clearance left of right stone tab rail */
+@media (orientation: landscape) and (max-height: 560px) {
+  body.osrs-mobile-mode .rl-plugins-orb,
+  body.osrs-mobile-mode .osrs-admin-orb {
+    right: calc(48px + env(safe-area-inset-right));
+  }
+}
+
+/* Wave 16G: Short desktop viewport (765x503 Resizable) orb clearance left of sidepanel + Settings subtab & Music zone polish */
+@media (max-height: 600px) {
+  body:not(.osrs-mobile-mode) .osrs-hud-shell.mode-resizable .rl-plugins-orb {
+    right: 254px;
+    top: 174px;
+  }
+
+  body:not(.osrs-mobile-mode) .osrs-hud-shell.mode-resizable .osrs-admin-orb {
+    right: 254px;
+    top: 200px;
+  }
+}
+
+.osrs-settings-subtabs {
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.82fr) minmax(0, 1.16fr);
+  gap: 2px;
+}
+
+.osrs-settings-subtabs .osrs-stone-btn {
+  padding: 3px 2px;
+  font-size: 9px;
+  gap: 2px;
+}
+
+.osrs-settings-subtabs .osrs-stone-btn svg {
+  width: 10px;
+  height: 10px;
+}
+
+.osrs-music-zone-lbl {
+  font-size: 9px;
+  color: #c9b992;
+  flex-shrink: 0;
+  margin-left: 4px;
+  max-width: 98px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Wave 16F: Quest Helper ES header breathing room + Mobile Makeover / Bank / Report Abuse backups */
+.rl-questhelper-card .rl-tracker-title {
+  font-size: 10.5px;
+}
+
+@media (max-width: 540px) {
+  .osrs-makeover-body {
+    grid-template-columns: 1fr !important;
+  }
+
+  .osrs-bank-modal .osrs-modal-titlebar {
+    min-height: 28px;
+    height: auto;
+  }
+
+  .osrs-bank-modal .osrs-modal-titlebar > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .osrs-report-grid button,
+  .osrs-report-rule-btn {
+    white-space: normal !important;
+    line-height: 1.25;
+    height: auto !important;
+    min-height: 28px;
+    padding: 4px 7px;
+    text-align: left;
+  }
+}
+
+@media (max-width: 680px) {
+  .osrs-admin-tabs-6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .osrs-adm-power-grid,
+  .osrs-adm-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .osrs-admin-tabs-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

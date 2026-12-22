@@ -19,6 +19,7 @@ import {
   ShopViewState,
   TradeScreenState,
 } from '../../../shared/index.js';
+import { localizeSkillGuideCategory, localizeSkillGuideText } from '../../../shared/i18n.js';
 import {
   ALL_ITEMS,
   getItem,
@@ -45,8 +46,9 @@ import {
   KeptOnDeathViewData,
   StrongholdQuizPayload,
 } from './F2pModalsExtra.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import type { ChatboxPromptRequest, ContextMenuOption } from './hudTypes.js';
-import { escapeHtml, LOCK_SVG } from './hudTypes.js';
+import { escapeHtml } from './hudTypes.js';
 import { formatGp, formatOsrsStack, spriteAtlas } from './spriteAtlas.js';
 
 export interface SmithingState {
@@ -260,9 +262,9 @@ export class ModalsHud {
         const sellPrice = shopEntry?.sellPrice ?? Math.max(1, Math.floor((def?.value ?? 1) * 0.4));
         this.cb.onSend({ t: 'shop_value', shopId: this.shop.shopId, invSlot: slot });
         if (!this.shop.isGeneralStore && !shopEntry) {
-          this.cb.onLocalChat(`You can't sell ${def?.name ?? stack.itemId} to this store.`);
+          this.cb.onLocalChat(t('shop.cantSell', { item: def?.name ?? stack.itemId }));
         } else {
-          this.cb.onLocalChat(`${def?.name ?? stack.itemId}: shop will buy for ${formatGp(sellPrice)} coins.`);
+          this.cb.onLocalChat(t('shop.sellValue', { item: def?.name ?? stack.itemId, price: formatGp(sellPrice) }));
         }
         return true;
       }
@@ -274,7 +276,7 @@ export class ModalsHud {
     if (this.activeModal === 'ge') {
       const def = getItem(stack.itemId);
       if (!def || !def.tradeable || stack.itemId === 'coins') {
-        this.cb.onLocalChat('You cannot sell that item on the Grand Exchange.');
+        this.cb.onLocalChat(t('ge.cantSell'));
         return true;
       }
       const emptySlot =
@@ -282,7 +284,7 @@ export class ModalsHud {
           ? this.geView.slot
           : this.geSlots.find((s) => s.status === 'EMPTY')?.slot ?? -1;
       if (emptySlot < 0) {
-        this.cb.onLocalChat('All Grand Exchange offer slots are full.');
+        this.cb.onLocalChat(t('ge.slotsFull'));
         return true;
       }
       const guide = this.geGuidePrices[stack.itemId] ?? Math.max(1, def.value);
@@ -584,32 +586,51 @@ export class ModalsHud {
   private makeTitlebar(title: string, leftBadge?: string, extraRight?: HTMLElement): HTMLDivElement {
     const bar = document.createElement('div');
     bar.className = 'osrs-modal-titlebar';
+    bar.style.minHeight = '28px';
+    bar.style.height = 'auto';
+    bar.style.gap = '6px';
 
     const left = document.createElement('div');
     left.style.display = 'flex';
     left.style.alignItems = 'center';
-    left.style.gap = '10px';
+    left.style.gap = '8px';
+    left.style.minWidth = '0';
+    left.style.flex = '1';
+    left.style.overflow = 'hidden';
     if (leftBadge) {
       const b = document.createElement('span');
       b.className = 'osrs-p11';
       b.style.color = '#E6D8B5';
+      b.style.whiteSpace = 'nowrap';
+      b.style.flexShrink = '0';
       b.textContent = leftBadge;
       left.appendChild(b);
     }
-    const t = document.createElement('span');
-    t.textContent = title;
-    left.appendChild(t);
+    const titleSpan = document.createElement('span');
+    titleSpan.style.whiteSpace = 'nowrap';
+    titleSpan.style.overflow = 'hidden';
+    titleSpan.style.textOverflow = 'ellipsis';
+    titleSpan.style.minWidth = '0';
+    titleSpan.title = title;
+    titleSpan.textContent = title;
+    left.appendChild(titleSpan);
 
     const right = document.createElement('div');
     right.style.display = 'flex';
     right.style.alignItems = 'center';
-    right.style.gap = '5px';
+    right.style.gap = '4px';
+    right.style.flexShrink = '0';
     if (extraRight) right.appendChild(extraRight);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'osrs-close-x';
-    closeBtn.textContent = 'X';
+    closeBtn.title = t('settings.close');
+    closeBtn.setAttribute('aria-label', t('settings.close'));
+    closeBtn.style.display = 'inline-flex';
+    closeBtn.style.alignItems = 'center';
+    closeBtn.style.justifyContent = 'center';
+    closeBtn.innerHTML = renderHudIcon('close', 11);
     closeBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.closeModal(true);
@@ -636,15 +657,26 @@ export class ModalsHud {
       bankValueGp += val * st.qty;
     }
 
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 540;
+    const isVeryNarrow = typeof window !== 'undefined' && window.innerWidth <= 430;
+
     const headerRight = document.createElement('div');
     headerRight.style.display = 'flex';
-    headerRight.style.gap = '4px';
+    headerRight.style.alignItems = 'center';
+    headerRight.style.gap = '3px';
+    headerRight.style.flexShrink = '0';
 
     const wornToggle = document.createElement('button');
     wornToggle.type = 'button';
     wornToggle.className = `osrs-stone-btn${this.bankShowWorn ? ' active' : ''}`;
-    wornToggle.title = 'Show / Hide Worn Equipment inside Bank';
-    wornToggle.textContent = 'Worn';
+    wornToggle.style.display = 'inline-flex';
+    wornToggle.style.alignItems = 'center';
+    wornToggle.style.gap = '3px';
+    wornToggle.style.padding = isVeryNarrow ? '1px 4px' : '1px 5px';
+    wornToggle.style.fontSize = isVeryNarrow ? '10px' : '';
+    wornToggle.style.whiteSpace = 'nowrap';
+    wornToggle.title = t('bank.wornTitle');
+    wornToggle.innerHTML = `${renderHudIcon('equipStats', 11)}<span>${escapeHtml(t('bank.worn'))}</span>`;
     wornToggle.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.bankShowWorn = !this.bankShowWorn;
@@ -654,7 +686,14 @@ export class ModalsHud {
     const searchToggle = document.createElement('button');
     searchToggle.type = 'button';
     searchToggle.className = `osrs-stone-btn${this.bankSearchOpen ? ' active' : ''}`;
-    searchToggle.textContent = 'Search';
+    searchToggle.style.display = 'inline-flex';
+    searchToggle.style.alignItems = 'center';
+    searchToggle.style.gap = '3px';
+    searchToggle.style.padding = isVeryNarrow ? '1px 4px' : '1px 5px';
+    searchToggle.style.fontSize = isVeryNarrow ? '10px' : '';
+    searchToggle.style.whiteSpace = 'nowrap';
+    searchToggle.title = t('bank.searchBtn');
+    searchToggle.innerHTML = `${renderHudIcon('search', 11)}<span>${escapeHtml(t('bank.searchBtn'))}</span>`;
     searchToggle.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.bankSearchOpen = !this.bankSearchOpen;
@@ -664,10 +703,11 @@ export class ModalsHud {
 
     headerRight.append(wornToggle, searchToggle);
 
+    const bankHeading = isVeryNarrow ? t('bank.shortTitle') : t('bank.title');
     win.appendChild(
       this.makeTitlebar(
-        `${t('bank.title')} (~${formatGp(bankValueGp)} gp)`,
-        `${bank.items.length} / ${bank.maxSlots || BANK_SIZE}`,
+        `${bankHeading} (~${formatGp(bankValueGp)} gp)`,
+        `${bank.items.length}/${bank.maxSlots || BANK_SIZE}`,
         headerRight
       )
     );
@@ -675,6 +715,9 @@ export class ModalsHud {
     // Tab bar (All + custom tabs + right-click Collapse tab!)
     const tabsBar = document.createElement('div');
     tabsBar.className = 'osrs-bank-tabs';
+    tabsBar.style.maxWidth = '100%';
+    tabsBar.style.boxSizing = 'border-box';
+    tabsBar.style.overflowX = 'auto';
 
     const mkBankTab = (tabNum: number, labelHtml: string, title: string) => {
       const tb = document.createElement('div');
@@ -692,7 +735,7 @@ export class ModalsHud {
           this.cb.onOpenContextMenu(e.clientX, e.clientY, [
             {
               verb: 'Collapse tab',
-              targetName: `Tab ${tabNum}`,
+              targetName: t('bank.tabNum', { n: tabNum }),
               onSelect: () => {
                 bank.items.forEach((it, idx) => {
                   if (it.tab === tabNum) {
@@ -733,26 +776,34 @@ export class ModalsHud {
 
     tabsBar.appendChild(mkBankTab(0, '∞', t('bank.allTab')));
     const maxTab = Math.max(bank.tabCount, ...bank.items.map((it) => it.tab));
-    for (let t = 1; t <= Math.min(8, maxTab); t++) {
-      const first = bank.items.find((it) => it.tab === t);
+    for (let tabIdx = 1; tabIdx <= Math.min(8, maxTab); tabIdx++) {
+      const first = bank.items.find((it) => it.tab === tabIdx);
       const html = first
         ? `<img class="osrs-crisp" style="width:28px;height:24px" src="${spriteAtlas.getItemIconUrl(first.itemId, { qty: Math.max(1, first.qty) })}" />`
-        : `${t}`;
-      tabsBar.appendChild(mkBankTab(t, html, `Bank Tab ${t} (Right-click to Collapse)`));
+        : `${tabIdx}`;
+      tabsBar.appendChild(mkBankTab(tabIdx, html, t('bank.tabTip', { n: tabIdx })));
     }
     if (maxTab < 8) {
-      tabsBar.appendChild(mkBankTab(maxTab + 1, '+', 'Create / Drag item into new tab'));
+      tabsBar.appendChild(mkBankTab(maxTab + 1, '+', t('bank.newTabTip')));
     }
 
-    // Main 8-column scrollable grid (refreshed in-place by searchInput without losing focus!)
+    // Main scrollable grid (refreshed in-place by searchInput without losing focus!)
     const bodySplit = document.createElement('div');
     bodySplit.style.display = 'flex';
+    bodySplit.style.flexDirection = isNarrow && this.bankShowWorn ? 'column' : 'row';
     bodySplit.style.flex = '1';
     bodySplit.style.minHeight = '0';
+    bodySplit.style.minWidth = '0';
+    bodySplit.style.overflow = 'hidden';
 
     const grid = document.createElement('div');
     grid.className = 'osrs-bank-grid osrs-scroll';
     grid.style.flex = '1';
+    grid.style.minWidth = '0';
+    grid.style.minHeight = '0';
+    if (isNarrow) {
+      grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(38px, 1fr))';
+    }
 
     const populateBankGrid = () => {
       grid.innerHTML = '';
@@ -770,8 +821,8 @@ export class ModalsHud {
         const cell = document.createElement('div');
         cell.className = `osrs-bank-cell${isPlaceholder ? ' placeholder' : ''}`;
         cell.title = isPlaceholder
-          ? `${name} (Placeholder — Right-click to Release)`
-          : `${name} (${stack.qty.toLocaleString('en-US')})`;
+          ? t('bank.placeholderTip', { item: name })
+          : `${name} (${formatNumber(stack.qty)})`;
         cell.draggable = true;
 
         cell.addEventListener('dragstart', () => {
@@ -832,7 +883,7 @@ export class ModalsHud {
             this.cb.onOpenContextMenu(e.clientX, e.clientY, [
               {
                 verb: 'Release',
-                targetName: `${name} placeholder`,
+                targetName: `${name} (${t('bank.placeholderShort')})`,
                 targetKind: 'item',
                 onSelect: () => this.cb.onSend({ t: 'bank_withdraw', bankIndex: realIdx, qty: 0, asNote: false }),
               },
@@ -850,7 +901,7 @@ export class ModalsHud {
               targetKind: 'item',
               onSelect: () => {
                 this.cb.onRequestChatPrompt?.({
-                  title: `Withdraw how many ${name}?`,
+                  title: t('bank.withdrawPrompt', { item: name }),
                   numeric: true,
                   defaultValue: `${bank.customX}`,
                   onSubmit: (val) => {
@@ -868,7 +919,7 @@ export class ModalsHud {
               targetName: name,
               targetKind: 'item',
               onSelect: () => {
-                this.cb.onLocalChat(def?.examine ?? `It's ${name}.`);
+                this.cb.onLocalChat(def?.examine ?? t('common.itsItem', { item: name }));
                 this.cb.onExamineItem?.(stack.itemId, stack.qty);
               },
             },
@@ -880,9 +931,9 @@ export class ModalsHud {
       });
 
       if (bank.items.length === 0) {
-        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#C9B992;margin-top:52px" class="osrs-p12 osrs-shadow">Your Bank is empty. Click items in your Inventory to deposit them!</div>`;
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#C9B992;margin-top:52px;padding:0 12px" class="osrs-p12 osrs-shadow">${escapeHtml(t('bank.empty'))}</div>`;
       } else if (rendered === 0) {
-        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#C9B992;margin-top:52px" class="osrs-p12 osrs-shadow">No bank items match "${escapeHtml(this.bankSearchQuery)}".</div>`;
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#C9B992;margin-top:52px;padding:0 12px" class="osrs-p12 osrs-shadow">${escapeHtml(t('bank.noMatch', { q: this.bankSearchQuery }))}</div>`;
       }
     };
 
@@ -914,16 +965,34 @@ export class ModalsHud {
     if (this.bankShowWorn) {
       const wornPane = document.createElement('div');
       wornPane.className = 'osrs-bank-worn-pane';
-      wornPane.innerHTML = `<div class="osrs-p11 osrs-shadow" style="color:#FF981F;text-align:center;font-weight:700;margin-bottom:4px">Worn Gear</div>`;
+      if (isNarrow) {
+        wornPane.style.width = '100%';
+        wornPane.style.maxHeight = '108px';
+        wornPane.style.overflowY = 'auto';
+        wornPane.style.borderLeft = 'none';
+        wornPane.style.borderTop = '1px solid #14110d';
+        wornPane.style.padding = '4px 6px';
+        wornPane.style.boxSizing = 'border-box';
+        wornPane.style.flexShrink = '0';
+      }
+      wornPane.innerHTML = `<div class="osrs-p11 osrs-shadow" style="color:#FF981F;text-align:center;font-weight:700;margin-bottom:4px">${escapeHtml(t('bank.wornGear'))}</div>`;
       const miniPaper = document.createElement('div');
       miniPaper.className = 'osrs-equip-paperdoll compact';
-      const layout: (EquipmentSlot | null)[] = [
-        null, 'head', null,
-        'cape', 'neck', 'ammo',
-        'weapon', 'body', 'shield',
-        null, 'legs', null,
-        'hands', 'feet', 'ring',
-      ];
+      if (isNarrow) {
+        miniPaper.style.display = 'grid';
+        miniPaper.style.gridTemplateColumns = 'repeat(auto-fill, minmax(34px, 1fr))';
+        miniPaper.style.gap = '3px';
+        miniPaper.style.width = '100%';
+      }
+      const layout: (EquipmentSlot | null)[] = isNarrow
+        ? ['head', 'cape', 'neck', 'ammo', 'weapon', 'body', 'shield', 'legs', 'hands', 'feet', 'ring']
+        : [
+            null, 'head', null,
+            'cape', 'neck', 'ammo',
+            'weapon', 'body', 'shield',
+            null, 'legs', null,
+            'hands', 'feet', 'ring',
+          ];
       for (const slot of layout) {
         if (!slot) {
           miniPaper.appendChild(document.createElement('div'));
@@ -936,7 +1005,7 @@ export class ModalsHud {
           const img = document.createElement('img');
           img.className = 'osrs-item-icon osrs-crisp';
           img.src = spriteAtlas.getItemIconUrl(st.itemId, { qty: st.qty });
-          b.title = `Remove ${getItem(st.itemId)?.name ?? st.itemId}`;
+          b.title = t('equip.removeTip', { item: getItem(st.itemId)?.name ?? st.itemId });
           b.appendChild(img);
           b.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
@@ -959,10 +1028,19 @@ export class ModalsHud {
     // Bottom Toolbar (Rearrange | Withdraw As | Quantity | Placeholders | Deposit)
     const bar = document.createElement('div');
     bar.className = 'osrs-bank-toolbar';
+    bar.style.flexWrap = 'wrap';
+    bar.style.height = 'auto';
+    bar.style.minHeight = '44px';
+    bar.style.boxSizing = 'border-box';
+    bar.style.maxWidth = '100%';
+    bar.style.overflow = 'hidden';
+    bar.style.gap = '4px 5px';
+    bar.style.padding = '4px 6px';
 
     const mkGroup = (label: string, btns: HTMLButtonElement[]) => {
       const g = document.createElement('div');
       g.className = 'osrs-toolbar-group';
+      g.style.minWidth = '0';
       const l = document.createElement('div');
       l.className = 'osrs-toolbar-group-label';
       l.textContent = label;
@@ -978,7 +1056,9 @@ export class ModalsHud {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `osrs-stone-btn${active ? ' active' : ''}`;
-      b.style.padding = '2px 5px';
+      b.style.padding = '2px 4px';
+      b.style.fontSize = '10px';
+      b.style.whiteSpace = 'nowrap';
       b.textContent = text;
       if (title) b.title = title;
       b.addEventListener('click', () => {
@@ -989,14 +1069,14 @@ export class ModalsHud {
     };
 
     bar.appendChild(
-      mkGroup('Rearrange', [
-        mkBtn('Swap', bank.rearrangeMode === 'swap', () => this.cb.onSend({ t: 'bank_settings', rearrangeMode: 'swap' })),
-        mkBtn('Insert', bank.rearrangeMode === 'insert', () => this.cb.onSend({ t: 'bank_settings', rearrangeMode: 'insert' })),
+      mkGroup(t('bank.rearrange'), [
+        mkBtn(t('bank.swap'), bank.rearrangeMode === 'swap', () => this.cb.onSend({ t: 'bank_settings', rearrangeMode: 'swap' })),
+        mkBtn(t('bank.insert'), bank.rearrangeMode === 'insert', () => this.cb.onSend({ t: 'bank_settings', rearrangeMode: 'insert' })),
       ])
     );
 
     bar.appendChild(
-      mkGroup('Withdraw', [
+      mkGroup(t('bank.withdraw'), [
         mkBtn(t('bank.withdrawItem'), !bank.withdrawAsNote, () => this.cb.onSend({ t: 'bank_settings', withdrawAsNote: false })),
         mkBtn(t('bank.withdrawNote'), bank.withdrawAsNote, () => this.cb.onSend({ t: 'bank_settings', withdrawAsNote: true })),
       ])
@@ -1009,7 +1089,7 @@ export class ModalsHud {
         mkBtn('10', bank.defaultQty === 10, () => this.cb.onSend({ t: 'bank_settings', defaultQty: 10 })),
         mkBtn(`X(${bank.customX})`, bank.defaultQty === 'X', () => {
           this.cb.onRequestChatPrompt?.({
-            title: 'Enter Bank X quantity:',
+            title: t('bank.enterXPrompt'),
             numeric: true,
             defaultValue: `${bank.customX}`,
             onSubmit: (val) => {
@@ -1033,13 +1113,16 @@ export class ModalsHud {
       },
       t('bank.placeholders')
     );
-    phBtn.innerHTML = LOCK_SVG;
+    phBtn.style.display = 'inline-flex';
+    phBtn.style.alignItems = 'center';
+    phBtn.style.justifyContent = 'center';
+    phBtn.innerHTML = renderHudIcon(this.bankPlaceholdersOn ? 'lock' : 'unlock', 12);
 
     bar.appendChild(
-      mkGroup(t('bank.depositInv'), [
+      mkGroup(t('bank.depositGroup'), [
         phBtn,
-        mkBtn(t('tab.inventory'), false, () => this.cb.onSend({ t: 'bank_deposit_inventory' }), t('bank.depositInv')),
-        mkBtn(t('tab.equipment'), false, () => this.cb.onSend({ t: 'bank_deposit_equipment' }), t('bank.depositGear')),
+        mkBtn(t('bank.btnInv'), false, () => this.cb.onSend({ t: 'bank_deposit_inventory' }), t('bank.depositInv')),
+        mkBtn(t('bank.btnEquip'), false, () => this.cb.onSend({ t: 'bank_deposit_equipment' }), t('bank.depositGear')),
       ])
     );
 
@@ -1088,7 +1171,7 @@ export class ModalsHud {
         valEl.className = 'osrs-p11 osrs-shadow';
         valEl.style.textAlign = 'center';
         valEl.style.color = '#E6D8B5';
-        valEl.textContent = `Value: ${formatGp(valueGp)} gp`;
+        valEl.textContent = t('trade.valueGp', { gp: formatGp(valueGp) });
         col.append(titleEl, valEl);
 
         const grid = document.createElement('div');
@@ -1100,7 +1183,7 @@ export class ModalsHud {
           const isModSlot = modifiedSlots.includes(idx);
           const cell = document.createElement('div');
           cell.className = `osrs-trade-slot${isModSlot ? ' modified' : ''}`;
-          cell.title = removable ? `${name} (Click to remove)` : name;
+          cell.title = removable ? t('trade.clickRemove', { item: name }) : name;
 
           const img = document.createElement('img');
           img.className = 'osrs-item-icon osrs-crisp';
@@ -1140,7 +1223,7 @@ export class ModalsHud {
                   targetKind: 'item',
                   onSelect: () => {
                     this.cb.onRequestChatPrompt?.({
-                      title: `Remove how many ${name}?`,
+                      title: t('trade.removePrompt', { item: name }),
                       numeric: true,
                       defaultValue: '10',
                       onSubmit: (v) => this.cb.onSend({ t: 'trade_remove', offerIndex: idx, qty: Math.max(1, Number(v) || 1) }),
@@ -1173,7 +1256,7 @@ export class ModalsHud {
       const freeLbl = document.createElement('div');
       freeLbl.className = 'osrs-p11 osrs-shadow';
       freeLbl.style.color = '#C9B992';
-      freeLbl.textContent = `${trade.partnerName} has ${trade.partnerFreeSlots} free inv slots.`;
+      freeLbl.textContent = t('trade.freeSlots', { name: trade.partnerName, slots: trade.partnerFreeSlots });
       mid.appendChild(freeLbl);
 
       const deltaGp = trade.partnerValueGp - trade.myValueGp;
@@ -1183,8 +1266,8 @@ export class ModalsHud {
       deltaEl.style.color = deltaGp > 0 ? '#00FF00' : deltaGp < 0 ? '#FF5050' : '#E6D8B5';
       deltaEl.textContent =
         deltaGp === 0
-          ? 'Wealth: Even'
-          : `Net: ${deltaGp > 0 ? '+' : '-'}${formatGp(Math.abs(deltaGp))} gp`;
+          ? t('trade.wealthEven')
+          : t('trade.wealthNet', { sign: deltaGp > 0 ? '+' : '-', gp: formatGp(Math.abs(deltaGp)) });
       mid.appendChild(deltaEl);
 
       if (trade.modifiedWarning || trade.modifiedLockTicks > 0) {
@@ -1227,10 +1310,10 @@ export class ModalsHud {
       status.className = 'osrs-p11 osrs-shadow';
       status.style.color = '#FFFF00';
       status.textContent = trade.myAccepted
-        ? 'Waiting for other player...'
+        ? t('trade.waitingOther')
         : trade.partnerAccepted
-          ? 'Other player has accepted.'
-          : 'Click Inventory items to offer.';
+          ? t('trade.otherAccepted')
+          : t('trade.clickToOffer');
       mid.appendChild(status);
 
       cols.appendChild(mid);
@@ -1283,12 +1366,12 @@ export class ModalsHud {
         ul.style.flex = '1';
         ul.style.color = '#FFFFFF';
         if (list.length === 0) {
-          ul.innerHTML = `<div style="color:#C9B992;text-align:center;margin-top:14px">Absolutely nothing!</div>`;
+          ul.innerHTML = `<div style="color:#C9B992;text-align:center;margin-top:14px">${escapeHtml(t('trade.nothing'))}</div>`;
         } else {
           for (const st of list) {
             const nm = getItem(st.itemId)?.name ?? st.itemId;
             const line = document.createElement('div');
-            line.textContent = `${nm}${st.noted ? ' (Note)' : ''} x ${st.qty.toLocaleString('en-US')}`;
+            line.textContent = `${nm}${st.noted ? ` (${t('bank.withdrawNote')})` : ''} x ${formatNumber(st.qty)}`;
             ul.appendChild(line);
           }
         }
@@ -1296,8 +1379,8 @@ export class ModalsHud {
         return box;
       };
 
-      split.appendChild(mkLedger('You are about to give:', trade.myOffer, trade.myValueGp));
-      split.appendChild(mkLedger('In return you will receive:', trade.partnerOffer, trade.partnerValueGp));
+      split.appendChild(mkLedger(t('trade.aboutToGive'), trade.myOffer, trade.myValueGp));
+      split.appendChild(mkLedger(t('trade.willReceive'), trade.partnerOffer, trade.partnerValueGp));
       body.appendChild(split);
 
       const warn = document.createElement('div');
@@ -1306,10 +1389,10 @@ export class ModalsHud {
       warn.style.textAlign = 'center';
       warn.textContent =
         trade.myAccepted
-          ? 'Waiting for other player to confirm...'
+          ? t('trade.waitingConfirm')
           : trade.partnerAccepted
-            ? 'Other player has accepted. Are you sure you want to make this trade?'
-            : 'Are you sure you want to make this trade?';
+            ? t('trade.otherAcceptedConfirm')
+            : t('trade.confirmPrompt');
       body.appendChild(warn);
 
       const btns = document.createElement('div');
@@ -1405,13 +1488,24 @@ export class ModalsHud {
 
     const extraRight = document.createElement('div');
     extraRight.style.display = 'flex';
+    extraRight.style.alignItems = 'center';
     extraRight.style.gap = '4px';
+
+    const localizeGeStatus = (status: string): string => {
+      if (status === 'COMPLETED') return t('ge.statusCompleted');
+      if (status === 'CANCELLED') return t('ge.statusCancelled');
+      if (status === 'ACTIVE') return t('ge.statusActive');
+      return status;
+    };
 
     if (this.geView.mode !== 'overview') {
       const backBtn = document.createElement('button');
       backBtn.type = 'button';
       backBtn.className = 'osrs-stone-btn';
-      backBtn.textContent = `◄ ${t('login.back')}`;
+      backBtn.style.display = 'inline-flex';
+      backBtn.style.alignItems = 'center';
+      backBtn.style.gap = '3px';
+      backBtn.innerHTML = `${renderHudIcon('chevronLeft', 11)}<span>${escapeHtml(t('login.back'))}</span>`;
       backBtn.addEventListener('click', () => {
         this.geView = { mode: 'overview' };
         this.render();
@@ -1421,7 +1515,10 @@ export class ModalsHud {
       const histBtn = document.createElement('button');
       histBtn.type = 'button';
       histBtn.className = 'osrs-stone-btn';
-      histBtn.textContent = 'History';
+      histBtn.style.display = 'inline-flex';
+      histBtn.style.alignItems = 'center';
+      histBtn.style.gap = '3px';
+      histBtn.innerHTML = `${renderHudIcon('clock', 11)}<span>${escapeHtml(t('ge.history'))}</span>`;
       histBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.geView = { mode: 'history' };
@@ -1432,7 +1529,7 @@ export class ModalsHud {
       collectAll.type = 'button';
       collectAll.className = 'osrs-stone-btn green';
       collectAll.textContent = t('ge.collect');
-      collectAll.title = 'Collect all completed items & coins to Inventory';
+      collectAll.title = t('ge.collectAllTip');
       collectAll.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.cb.onSend({ t: 'ge_collect_all', toBank: false });
@@ -1440,7 +1537,13 @@ export class ModalsHud {
       extraRight.append(histBtn, collectAll);
     }
 
-    win.appendChild(this.makeTitlebar(t('ge.title'), `${Math.max(6, this.geSlots.length)} Slots`, extraRight));
+    win.appendChild(
+      this.makeTitlebar(
+        t('ge.title'),
+        t('ge.slotsCount', { count: Math.max(6, this.geSlots.length) }),
+        extraRight
+      )
+    );
 
     if (this.geView.mode === 'history') {
       const body = document.createElement('div');
@@ -1448,7 +1551,7 @@ export class ModalsHud {
       body.style.flex = '1';
       body.style.padding = '8px 12px';
       if (this.geHistory.length === 0) {
-        body.innerHTML = `<div class="osrs-p12 osrs-shadow" style="text-align:center;color:#C9B992;margin-top:68px">No completed Grand Exchange trades yet this session.</div>`;
+        body.innerHTML = `<div class="osrs-p12 osrs-shadow" style="text-align:center;color:#C9B992;margin-top:68px">${escapeHtml(t('ge.historyEmpty'))}</div>`;
       } else {
         for (const h of this.geHistory) {
           const def = getItem(h.itemId);
@@ -1457,9 +1560,9 @@ export class ModalsHud {
           row.style.padding = '4px 6px';
           row.innerHTML = `
             <span style="display:flex;align-items:center;gap:6px">
-              <strong style="color:${h.side === 'BUY' ? '#66FF66' : '#FF981F'}">${h.side === 'BUY' ? 'Bought' : 'Sold'}</strong>
+              <strong style="color:${h.side === 'BUY' ? '#66FF66' : '#FF981F'}">${escapeHtml(h.side === 'BUY' ? t('ge.bought') : t('ge.sold'))}</strong>
               <img class="osrs-crisp" style="width:22px;height:20px" src="${escapeHtml(spriteAtlas.getItemIconUrl(h.itemId, { qty: h.qty }))}" />
-              <span style="color:#FFFFFF">${h.qty.toLocaleString('en-US')} × ${escapeHtml(def?.name ?? h.itemId)}</span>
+              <span style="color:#FFFFFF">${formatNumber(h.qty)} × ${escapeHtml(def?.name ?? h.itemId)}</span>
             </span>
             <span style="color:#FFFF00">${formatGp(h.qty * h.priceEach)} gp</span>
           `;
@@ -1472,8 +1575,12 @@ export class ModalsHud {
     }
 
     if (this.geView.mode === 'overview') {
+      const isCompactGe = typeof window !== 'undefined' && window.innerWidth <= 430;
       const grid = document.createElement('div');
       grid.className = 'osrs-ge-grid';
+      if (isCompactGe) {
+        grid.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+      }
 
       for (let i = 0; i < 6; i++) {
         const st = this.geSlots.find((s) => s.slot === i) ?? {
@@ -1492,19 +1599,23 @@ export class ModalsHud {
 
         const card = document.createElement('div');
         card.className = `osrs-ge-card${st.status !== 'EMPTY' ? ' clickable' : ''}`;
+        card.style.minWidth = '0';
 
         if (st.status === 'EMPTY') {
           card.innerHTML = `<div class="osrs-p11 osrs-shadow" style="text-align:center;color:#C9B992">${escapeHtml(t('ge.emptySlot'))} ${i + 1}</div>`;
           const btnRow = document.createElement('div');
           btnRow.style.display = 'grid';
-          btnRow.style.gridTemplateColumns = '1fr 1fr';
-          btnRow.style.gap = '6px';
+          btnRow.style.gridTemplateColumns = 'minmax(0, 1fr) minmax(0, 1fr)';
+          btnRow.style.gap = isCompactGe ? '4px' : '6px';
           btnRow.style.margin = 'auto 0';
 
           const buyBtn = document.createElement('button');
           buyBtn.type = 'button';
           buyBtn.className = 'osrs-stone-btn green';
           buyBtn.style.height = '44px';
+          buyBtn.style.padding = '3px 4px';
+          buyBtn.style.fontSize = '10px';
+          buyBtn.style.minWidth = '0';
           buyBtn.textContent = t('ge.buy');
           buyBtn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
@@ -1516,6 +1627,9 @@ export class ModalsHud {
           sellBtn.type = 'button';
           sellBtn.className = 'osrs-stone-btn';
           sellBtn.style.height = '44px';
+          sellBtn.style.padding = '3px 4px';
+          sellBtn.style.fontSize = '10px';
+          sellBtn.style.minWidth = '0';
           sellBtn.textContent = t('ge.sell');
           sellBtn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
@@ -1538,21 +1652,21 @@ export class ModalsHud {
 
           card.innerHTML = `
             <div style="display:flex;justify-content:space-between;font-size:10px" class="osrs-shadow">
-              <strong style="color:${st.side === 'BUY' ? '#66FF66' : '#FF981F'}">${escapeHtml(st.side)}</strong>
+              <strong style="color:${st.side === 'BUY' ? '#66FF66' : '#FF981F'}">${escapeHtml((st.side === 'BUY' ? t('ge.buy') : t('ge.sell')).toUpperCase())}</strong>
               <span style="color:#E6D8B5">${st.qtyFilled}/${st.qtyTotal}</span>
             </div>
             <div style="display:flex;align-items:center;gap:5px">
               <img class="osrs-item-icon osrs-crisp" src="${escapeHtml(spriteAtlas.getItemIconUrl(st.itemId, { qty: st.qtyTotal }))}" />
               <div style="min-width:0;overflow:hidden">
                 <div class="osrs-p11 osrs-shadow" style="color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(def?.name ?? st.itemId)}</div>
-                <div class="osrs-p11 osrs-shadow" style="color:#FFFF00">${formatGp(st.limitPrice)} gp ea</div>
+                <div class="osrs-p11 osrs-shadow" style="color:#FFFF00">${escapeHtml(t('ge.gpEach', { price: formatGp(st.limitPrice) }))}</div>
               </div>
             </div>
             <div class="osrs-progress-bar" style="height:10px;margin:2px 0">
               <div style="height:100%;width:${pct}%;background:${barCol}"></div>
             </div>
             <div class="osrs-p11 osrs-shadow" style="text-align:center;color:${st.collectCoins > 0 || st.collectItemQty > 0 ? '#00FF00' : '#C9B992'}">
-              ${st.collectCoins > 0 || st.collectItemQty > 0 ? 'Items ready — Click!' : escapeHtml(st.status)}
+              ${escapeHtml(st.collectCoins > 0 || st.collectItemQty > 0 ? t('ge.itemsReady') : localizeGeStatus(st.status))}
             </div>
           `;
           card.addEventListener('click', () => {
@@ -1582,7 +1696,7 @@ export class ModalsHud {
       const sideBadge = document.createElement('span');
       sideBadge.className = 'osrs-b12 osrs-shadow';
       sideBadge.style.color = v.side === 'BUY' ? '#00FF00' : '#FF981F';
-      sideBadge.textContent = v.side === 'BUY' ? 'BUY OFFER:' : 'SELL OFFER:';
+      sideBadge.textContent = v.side === 'BUY' ? t('ge.buyOffer') : t('ge.sellOffer');
       topRow.appendChild(sideBadge);
 
       const drop = document.createElement('div');
@@ -1595,7 +1709,7 @@ export class ModalsHud {
       const searchInput = document.createElement('input');
       searchInput.className = 'osrs-input';
       searchInput.style.flex = '1';
-      searchInput.placeholder = 'Search tradeable item...';
+      searchInput.placeholder = t('ge.searchPlaceholder');
       searchInput.value = v.search;
       searchInput.addEventListener('input', () => {
         v.search = searchInput.value;
@@ -1624,11 +1738,11 @@ export class ModalsHud {
         ? `
           <img class="osrs-item-icon osrs-crisp" src="${escapeHtml(spriteAtlas.getItemIconUrl(def.id, { qty: v.qty }))}" />
           <div style="min-width:0">
-            <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml(def.name)} <span style="color:#C9B992;font-size:10px">(Guide: ${formatGp(guidePrice)} gp)</span></div>
-            <div class="osrs-p11 osrs-shadow" style="color:#DDD2B5;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(def.examine || 'A tradeable item.')}</div>
+            <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml(def.name)} <span style="color:#C9B992;font-size:10px">${escapeHtml(t('ge.guideParen', { price: formatGp(guidePrice) }))}</span></div>
+            <div class="osrs-p11 osrs-shadow" style="color:#DDD2B5;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(def.examine || t('ge.tradeableFallback'))}</div>
           </div>
         `
-        : `<div class="osrs-p12 osrs-shadow" style="color:#C9B992">Select an item above or click an item in your Inventory.</div>`;
+        : `<div class="osrs-p12 osrs-shadow" style="color:#C9B992">${escapeHtml(t('ge.selectItemHint'))}</div>`;
       body.appendChild(selectedCard);
 
       // Quantity & Price +/- Controls (with flanking -1 / +1 buttons + parchment Chatbox Prompt!)
@@ -1665,11 +1779,11 @@ export class ModalsHud {
       qtySet.className = 'osrs-stone-btn';
       qtySet.style.padding = '2px 5px';
       qtySet.textContent = '...';
-      qtySet.title = 'Enter custom quantity (supports k/m/b)';
+      qtySet.title = t('ge.customQtyTip');
       qtySet.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.cb.onRequestChatPrompt?.({
-          title: 'How many do you wish to trade?',
+          title: t('ge.customQtyPrompt'),
           numeric: true,
           defaultValue: `${v.qty}`,
           onSubmit: (val) => {
@@ -1702,7 +1816,7 @@ export class ModalsHud {
       };
       priceBtns.appendChild(mkP('-5%', () => { v.price = Math.max(1, Math.floor(v.price * 0.95)); }));
       priceBtns.appendChild(mkP('-1', () => { v.price = Math.max(1, v.price - 1); }));
-      priceBtns.appendChild(mkP('Guide', () => { v.price = guidePrice; }));
+      priceBtns.appendChild(mkP(t('ge.guideShort'), () => { v.price = guidePrice; }));
       priceBtns.appendChild(mkP('+1', () => { v.price = v.price + 1; }));
       priceBtns.appendChild(mkP('+5%', () => { v.price = Math.max(v.price + 1, Math.ceil(v.price * 1.05)); }));
       const priceSet = document.createElement('button');
@@ -1710,11 +1824,11 @@ export class ModalsHud {
       priceSet.className = 'osrs-stone-btn';
       priceSet.style.padding = '2px 5px';
       priceSet.textContent = '...';
-      priceSet.title = 'Enter custom price in gp (supports k/m/b)';
+      priceSet.title = t('ge.customPriceTip');
       priceSet.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.cb.onRequestChatPrompt?.({
-          title: 'Set a price for each item (gp):',
+          title: t('ge.customPricePrompt'),
           numeric: true,
           defaultValue: `${v.price}`,
           onSubmit: (val) => {
@@ -1737,7 +1851,7 @@ export class ModalsHud {
       footer.style.display = 'flex';
       footer.style.alignItems = 'center';
       footer.style.justifyContent = 'space-between';
-      footer.innerHTML = `<div class="osrs-b12 osrs-shadow" style="color:#FFFF00">Total: ${formatGp(v.qty * v.price)} gp</div>`;
+      footer.innerHTML = `<div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml(t('ge.totalGp', { gp: formatGp(v.qty * v.price) }))}</div>`;
 
       const confirmBtn = document.createElement('button');
       confirmBtn.type = 'button';
@@ -1785,8 +1899,8 @@ export class ModalsHud {
         <div style="display:flex;align-items:center;gap:12px">
           <img class="osrs-item-icon osrs-crisp" src="${escapeHtml(spriteAtlas.getItemIconUrl(st.itemId, { qty: st.qtyTotal }))}" />
           <div>
-            <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml(st.side)}: ${escapeHtml(def?.name ?? st.itemId)}</div>
-            <div class="osrs-p12 osrs-shadow" style="color:#E6D8B5">Filled ${st.qtyFilled} / ${st.qtyTotal} @ ${formatGp(st.limitPrice)} gp each (${escapeHtml(st.status)})</div>
+            <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml((st.side === 'BUY' ? t('ge.buy') : t('ge.sell')).toUpperCase())}: ${escapeHtml(def?.name ?? st.itemId)}</div>
+            <div class="osrs-p12 osrs-shadow" style="color:#E6D8B5">${escapeHtml(t('ge.filledLine', { filled: st.qtyFilled, total: st.qtyTotal, price: formatGp(st.limitPrice), status: localizeGeStatus(st.status) }))}</div>
           </div>
         </div>
         <div class="osrs-progress-bar" style="height:14px">
@@ -1799,6 +1913,8 @@ export class ModalsHud {
       colRow.style.display = 'flex';
       colRow.style.alignItems = 'center';
       colRow.style.justifyContent = 'space-between';
+      colRow.style.flexWrap = 'wrap';
+      colRow.style.gap = '6px';
       colRow.style.background = '#383026';
       colRow.style.border = '1px solid #14110d';
       colRow.style.padding = '8px 12px';
@@ -1808,8 +1924,8 @@ export class ModalsHud {
       boxes.style.gap = '10px';
       boxes.innerHTML = `
         <div class="osrs-p11 osrs-shadow" style="color:#E6D8B5">
-          Ready Items: <strong style="color:#FFFFFF">${st.collectItemQty > 0 ? `${escapeHtml(getItem(st.collectItemId ?? st.itemId)?.name ?? st.itemId)} x${st.collectItemQty}` : 'None'}</strong><br/>
-          Ready Coins: <strong style="color:#FFFF00">${formatGp(st.collectCoins)} gp</strong>
+          ${escapeHtml(t('ge.readyItems'))} <strong style="color:#FFFFFF">${st.collectItemQty > 0 ? `${escapeHtml(getItem(st.collectItemId ?? st.itemId)?.name ?? st.itemId)} x${st.collectItemQty}` : escapeHtml(t('common.none'))}</strong><br/>
+          ${escapeHtml(t('ge.readyCoins'))} <strong style="color:#FFFF00">${formatGp(st.collectCoins)} gp</strong>
         </div>
       `;
       colRow.appendChild(boxes);
@@ -1821,7 +1937,7 @@ export class ModalsHud {
       const colInv = document.createElement('button');
       colInv.type = 'button';
       colInv.className = 'osrs-stone-btn green';
-      colInv.textContent = 'Collect Inv';
+      colInv.textContent = t('ge.collectInv');
       colInv.disabled = st.collectCoins <= 0 && st.collectItemQty <= 0;
       colInv.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
@@ -1831,7 +1947,7 @@ export class ModalsHud {
       const colBank = document.createElement('button');
       colBank.type = 'button';
       colBank.className = 'osrs-stone-btn';
-      colBank.textContent = 'To Bank';
+      colBank.textContent = t('ge.toBank');
       colBank.disabled = st.collectCoins <= 0 && st.collectItemQty <= 0;
       colBank.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
@@ -1892,7 +2008,7 @@ export class ModalsHud {
     xBtn.textContent = ![1, 5, 10, 28].includes(this.smithQty) ? `X(${this.smithQty})` : 'X';
     xBtn.addEventListener('click', () => {
       this.cb.onRequestChatPrompt?.({
-        title: 'Smith how many items?',
+        title: t('smith.promptMany'),
         numeric: true,
         defaultValue: `${this.smithQty}`,
         onSubmit: (v) => {
@@ -1969,8 +2085,8 @@ export class ModalsHud {
             <div class="osrs-p11 osrs-shadow" style="color:${lvlOk ? '#FFFFFF' : '#999999'};font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
               ${escapeHtml((outDef?.name ?? r.outputItemId).replace(/^(Bronze|Iron|Steel|Mithril|Adamant|Rune)\s+/i, ''))}
             </div>
-            <div class="osrs-p11 osrs-shadow" style="color:${barOk ? '#00FF00' : '#FF6020'}">${r.barsRequired} bar${r.barsRequired > 1 ? 's' : ''}</div>
-            <div class="osrs-p11 osrs-shadow" style="color:${lvlOk ? '#C9B992' : '#FF4040'}">Lvl ${r.reqLevel}</div>
+            <div class="osrs-p11 osrs-shadow" style="color:${barOk ? '#00FF00' : '#FF6020'}">${escapeHtml(t(r.barsRequired > 1 ? 'smith.barsPlural' : 'smith.barsSingle', { n: r.barsRequired }))}</div>
+            <div class="osrs-p11 osrs-shadow" style="color:${lvlOk ? '#C9B992' : '#FF4040'}">${escapeHtml(t('skillguide.level'))} ${r.reqLevel}</div>
           </div>
         `;
 
@@ -1993,7 +2109,7 @@ export class ModalsHud {
               targetKind: 'item',
               onSelect: () => {
                 this.cb.onRequestChatPrompt?.({
-                  title: `Smith how many ${nm}?`,
+                  title: t('smith.promptItem', { item: nm }),
                   numeric: true,
                   defaultValue: '14',
                   onSubmit: (v) => {
@@ -2012,9 +2128,9 @@ export class ModalsHud {
       return col;
     };
 
-    colsWrap.appendChild(buildCol('Weapons', weapons));
-    colsWrap.appendChild(buildCol('Armour', armour));
-    if (misc.length > 0) colsWrap.appendChild(buildCol('Nails & Misc', misc));
+    colsWrap.appendChild(buildCol(t('smith.catWeapons'), weapons));
+    colsWrap.appendChild(buildCol(t('smith.catArmour'), armour));
+    if (misc.length > 0) colsWrap.appendChild(buildCol(t('smith.catMisc'), misc));
 
     win.appendChild(colsWrap);
     this.container.appendChild(win);
@@ -2041,7 +2157,7 @@ export class ModalsHud {
       const name = def?.name ?? entry.itemId;
       const cell = document.createElement('div');
       cell.className = 'osrs-bank-cell';
-      cell.title = `${name} — Buy: ${formatGp(entry.buyPrice)} gp | Stock: ${entry.stock} (Left-click: Value · Right-click: Buy)`;
+      cell.title = t('shop.cellTip', { item: name, price: formatGp(entry.buyPrice), stock: entry.stock });
 
       const img = document.createElement('img');
       img.className = 'osrs-item-icon osrs-crisp';
@@ -2062,13 +2178,13 @@ export class ModalsHud {
       cell.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.cb.onSend({ t: 'shop_value', shopId: shop.shopId, itemId: entry.itemId });
-        this.cb.onLocalChat(`${name}: currently costs ${formatGp(entry.buyPrice)} coins.`);
+        this.cb.onLocalChat(t('shop.buyValue', { item: name, price: formatGp(entry.buyPrice) }));
       });
 
       cell.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         this.cb.onOpenContextMenu(e.clientX, e.clientY, [
-          { verb: 'Value', targetName: name, targetKind: 'item', onSelect: () => { this.cb.onSend({ t: 'shop_value', shopId: shop.shopId, itemId: entry.itemId }); this.cb.onLocalChat(`${name}: currently costs ${formatGp(entry.buyPrice)} coins.`); } },
+          { verb: 'Value', targetName: name, targetKind: 'item', onSelect: () => { this.cb.onSend({ t: 'shop_value', shopId: shop.shopId, itemId: entry.itemId }); this.cb.onLocalChat(t('shop.buyValue', { item: name, price: formatGp(entry.buyPrice) })); } },
           { verb: 'Buy 1', targetName: name, targetKind: 'item', onSelect: () => this.cb.onSend({ t: 'shop_buy', shopId: shop.shopId, itemId: entry.itemId, qty: 1 }) },
           { verb: 'Buy 5', targetName: name, targetKind: 'item', onSelect: () => this.cb.onSend({ t: 'shop_buy', shopId: shop.shopId, itemId: entry.itemId, qty: 5 }) },
           { verb: 'Buy 10', targetName: name, targetKind: 'item', onSelect: () => this.cb.onSend({ t: 'shop_buy', shopId: shop.shopId, itemId: entry.itemId, qty: 10 }) },
@@ -2078,7 +2194,7 @@ export class ModalsHud {
             targetName: name,
             targetKind: 'item',
             onSelect: () => {
-              this.cb.onLocalChat(def?.examine ?? `It's ${name}.`);
+              this.cb.onLocalChat(def?.examine ?? t('common.itsItem', { item: name }));
               this.cb.onExamineItem?.(entry.itemId, 1);
             },
           },
@@ -2096,7 +2212,7 @@ export class ModalsHud {
     tip.style.background = '#3a3126';
     tip.style.borderTop = '1px solid #14110d';
     tip.style.color = '#E6D8B5';
-    tip.textContent = 'Left-click any item to check Value · Right-click to Buy or Sell 1 / 5 / 10 / 50.';
+    tip.textContent = t('shop.footerTip');
     win.appendChild(tip);
 
     this.container.appendChild(win);
@@ -2109,7 +2225,7 @@ export class ModalsHud {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal';
     win.appendChild(
-      this.makeTitlebar("Ellis's Tannery", `Hides: ${tan.cowhideCount} · ${formatGp(tan.coins)} gp`)
+      this.makeTitlebar(t('tan.title'), t('tan.hidesBadge', { count: tan.cowhideCount, gp: formatGp(tan.coins) }))
     );
 
     const body = document.createElement('div');
@@ -2134,8 +2250,8 @@ export class ModalsHud {
       card.style.gap = '6px';
       card.innerHTML = `
         <img class="osrs-item-icon osrs-crisp" src="${spriteAtlas.getItemIconUrl(r.itemId)}" />
-        <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${r.name}</div>
-        <div class="osrs-p11 osrs-shadow" style="color:#00FF00">${r.cost} gp per hide</div>
+        <div class="osrs-b12 osrs-shadow" style="color:#FFFF00">${escapeHtml(r.name)}</div>
+        <div class="osrs-p11 osrs-shadow" style="color:#00FF00">${escapeHtml(t('tan.costPerHide', { cost: r.cost }))}</div>
       `;
 
       const row = document.createElement('div');
@@ -2175,12 +2291,13 @@ export class ModalsHud {
     const activeCatIdx = Math.min(this.skillGuideSubIdx, cats.length - 1);
     const activeCat = cats[activeCatIdx];
 
+    const lang = getLang();
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-parchment-surface osrs-skillguide-modal osrs-no-shadow';
     win.appendChild(
       this.makeTitlebar(
-        `${t('skillguide.title', { skill: skName })} — ${activeCat.name}`,
-        meta.playable ? t('wiki.skills.playable') : 'Bonus'
+        `${t('skillguide.title', { skill: skName })} — ${localizeSkillGuideCategory(activeCat.name, lang)}`,
+        meta.playable ? t('wiki.skills.playable') : t('skillguide.bonus')
       )
     );
 
@@ -2193,12 +2310,14 @@ export class ModalsHud {
     for (const r of activeCat.entries) {
       const row = document.createElement('div');
       row.className = 'osrs-skillguide-row';
+      const locLabel = localizeSkillGuideText(r.label, lang);
+      const locSub = r.sub ? localizeSkillGuideText(r.sub, lang) : '';
       row.innerHTML = `
         <div class="sg-lvl">${r.lvl}</div>
         <img class="osrs-item-icon osrs-crisp" src="${spriteAtlas.getItemIconUrl(r.itemId)}" />
         <div style="min-width:0;flex:1">
-          <div style="font-weight:700;color:#2b1a08;font-size:12px">${escapeHtml(r.label)}</div>
-          ${r.sub ? `<div style="color:#5c4224;font-size:10px">${escapeHtml(r.sub)}</div>` : ''}
+          <div style="font-weight:700;color:#2b1a08;font-size:12px">${escapeHtml(locLabel)}</div>
+          ${locSub ? `<div style="color:#5c4224;font-size:10px">${escapeHtml(locSub)}</div>` : ''}
         </div>
       `;
       list.appendChild(row);
@@ -2211,10 +2330,19 @@ export class ModalsHud {
       cats.forEach((cat, idx) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `osrs-stone-btn${idx === activeCatIdx ? ' active' : ''}`;
+        b.className = `osrs-stone-btn osrs-sg-tab-btn${idx === activeCatIdx ? ' active' : ''}`;
         b.style.fontSize = '10px';
-        b.style.padding = '5px 6px';
-        b.textContent = cat.name;
+        b.style.padding = '3px 5px';
+        b.style.whiteSpace = 'normal';
+        b.style.lineHeight = '1.15';
+        b.style.height = 'auto';
+        b.style.minHeight = '26px';
+        b.style.minWidth = '0';
+        b.style.maxWidth = '100%';
+        b.style.boxSizing = 'border-box';
+        b.style.textAlign = 'center';
+        b.style.overflowWrap = 'break-word';
+        b.textContent = localizeSkillGuideCategory(cat.name, lang);
         b.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
           this.skillGuideSubIdx = idx;
@@ -2387,18 +2515,18 @@ export class ModalsHud {
     // Col 1: Attack / Defence / Other Bonuses
     const leftCol = document.createElement('div');
     leftCol.innerHTML = `
-      <div style="color:#FF981F;font-weight:700;margin-bottom:3px">Attack bonus</div>
-      <div style="color:#E6D8B5">Stab: <strong style="color:#FFFFFF">${fmt(bonuses.stabAtk)}</strong></div>
-      <div style="color:#E6D8B5">Slash: <strong style="color:#FFFFFF">${fmt(bonuses.slashAtk)}</strong></div>
-      <div style="color:#E6D8B5">Crush: <strong style="color:#FFFFFF">${fmt(bonuses.crushAtk)}</strong></div>
-      <div style="color:#E6D8B5">Magic: <strong style="color:#FFFFFF">${fmt(bonuses.magicAtk)}</strong></div>
-      <div style="color:#E6D8B5">Range: <strong style="color:#FFFFFF">${fmt(bonuses.rangedAtk)}</strong></div>
-      <div style="color:#FF981F;font-weight:700;margin-top:7px;margin-bottom:3px">Defence bonus</div>
-      <div style="color:#E6D8B5">Stab: <strong style="color:#FFFFFF">${fmt(bonuses.stabDef)}</strong></div>
-      <div style="color:#E6D8B5">Slash: <strong style="color:#FFFFFF">${fmt(bonuses.slashDef)}</strong></div>
-      <div style="color:#E6D8B5">Crush: <strong style="color:#FFFFFF">${fmt(bonuses.crushDef)}</strong></div>
-      <div style="color:#E6D8B5">Magic: <strong style="color:#FFFFFF">${fmt(bonuses.magicDef)}</strong></div>
-      <div style="color:#E6D8B5">Range: <strong style="color:#FFFFFF">${fmt(bonuses.rangedDef)}</strong></div>
+      <div style="color:#FF981F;font-weight:700;margin-bottom:3px">${escapeHtml(t('equip.atkBonus'))}</div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.stab'))}: <strong style="color:#FFFFFF">${fmt(bonuses.stabAtk)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.slash'))}: <strong style="color:#FFFFFF">${fmt(bonuses.slashAtk)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.crush'))}: <strong style="color:#FFFFFF">${fmt(bonuses.crushAtk)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.magic'))}: <strong style="color:#FFFFFF">${fmt(bonuses.magicAtk)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.ranged'))}: <strong style="color:#FFFFFF">${fmt(bonuses.rangedAtk)}</strong></div>
+      <div style="color:#FF981F;font-weight:700;margin-top:7px;margin-bottom:3px">${escapeHtml(t('equip.defBonus'))}</div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.stab'))}: <strong style="color:#FFFFFF">${fmt(bonuses.stabDef)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.slash'))}: <strong style="color:#FFFFFF">${fmt(bonuses.slashDef)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.crush'))}: <strong style="color:#FFFFFF">${fmt(bonuses.crushDef)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.magic'))}: <strong style="color:#FFFFFF">${fmt(bonuses.magicDef)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.ranged'))}: <strong style="color:#FFFFFF">${fmt(bonuses.rangedDef)}</strong></div>
     `;
 
     // Col 2: Interactive 11-Slot Paperdoll (click any worn item to remove!)
@@ -2425,7 +2553,7 @@ export class ModalsHud {
       const st = this.equipmentSnapshot[slot];
       if (st) {
         const def = getItem(st.itemId);
-        box.title = `${def?.name ?? st.itemId} (Click to remove)`;
+        box.title = t('trade.clickRemove', { item: def?.name ?? st.itemId });
         const img = document.createElement('img');
         img.className = 'osrs-item-icon osrs-crisp';
         img.src = spriteAtlas.getItemIconUrl(st.itemId, { qty: st.qty });
@@ -2447,15 +2575,15 @@ export class ModalsHud {
     // Col 3: Other Bonuses & Weapon Speed
     const rightCol = document.createElement('div');
     rightCol.innerHTML = `
-      <div style="color:#FF981F;font-weight:700;margin-bottom:3px">Other bonuses</div>
-      <div style="color:#E6D8B5">Melee strength: <strong style="color:#00FF00">${fmt(bonuses.meleeStr)}</strong></div>
-      <div style="color:#E6D8B5">Ranged strength: <strong style="color:#00FF00">${fmt(bonuses.rangedStr)}</strong></div>
-      <div style="color:#E6D8B5">Magic damage: <strong style="color:#66E8FF">+${bonuses.magicDmgPct ?? 0}%</strong></div>
-      <div style="color:#E6D8B5">Prayer: <strong style="color:#66E8FF">${fmt(bonuses.prayer)}</strong></div>
-      <div style="color:#FF981F;font-weight:700;margin-top:9px;margin-bottom:3px">Weapon Info</div>
-      <div style="color:#E6D8B5">Weapon: <strong style="color:#FFFF00">${escapeHtml(weaponDef?.name ?? 'Unarmed')}</strong></div>
-      <div style="color:#E6D8B5">Attack speed: <strong style="color:#FFFFFF">${atkSpeed} ticks (${(atkSpeed * 0.6).toFixed(1)}s)</strong></div>
-      <div style="color:#E6D8B5">Total Weight: <strong style="color:#FFFFFF">${this.weightSnapshot.toFixed(1)} kg</strong></div>
+      <div style="color:#FF981F;font-weight:700;margin-bottom:3px">${escapeHtml(t('equip.otherBonus'))}</div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.meleeStr'))} <strong style="color:#00FF00">${fmt(bonuses.meleeStr)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.rangedStr'))} <strong style="color:#00FF00">${fmt(bonuses.rangedStr)}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.magicDmg'))} <strong style="color:#66E8FF">+${bonuses.magicDmgPct ?? 0}%</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.prayer'))} <strong style="color:#66E8FF">${fmt(bonuses.prayer)}</strong></div>
+      <div style="color:#FF981F;font-weight:700;margin-top:9px;margin-bottom:3px">${escapeHtml(t('equip.weaponInfo'))}</div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.weapon'))} <strong style="color:#FFFF00">${escapeHtml(weaponDef?.name ?? t('equip.unarmed'))}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.atkSpeed'))} <strong style="color:#FFFFFF">${escapeHtml(t('equip.ticksFmt', { ticks: atkSpeed, sec: (atkSpeed * 0.6).toFixed(1) }))}</strong></div>
+      <div style="color:#E6D8B5">${escapeHtml(t('equip.totalWeight'))} <strong style="color:#FFFFFF">${this.weightSnapshot.toFixed(1)} kg</strong></div>
     `;
 
     body.append(leftCol, midCol, rightCol);
@@ -2469,7 +2597,7 @@ export class ModalsHud {
   private renderKeptOnDeath(): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal';
-    win.appendChild(this.makeTitlebar('Items Kept on Death'));
+    win.appendChild(this.makeTitlebar(t('death.title')));
     win.appendChild(
       buildItemsKeptOnDeathBody(this.inventorySnapshot, this.equipmentSnapshot, this.keptData, () =>
         this.render()
@@ -2481,7 +2609,7 @@ export class ModalsHud {
   private renderPriceChecker(): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-bank-modal';
-    win.appendChild(this.makeTitlebar('Grand Exchange Guide Prices'));
+    win.appendChild(this.makeTitlebar(t('priceCheck.title')));
     win.appendChild(
       buildPriceCheckerBody(
         this.priceCheckItems,
@@ -2516,7 +2644,7 @@ export class ModalsHud {
   private renderJewellery(st: JewelleryOpenPayload): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-smith-modal';
-    win.appendChild(this.makeTitlebar('What would you like to make?', `Crafting ${st.craftingLevel}`));
+    win.appendChild(this.makeTitlebar(t('makex.title'), `${tSkill('crafting')} ${st.craftingLevel}`));
     win.appendChild(
       buildJewelleryBody(
         st,
@@ -2539,7 +2667,7 @@ export class ModalsHud {
   private renderClueScroll(clue: ClueScrollModalPayload): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-parchment-surface osrs-info-modal osrs-no-shadow';
-    win.appendChild(this.makeTitlebar(clue.title || 'Clue Scroll (Beginner)'));
+    win.appendChild(this.makeTitlebar(clue.title || t('clue.defaultTitle')));
     win.appendChild(buildClueScrollBody(clue));
     this.container.appendChild(win);
   }
@@ -2547,7 +2675,7 @@ export class ModalsHud {
   private renderCanoe(st: CanoeOpenPayload): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal';
-    win.appendChild(this.makeTitlebar('River Lum Canoe Station', `Woodcutting ${st.woodcuttingLevel}`));
+    win.appendChild(this.makeTitlebar(t('canoe.title'), `${tSkill('woodcutting')} ${st.woodcuttingLevel}`));
     win.appendChild(
       buildCanoeBody(
         st,
@@ -2570,7 +2698,7 @@ export class ModalsHud {
   private renderStrongholdQuiz(quiz: StrongholdQuizPayload): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-parchment-surface osrs-info-modal osrs-no-shadow';
-    win.appendChild(this.makeTitlebar(`Stronghold of Security — Floor ${quiz.floor}`));
+    win.appendChild(this.makeTitlebar(t('stronghold.quizTitle', { floor: quiz.floor })));
     win.appendChild(
       buildStrongholdQuizBody(quiz, (doorId, optionIndex) => {
         this.cb.onSfx?.('ui_click');
@@ -2584,7 +2712,7 @@ export class ModalsHud {
   private renderStrongholdBoots(): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal';
-    win.appendChild(this.makeTitlebar('Cradle of Life — Choose Your Boots'));
+    win.appendChild(this.makeTitlebar(t('stronghold.bootsTitle')));
     win.appendChild(
       buildStrongholdBootsBody((bootId) => {
         this.cb.onSfx?.('ui_click');
@@ -2598,16 +2726,14 @@ export class ModalsHud {
   private renderReportAbuse(): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal';
-    win.appendChild(this.makeTitlebar('Report Abuse'));
+    win.appendChild(this.makeTitlebar(t('chat.reportTitle')));
     win.appendChild(
       buildReportAbuseBody((targetUser, rule, addIgnore) => {
         this.cb.onSfx?.('ui_click');
-        if (addIgnore && targetUser && targetUser !== 'Unknown player') {
+        if (addIgnore && targetUser && targetUser !== t('report.unknownPlayer')) {
           this.cb.onSend({ t: 'ignore_add', username: targetUser });
         }
-        this.cb.onLocalChat(
-          `Thank you — your report for "${rule}" against ${targetUser} has been logged.`
-        );
+        this.cb.onLocalChat(t('report.logged', { rule, user: targetUser }));
         this.closeModal(false);
       })
     );

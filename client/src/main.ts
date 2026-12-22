@@ -348,6 +348,13 @@ function bootstrap(): void {
       flySpeed: number,
       posOverride?: { x: number; z: number; plane: 0 | 1 | 2 }
     ) => void;
+    getSpectatorPosition?: () => {
+      x: number;
+      z: number;
+      plane: 0 | 1 | 2;
+      flyY: number;
+      facing: number;
+    };
     onSpectatorMove?: (
       x: number,
       z: number,
@@ -1101,6 +1108,31 @@ function bootstrap(): void {
     }
   }
 
+  function getLiveSpectatorPosition(): {
+    x: number;
+    z: number;
+    plane: 0 | 1 | 2;
+    flyY: number;
+    facing: number;
+  } | null {
+    const r = renderer as RendererWithWave14 | null;
+    const livePos = r?.getSpectatorPosition?.();
+    if (livePos && Number.isFinite(livePos.x) && Number.isFinite(livePos.z)) {
+      return livePos;
+    }
+    if (Number.isFinite(store.x) && Number.isFinite(store.z)) {
+      const sp = hud.getSpectatorState();
+      return {
+        x: store.x,
+        z: store.z,
+        plane: store.plane,
+        flyY: sp.flyY,
+        facing: 0,
+      };
+    }
+    return null;
+  }
+
   // =========================================================================
   // 2. INITIALIZE HUD MANAGER IMMEDIATELY (< 250ms TO INTERACTIVE LOGIN!)
   // =========================================================================
@@ -1110,6 +1142,38 @@ function bootstrap(): void {
       if (msg.t === 'walk') {
         syncRendererDestination({ x: msg.x, z: msg.z, plane: store.plane });
         renderer?.notifyLocalWalkClick(msg.x, msg.z, store.runEnabled);
+      } else if (msg.t === 'toggle_spectator') {
+        const isExiting =
+          msg.enabled === false || (msg.enabled === undefined && hud.getSpectatorState().spectator);
+        if (isExiting) {
+          const pos = getLiveSpectatorPosition();
+          if (pos) {
+            client.send({
+              ...msg,
+              enabled: false,
+              x: pos.x,
+              z: pos.z,
+              plane: pos.plane,
+            } as typeof msg);
+            return;
+          }
+        }
+      } else if (
+        msg.t === 'command' &&
+        hud.getSpectatorState().spectator &&
+        /^::(spectate|vanish|ghost|spec)\b/i.test(msg.text.trim())
+      ) {
+        const pos = getLiveSpectatorPosition();
+        if (pos) {
+          client.send({
+            t: 'spectator_move',
+            x: pos.x,
+            z: pos.z,
+            plane: pos.plane,
+            flyY: pos.flyY,
+            facing: pos.facing,
+          });
+        }
       }
       client.send(msg);
     },
@@ -1328,9 +1392,19 @@ function bootstrap(): void {
     syncRendererPlugins(renderer);
   });
 
-  // Wire Admin Panel 1-click Spectator Mode (Invisible Fly) toggle button -> { t: 'toggle_spectator' }
+  // Wire Admin Panel 1-click Spectator Mode (Invisible Fly) toggle button -> { t: 'toggle_spectator' } with live exit coordinates!
   hud.adminPanel.setSpectatorToggleHandler(() => {
-    client.send({ t: 'toggle_spectator' });
+    const isSpectating = hud.getSpectatorState().spectator;
+    if (isSpectating) {
+      const pos = getLiveSpectatorPosition();
+      client.send({
+        t: 'toggle_spectator',
+        enabled: false,
+        ...(pos ? { x: pos.x, z: pos.z, plane: pos.plane } : {}),
+      } as Parameters<typeof client.send>[0]);
+    } else {
+      client.send({ t: 'toggle_spectator', enabled: true });
+    }
   });
 
   // =========================================================================
@@ -1427,6 +1501,7 @@ function bootstrap(): void {
       hud.syncShortestPathFromRenderer(tiles);
     };
     (liveRenderer as RendererWithWave14).onSpectatorMove = (x, z, plane, flyY, facing) => {
+      hud.setSpectatorState({ flyY, plane });
       client.send({ t: 'spectator_move', x, z, plane, flyY, facing });
     };
     const initialSpec = hud.getSpectatorState();
@@ -1550,7 +1625,14 @@ function bootstrap(): void {
     }
   });
 
+  let lastServerAlertText = '';
+  let lastServerAlertAt = 0;
+
   client.onMessage((msg) => {
+    if (msg.t === 'chat' && msg.msg.channel === 'alert' && msg.msg.text) {
+      lastServerAlertText = msg.msg.text;
+      lastServerAlertAt = Date.now();
+    }
     // Sync previously unlocked music tracks silently on login before HUD updates
     if (msg.t === 'auth_ok') {
       suppressTrackUnlockChat = true;
@@ -1661,6 +1743,34 @@ function bootstrap(): void {
       syncRendererSpectator(renderer, false, 0, 2, true);
       syncRendererSkillingToolTiers(renderer, { clear: true, force: true });
       renderer?.setHintArrow(null);
+      lastZoneMusicKey = '';
+      lastTutorialStep = -1;
+      lastHintArrowKey = '';
+      audioEngine.setAmbienceOverride(null);
+      audioEngine.setIndoorAttenuation(false);
+      audioEngine.setFireProximity(0);
+      audioEngine.setWaterProximity(0);
+      audioEngine.setWindmillProximity(0);
+      audioEngine.setZone('login', { forceAuto: true });
+      startHealthPolling();
+    }
+  });
+
+  // Immediately return player to Login Screen with kick/ban reason when server closes WS (4001/4003 or forced disconnect)!
+  store.subscribeSection('auth', () => {
+    if (store.connectionStatus === 'disconnected' && (store.loggedIn || store.inWorld)) {
+      const reasonMsg =
+        lastServerAlertText && Date.now() - lastServerAlertAt < 8000
+          ? lastServerAlertText
+          : 'Connection lost — please log back in to continue.';
+      lastServerAlertText = '';
+      store.apiToken = null;
+      store.resetSession();
+      disposeMakeover3dPreview();
+      renderer?.setHintArrow(null);
+      syncRendererSpectator(renderer, false, 0, 2, true);
+      syncRendererSkillingToolTiers(renderer, { clear: true, force: true });
+      hud.showLoginScreen('login', reasonMsg);
       lastZoneMusicKey = '';
       lastTutorialStep = -1;
       lastHintArrowKey = '';

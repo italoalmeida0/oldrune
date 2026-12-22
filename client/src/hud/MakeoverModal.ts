@@ -10,86 +10,40 @@ import {
   SKIN_COLORS,
   TORSO_COLORS,
 } from '../../../shared/types.js';
+import { tExtra, type ExtraStringKey } from '../i18n/extraStrings.js';
 import { formatNumber, getLang, onLangChange, t } from '../i18n/index.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
+import { escapeHtml } from './hudTypes.js';
 
-const BEARD_LABELS_BY_LANG = {
-  en: ['Clean', 'Full Beard', 'Trimmed'],
-  'pt-BR': ['Liso', 'Cheia', 'Aparada'],
-  es: ['Afeitado', 'Completa', 'Recortada'],
+const BEARD_KEYS: readonly ExtraStringKey[] = [
+  'makeover.beardClean',
+  'makeover.beardFull',
+  'makeover.beardTrimmed',
+];
+const TORSO_KEYS: readonly ExtraStringKey[] = [
+  'makeover.torsoTunic',
+  'makeover.torsoVest',
+  'makeover.torsoShirt',
+  'makeover.torsoJerkin',
+];
+const LEGS_KEYS: readonly ExtraStringKey[] = [
+  'makeover.legsTrousers',
+  'makeover.legsFlared',
+  'makeover.legsBreeches',
+  'makeover.legsSkirt',
+];
+const HAIR_KEYS: readonly ExtraStringKey[] = [
+  'makeover.hairShort',
+  'makeover.hairLong',
+  'makeover.hairSpiky',
+  'makeover.hairPonytail',
+  'makeover.hairBald',
+];
+const COMPASS_DIRS_BY_LANG = {
+  en: ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE'],
+  'pt-BR': ['S', 'SO', 'O', 'NO', 'N', 'NE', 'L', 'SE'],
+  es: ['S', 'SO', 'O', 'NO', 'N', 'NE', 'E', 'SE'],
 } as const;
-const TORSO_LABELS_BY_LANG = {
-  en: ['Tunic', 'Vest', 'Shirt', 'Jerkin'],
-  'pt-BR': ['Túnica', 'Colete', 'Camisa', 'Gibão'],
-  es: ['Túnica', 'Chaleco', 'Camisa', 'Jubón'],
-} as const;
-const LEGS_LABELS_BY_LANG = {
-  en: ['Trousers', 'Flared', 'Breeches', 'Skirt'],
-  'pt-BR': ['Calça', 'Larga', 'Culote', 'Saia'],
-  es: ['Pantalón', 'Ancho', 'Calzas', 'Falda'],
-} as const;
-const HAIR_LABELS_BY_LANG = {
-  en: ['Short', 'Long', 'Spiky', 'Ponytail', 'Bald'],
-  'pt-BR': ['Curto', 'Longo', 'Espetado', 'Rabo', 'Careca'],
-  es: ['Corto', 'Largo', 'Puntiagudo', 'Coleta', 'Calvo'],
-} as const;
-
-const MAKEOVER_COPY = {
-  en: {
-    design: 'Design',
-    colours: 'Colours',
-    headHair: 'Head / Hair',
-    jawBeard: 'Jaw / Beard',
-    feet: 'Feet',
-    randomize: 'Randomize',
-    rotateL: '◄ Rotate',
-    rotateR: 'Rotate ►',
-    male: '♂ Male',
-    female: '♀ Female',
-    none: 'None',
-    free: 'Free',
-    fee: 'Fee',
-    confirm: 'Confirm',
-    skipTip: 'Skip Tutorial Island and go straight to Lumbridge',
-  },
-  'pt-BR': {
-    design: 'Estilo',
-    colours: 'Cores',
-    headHair: 'Cabeça / Cabelo',
-    jawBeard: 'Barba',
-    feet: 'Pés',
-    randomize: 'Aleatório',
-    rotateL: '◄ Girar',
-    rotateR: 'Girar ►',
-    male: '♂ Masc.',
-    female: '♀ Fem.',
-    none: 'Nenhuma',
-    free: 'Grátis',
-    fee: 'Taxa',
-    confirm: 'Confirmar',
-    skipTip: 'Pular Tutorial Island e ir direto para Lumbridge',
-  },
-  es: {
-    design: 'Diseño',
-    colours: 'Colores',
-    headHair: 'Cabeza / Pelo',
-    jawBeard: 'Barba',
-    feet: 'Pies',
-    randomize: 'Aleatorio',
-    rotateL: '◄ Girar',
-    rotateR: 'Girar ►',
-    male: '♂ Masc.',
-    female: '♀ Fem.',
-    none: 'Ninguna',
-    free: 'Gratis',
-    fee: 'Costo',
-    confirm: 'Confirmar',
-    skipTip: 'Saltar Tutorial Island e ir directo a Lumbridge',
-  },
-} as const;
-
-function mCopy() {
-  return MAKEOVER_COPY[getLang()];
-}
 
 export type MakeoverSalonKind = 'tutorial' | 'hair' | 'clothes' | 'makeover';
 
@@ -103,6 +57,11 @@ export interface MakeoverCallbacks {
 
 export class MakeoverModal {
   readonly root: HTMLDivElement;
+  private readonly bodyEl: HTMLDivElement;
+  private readonly leftCol: HTMLDivElement;
+  private readonly centerCol: HTMLDivElement;
+  private readonly rightCol: HTMLDivElement;
+  private readonly previewWrap: HTMLDivElement;
   private readonly titleSpan: HTMLSpanElement;
   private readonly subtitleSpan: HTMLSpanElement;
   private readonly skipTutorialBtn: HTMLButtonElement;
@@ -129,21 +88,31 @@ export class MakeoverModal {
   private maleBtn!: HTMLButtonElement;
   private femaleBtn!: HTMLButtonElement;
   private beardRow!: HTMLDivElement;
+  private resizeHandler: () => void;
   private unsubLang: () => void;
 
   constructor(private readonly hostStage: HTMLElement, private readonly cb: MakeoverCallbacks) {
     this.root = document.createElement('div');
     this.root.className = 'osrs-modal-window osrs-modal-surface osrs-makeover-modal';
     this.root.style.display = 'none';
+    this.root.style.boxSizing = 'border-box';
+    this.root.style.overflowX = 'hidden';
 
     const titlebar = document.createElement('div');
     titlebar.className = 'osrs-modal-titlebar';
+    titlebar.style.gap = '6px';
+    titlebar.style.minWidth = '0';
     this.titleSpan = document.createElement('span');
+    this.titleSpan.style.minWidth = '0';
+    this.titleSpan.style.overflow = 'hidden';
+    this.titleSpan.style.textOverflow = 'ellipsis';
+    this.titleSpan.style.whiteSpace = 'nowrap';
     this.titleSpan.textContent = t('makeover.title');
     const rightHdr = document.createElement('div');
     rightHdr.style.display = 'flex';
     rightHdr.style.alignItems = 'center';
     rightHdr.style.gap = '6px';
+    rightHdr.style.flexShrink = '0';
     this.subtitleSpan = document.createElement('span');
     this.subtitleSpan.className = 'osrs-p11';
     this.subtitleSpan.style.color = '#C9B992';
@@ -153,7 +122,7 @@ export class MakeoverModal {
     this.skipTutorialBtn.className = 'osrs-stone-btn osrs-skip-tutorial-banner-btn';
     this.skipTutorialBtn.dataset.skipTutorialBtn = 'makeover';
     this.skipTutorialBtn.textContent = t('settings.skipTutorialNow');
-    this.skipTutorialBtn.title = mCopy().skipTip;
+    this.skipTutorialBtn.title = tExtra('makeover.skipTip');
     this.skipTutorialBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.skipTutorialBtn.disabled = true;
@@ -163,7 +132,9 @@ export class MakeoverModal {
     this.closeBtn = document.createElement('button');
     this.closeBtn.type = 'button';
     this.closeBtn.className = 'osrs-close-x';
-    this.closeBtn.textContent = 'X';
+    this.closeBtn.innerHTML = renderHudIcon('close', 13);
+    this.closeBtn.setAttribute('aria-label', tExtra('common.close'));
+    this.closeBtn.title = tExtra('common.close');
     this.closeBtn.style.display = 'none';
     this.closeBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
@@ -175,25 +146,28 @@ export class MakeoverModal {
 
     const body = document.createElement('div');
     body.className = 'osrs-makeover-body';
+    this.bodyEl = body;
 
     // --- LEFT COLUMN: Appearance Style Cyclers ---
     const leftCol = document.createElement('div');
+    this.leftCol = leftCol;
     leftCol.style.display = 'flex';
     leftCol.style.flexDirection = 'column';
     leftCol.style.gap = '7px';
+    leftCol.style.minWidth = '0';
 
     this.leftTitleEl = document.createElement('div');
     this.leftTitleEl.className = 'osrs-b12 osrs-shadow';
     this.leftTitleEl.style.textAlign = 'center';
     this.leftTitleEl.style.color = '#FFFF00';
-    this.leftTitleEl.textContent = mCopy().design;
+    this.leftTitleEl.textContent = tExtra('makeover.design');
     leftCol.appendChild(this.leftTitleEl);
 
     leftCol.appendChild(
       this.createCyclerRow(
-        mCopy().headHair,
+        tExtra('makeover.headHair'),
         'hairStyle',
-        () => HAIR_LABELS_BY_LANG[getLang()][this.appearance.hairStyle] ?? 'Short',
+        () => tExtra(HAIR_KEYS[this.appearance.hairStyle] ?? 'makeover.hairShort'),
         (dir) => {
           this.appearance.hairStyle =
             (this.appearance.hairStyle + dir + HAIR_STYLE_NAMES.length) % HAIR_STYLE_NAMES.length;
@@ -202,12 +176,12 @@ export class MakeoverModal {
     );
 
     this.beardRow = this.createCyclerRow(
-      mCopy().jawBeard,
+      tExtra('makeover.jawBeard'),
       'beardStyle',
-      () => BEARD_LABELS_BY_LANG[getLang()][this.appearance.beardStyle] ?? 'Clean',
+      () => tExtra(BEARD_KEYS[this.appearance.beardStyle] ?? 'makeover.beardClean'),
       (dir) => {
         if (this.appearance.gender === 1) return;
-        const count = BEARD_LABELS_BY_LANG.en.length;
+        const count = BEARD_KEYS.length;
         this.appearance.beardStyle = (this.appearance.beardStyle + dir + count) % count;
       }
     );
@@ -217,9 +191,9 @@ export class MakeoverModal {
       this.createCyclerRow(
         t('makeover.torso'),
         'torsoStyle',
-        () => TORSO_LABELS_BY_LANG[getLang()][this.appearance.torsoStyle] ?? 'Tunic',
+        () => tExtra(TORSO_KEYS[this.appearance.torsoStyle] ?? 'makeover.torsoTunic'),
         (dir) => {
-          const count = TORSO_LABELS_BY_LANG.en.length;
+          const count = TORSO_KEYS.length;
           this.appearance.torsoStyle = (this.appearance.torsoStyle + dir + count) % count;
         }
       )
@@ -229,9 +203,9 @@ export class MakeoverModal {
       this.createCyclerRow(
         t('makeover.legs'),
         'legsStyle',
-        () => LEGS_LABELS_BY_LANG[getLang()][this.appearance.legsStyle] ?? 'Trousers',
+        () => tExtra(LEGS_KEYS[this.appearance.legsStyle] ?? 'makeover.legsTrousers'),
         (dir) => {
-          const count = LEGS_LABELS_BY_LANG.en.length;
+          const count = LEGS_KEYS.length;
           this.appearance.legsStyle = (this.appearance.legsStyle + dir + count) % count;
         }
       )
@@ -243,15 +217,19 @@ export class MakeoverModal {
     this.randBtn.className = 'osrs-stone-btn';
     this.randBtn.dataset.makeoverCtrl = 'randomize';
     this.randBtn.style.marginTop = '4px';
-    this.randBtn.textContent = mCopy().randomize;
+    this.randBtn.style.display = 'inline-flex';
+    this.randBtn.style.alignItems = 'center';
+    this.randBtn.style.justifyContent = 'center';
+    this.randBtn.style.gap = '4px';
+    this.randBtn.innerHTML = `${renderHudIcon('shuffle', 12)}<span>${escapeHtml(tExtra('makeover.randomize'))}</span>`;
     this.randBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.appearance = {
         gender: this.appearance.gender,
         hairStyle: Math.floor(Math.random() * HAIR_STYLE_NAMES.length),
-        beardStyle: this.appearance.gender === 0 ? Math.floor(Math.random() * BEARD_LABELS_BY_LANG.en.length) : 0,
-        torsoStyle: Math.floor(Math.random() * TORSO_LABELS_BY_LANG.en.length),
-        legsStyle: Math.floor(Math.random() * LEGS_LABELS_BY_LANG.en.length),
+        beardStyle: this.appearance.gender === 0 ? Math.floor(Math.random() * BEARD_KEYS.length) : 0,
+        torsoStyle: Math.floor(Math.random() * TORSO_KEYS.length),
+        legsStyle: Math.floor(Math.random() * LEGS_KEYS.length),
         skinColor: Math.floor(Math.random() * SKIN_COLORS.length),
         hairColor: Math.floor(Math.random() * HAIR_COLORS.length),
         torsoColor: Math.floor(Math.random() * TORSO_COLORS.length),
@@ -264,12 +242,15 @@ export class MakeoverModal {
 
     // --- CENTER COLUMN: Live Character Preview + Rotate + Accept ---
     const centerCol = document.createElement('div');
+    this.centerCol = centerCol;
     centerCol.style.display = 'flex';
     centerCol.style.flexDirection = 'column';
     centerCol.style.alignItems = 'center';
     centerCol.style.gap = '6px';
+    centerCol.style.minWidth = '0';
 
     const previewWrap = document.createElement('div');
+    this.previewWrap = previewWrap;
     previewWrap.style.position = 'relative';
     previewWrap.style.width = '160px';
     previewWrap.style.height = '196px';
@@ -312,7 +293,10 @@ export class MakeoverModal {
     this.rotLBtn.type = 'button';
     this.rotLBtn.className = 'osrs-stone-btn';
     this.rotLBtn.dataset.makeoverCtrl = 'rotateLeft';
-    this.rotLBtn.textContent = mCopy().rotateL;
+    this.rotLBtn.style.display = 'inline-flex';
+    this.rotLBtn.style.alignItems = 'center';
+    this.rotLBtn.style.gap = '3px';
+    this.rotLBtn.innerHTML = `${renderHudIcon('chevronLeft', 11)}<span>${escapeHtml(tExtra('makeover.rotate'))}</span>`;
     this.rotLBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.yawDeg = (this.yawDeg - 45 + 360) % 360;
@@ -323,7 +307,10 @@ export class MakeoverModal {
     this.rotRBtn.type = 'button';
     this.rotRBtn.className = 'osrs-stone-btn';
     this.rotRBtn.dataset.makeoverCtrl = 'rotateRight';
-    this.rotRBtn.textContent = mCopy().rotateR;
+    this.rotRBtn.style.display = 'inline-flex';
+    this.rotRBtn.style.alignItems = 'center';
+    this.rotRBtn.style.gap = '3px';
+    this.rotRBtn.innerHTML = `<span>${escapeHtml(tExtra('makeover.rotate'))}</span>${renderHudIcon('chevronRight', 11)}`;
     this.rotRBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.yawDeg = (this.yawDeg + 45) % 360;
@@ -337,8 +324,10 @@ export class MakeoverModal {
     this.acceptBtn = document.createElement('button');
     this.acceptBtn.type = 'button';
     this.acceptBtn.className = 'osrs-stone-btn green';
-    this.acceptBtn.style.width = '144px';
-    this.acceptBtn.style.height = '28px';
+    this.acceptBtn.style.minWidth = '144px';
+    this.acceptBtn.style.maxWidth = '100%';
+    this.acceptBtn.style.padding = '3px 10px';
+    this.acceptBtn.style.minHeight = '28px';
     this.acceptBtn.style.fontSize = '12px';
     this.acceptBtn.textContent = t('makeover.accept');
     this.acceptBtn.addEventListener('click', () => {
@@ -356,9 +345,11 @@ export class MakeoverModal {
 
     // --- RIGHT COLUMN: Gender Toggle & 5 Classic Color Pickers ---
     const rightCol = document.createElement('div');
+    this.rightCol = rightCol;
     rightCol.style.display = 'flex';
     rightCol.style.flexDirection = 'column';
     rightCol.style.gap = '6px';
+    rightCol.style.minWidth = '0';
 
     const genderRow = document.createElement('div');
     genderRow.style.display = 'grid';
@@ -369,7 +360,7 @@ export class MakeoverModal {
     this.maleBtn.type = 'button';
     this.maleBtn.dataset.makeoverCtrl = 'genderMale';
     this.maleBtn.className = 'osrs-stone-btn active';
-    this.maleBtn.textContent = mCopy().male;
+    this.maleBtn.textContent = tExtra('makeover.male');
     this.maleBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.appearance.gender = 0;
@@ -380,7 +371,7 @@ export class MakeoverModal {
     this.femaleBtn.type = 'button';
     this.femaleBtn.dataset.makeoverCtrl = 'genderFemale';
     this.femaleBtn.className = 'osrs-stone-btn';
-    this.femaleBtn.textContent = mCopy().female;
+    this.femaleBtn.textContent = tExtra('makeover.female');
     this.femaleBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.appearance.gender = 1;
@@ -397,7 +388,7 @@ export class MakeoverModal {
     this.colorTitleEl.style.textAlign = 'center';
     this.colorTitleEl.style.color = '#FFFF00';
     this.colorTitleEl.style.marginTop = '2px';
-    this.colorTitleEl.textContent = mCopy().colours;
+    this.colorTitleEl.textContent = tExtra('makeover.colours');
     rightCol.appendChild(this.colorTitleEl);
 
     rightCol.appendChild(
@@ -421,7 +412,7 @@ export class MakeoverModal {
       })
     );
     rightCol.appendChild(
-      this.createColorRow(mCopy().feet, 'feetColor', FEET_COLORS, (dir) => {
+      this.createColorRow(tExtra('makeover.feet'), 'feetColor', FEET_COLORS, (dir) => {
         this.appearance.feetColor = (this.appearance.feetColor + dir + FEET_COLORS.length) % FEET_COLORS.length;
       })
     );
@@ -432,32 +423,90 @@ export class MakeoverModal {
     this.root.appendChild(body);
     this.hostStage.appendChild(this.root);
 
+    this.resizeHandler = () => this.applyResponsiveLayout();
+    window.addEventListener('resize', this.resizeHandler);
+
     this.unsubLang = onLangChange(() => {
       this.applyLocaleLabels();
       this.syncUi();
     });
 
+    this.applyResponsiveLayout();
     this.syncUi();
   }
 
+  private applyResponsiveLayout(): void {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const narrow = vw <= 540;
+    if (narrow) {
+      this.root.style.width = 'min(500px, calc(100vw - 12px))';
+      this.root.style.maxWidth = 'calc(100% - 12px)';
+      this.root.style.height = 'auto';
+      this.root.style.maxHeight = 'calc(100dvh - 16px)';
+      this.root.style.overflowX = 'hidden';
+      this.root.style.overflowY = 'hidden';
+
+      this.bodyEl.style.display = 'flex';
+      this.bodyEl.style.flexDirection = 'column';
+      this.bodyEl.style.alignItems = 'stretch';
+      this.bodyEl.style.gap = '8px';
+      this.bodyEl.style.padding = '8px';
+      this.bodyEl.style.overflowY = 'auto';
+      this.bodyEl.style.overflowX = 'hidden';
+
+      this.centerCol.style.order = '-1';
+      this.leftCol.style.width = '100%';
+      this.centerCol.style.width = '100%';
+      this.rightCol.style.width = '100%';
+      this.previewWrap.style.width = '144px';
+      this.previewWrap.style.height = '172px';
+      this.subtitleSpan.style.display = this.mode === 'tutorial' && vw <= 430 ? 'none' : '';
+    } else {
+      this.root.style.width = 'min(504px, calc(100% - 12px))';
+      this.root.style.maxWidth = 'calc(100% - 12px)';
+      this.root.style.height = 'min(334px, calc(100% - 12px))';
+      this.root.style.maxHeight = 'calc(100dvh - 16px)';
+      this.root.style.overflowX = 'hidden';
+      this.root.style.overflowY = 'hidden';
+
+      this.bodyEl.style.display = 'grid';
+      this.bodyEl.style.gridTemplateColumns = 'minmax(0, 144px) minmax(0, 1fr) minmax(0, 150px)';
+      this.bodyEl.style.flexDirection = '';
+      this.bodyEl.style.alignItems = 'center';
+      this.bodyEl.style.gap = '8px';
+      this.bodyEl.style.padding = '8px 10px';
+      this.bodyEl.style.overflowY = 'auto';
+      this.bodyEl.style.overflowX = 'hidden';
+
+      this.centerCol.style.order = '';
+      this.leftCol.style.width = '';
+      this.centerCol.style.width = '';
+      this.rightCol.style.width = '';
+      this.previewWrap.style.width = '160px';
+      this.previewWrap.style.height = '196px';
+      this.subtitleSpan.style.display = '';
+    }
+  }
+
   private applyLocaleLabels(): void {
-    const c = mCopy();
-    this.leftTitleEl.textContent = c.design;
-    this.colorTitleEl.textContent = c.colours;
-    this.randBtn.textContent = c.randomize;
-    this.rotLBtn.textContent = c.rotateL;
-    this.rotRBtn.textContent = c.rotateR;
-    this.maleBtn.textContent = c.male;
-    this.femaleBtn.textContent = c.female;
+    this.leftTitleEl.textContent = tExtra('makeover.design');
+    this.colorTitleEl.textContent = tExtra('makeover.colours');
+    this.randBtn.innerHTML = `${renderHudIcon('shuffle', 12)}<span>${escapeHtml(tExtra('makeover.randomize'))}</span>`;
+    this.rotLBtn.innerHTML = `${renderHudIcon('chevronLeft', 11)}<span>${escapeHtml(tExtra('makeover.rotate'))}</span>`;
+    this.rotRBtn.innerHTML = `<span>${escapeHtml(tExtra('makeover.rotate'))}</span>${renderHudIcon('chevronRight', 11)}`;
+    this.maleBtn.textContent = tExtra('makeover.male');
+    this.femaleBtn.textContent = tExtra('makeover.female');
     this.skipTutorialBtn.textContent = t('settings.skipTutorialNow');
-    this.skipTutorialBtn.title = c.skipTip;
+    this.skipTutorialBtn.title = tExtra('makeover.skipTip');
+    this.closeBtn.setAttribute('aria-label', tExtra('common.close'));
+    this.closeBtn.title = tExtra('common.close');
 
     const setTitle = (k: string, text: string) => {
       const el = this.partTitles.get(k);
       if (el) el.textContent = text;
     };
-    setTitle('hairStyle', c.headHair);
-    setTitle('beardStyle', c.jawBeard);
+    setTitle('hairStyle', tExtra('makeover.headHair'));
+    setTitle('beardStyle', tExtra('makeover.jawBeard'));
     setTitle('torsoStyle', t('makeover.torso'));
     setTitle('legsStyle', t('makeover.legs'));
 
@@ -469,7 +518,7 @@ export class MakeoverModal {
     setColTitle('hairColor', t('makeover.hair'));
     setColTitle('torsoColor', t('makeover.torso'));
     setColTitle('legsColor', t('makeover.legs'));
-    setColTitle('feetColor', c.feet);
+    setColTitle('feetColor', tExtra('makeover.feet'));
 
     if (this.mode === 'tutorial') {
       this.titleSpan.textContent = t('makeover.title');
@@ -483,9 +532,9 @@ export class MakeoverModal {
             ? "Thessalia's Fine Clothes"
             : 'Makeover Mage';
       this.subtitleSpan.textContent =
-        this.costGp > 0 ? `${c.fee}: ${formatNumber(this.costGp)} gp` : c.free;
+        this.costGp > 0 ? `${tExtra('makeover.fee')}: ${formatNumber(this.costGp)} gp` : tExtra('makeover.free');
       this.acceptBtn.textContent =
-        this.costGp > 0 ? `${c.confirm} (${formatNumber(this.costGp)} gp)` : c.confirm;
+        this.costGp > 0 ? `${tExtra('common.confirm')} (${formatNumber(this.costGp)} gp)` : tExtra('common.confirm');
     }
   }
 
@@ -518,8 +567,10 @@ export class MakeoverModal {
     prev.type = 'button';
     prev.dataset.makeoverCtrl = `${key}:prev`;
     prev.className = 'osrs-stone-btn';
-    prev.style.padding = '1px 6px';
-    prev.textContent = '<';
+    prev.style.padding = '2px 4px';
+    prev.style.display = 'inline-flex';
+    prev.style.alignItems = 'center';
+    prev.innerHTML = renderHudIcon('chevronLeft', 11);
     prev.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       onStep(-1);
@@ -536,8 +587,10 @@ export class MakeoverModal {
     next.type = 'button';
     next.dataset.makeoverCtrl = `${key}:next`;
     next.className = 'osrs-stone-btn';
-    next.style.padding = '1px 6px';
-    next.textContent = '>';
+    next.style.padding = '2px 4px';
+    next.style.display = 'inline-flex';
+    next.style.alignItems = 'center';
+    next.innerHTML = renderHudIcon('chevronRight', 11);
     next.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       onStep(1);
@@ -569,8 +622,10 @@ export class MakeoverModal {
     prev.type = 'button';
     prev.dataset.makeoverCtrl = `${key}:prev`;
     prev.className = 'osrs-stone-btn';
-    prev.style.padding = '1px 5px';
-    prev.textContent = '<';
+    prev.style.padding = '2px 4px';
+    prev.style.display = 'inline-flex';
+    prev.style.alignItems = 'center';
+    prev.innerHTML = renderHudIcon('chevronLeft', 11);
     prev.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       onStep(-1);
@@ -602,8 +657,10 @@ export class MakeoverModal {
     next.type = 'button';
     next.dataset.makeoverCtrl = `${key}:next`;
     next.className = 'osrs-stone-btn';
-    next.style.padding = '1px 5px';
-    next.textContent = '>';
+    next.style.padding = '2px 4px';
+    next.style.display = 'inline-flex';
+    next.style.alignItems = 'center';
+    next.innerHTML = renderHudIcon('chevronRight', 11);
     next.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       onStep(1);
@@ -633,6 +690,7 @@ export class MakeoverModal {
     this.skipTutorialBtn.disabled = false;
     this.closeBtn.style.display = 'none';
     this.applyLocaleLabels();
+    this.applyResponsiveLayout();
     this.appearance = initial ? { ...initial } : { ...DEFAULT_APPEARANCE };
     this.visible = true;
     if (!this.root.isConnected) {
@@ -648,6 +706,7 @@ export class MakeoverModal {
     this.skipTutorialBtn.style.display = 'none';
     this.closeBtn.style.display = 'inline-flex';
     this.applyLocaleLabels();
+    this.applyResponsiveLayout();
     this.appearance = initial ? { ...initial } : { ...DEFAULT_APPEARANCE };
     this.visible = true;
     if (!this.root.isConnected) {
@@ -667,7 +726,6 @@ export class MakeoverModal {
   }
 
   private syncUi(): void {
-    const lang = getLang();
     this.maleBtn.classList.toggle('active', this.appearance.gender === 0);
     this.femaleBtn.classList.toggle('active', this.appearance.gender === 1);
     this.beardRow.style.opacity = this.appearance.gender === 1 ? '0.45' : '1';
@@ -676,15 +734,15 @@ export class MakeoverModal {
       const el = this.partLabels.get(k);
       if (el) el.textContent = text;
     };
-    setLbl('hairStyle', HAIR_LABELS_BY_LANG[lang][this.appearance.hairStyle] ?? 'Short');
+    setLbl('hairStyle', tExtra(HAIR_KEYS[this.appearance.hairStyle] ?? 'makeover.hairShort'));
     setLbl(
       'beardStyle',
       this.appearance.gender === 1
-        ? mCopy().none
-        : BEARD_LABELS_BY_LANG[lang][this.appearance.beardStyle] ?? 'Clean'
+        ? tExtra('makeover.none')
+        : tExtra(BEARD_KEYS[this.appearance.beardStyle] ?? 'makeover.beardClean')
     );
-    setLbl('torsoStyle', TORSO_LABELS_BY_LANG[lang][this.appearance.torsoStyle] ?? 'Tunic');
-    setLbl('legsStyle', LEGS_LABELS_BY_LANG[lang][this.appearance.legsStyle] ?? 'Trousers');
+    setLbl('torsoStyle', tExtra(TORSO_KEYS[this.appearance.torsoStyle] ?? 'makeover.torsoTunic'));
+    setLbl('legsStyle', tExtra(LEGS_KEYS[this.appearance.legsStyle] ?? 'makeover.legsTrousers'));
 
     const setSwatch = (k: string, col: string) => {
       const el = this.colorSwatches.get(k);
@@ -871,15 +929,16 @@ export class MakeoverModal {
     }
 
     // Direction compass badge at bottom of preview
-    const dirs = ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE'];
+    const dirs = COMPASS_DIRS_BY_LANG[getLang()];
     const dirName = dirs[Math.round(this.yawDeg / 45) % 8] ?? 'S';
     ctx.fillStyle = '#C9B992';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText(`Facing: ${dirName}`, 8, 14);
+    ctx.fillText(tExtra('makeover.facing', { dir: dirName }), 8, 14);
   }
 
   destroy(): void {
     this.unsubLang();
+    window.removeEventListener('resize', this.resizeHandler);
     this.root.remove();
   }
 }

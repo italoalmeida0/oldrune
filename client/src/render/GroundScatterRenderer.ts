@@ -42,17 +42,19 @@ import {
 import { CameraFrustum2D, isSphereInFrustum2D } from './SceneManager.js';
 
 const SCATTER_CHUNK = 16;
-const ACTIVE_RADIUS_CHUNKS = 2; // 5x5 grid filtered by 44m radius + 2D camera frustum (zero shadow pass!)
-const SCATTER_MAX_DIST_SQ = 44 * 44;
-const REBUILD_FRAME_BUDGET_MS = 2.4;
+const ACTIVE_RADIUS_CHUNKS = 5; // 11x11 grid filtered by 82m radius + 2D camera frustum (<= 7 GPU-instanced DC total, zero shadow pass!)
+const SCATTER_MAX_DIST_SQ = 82 * 82;
+const SCATTER_MID_DIST_SQ = 44 * 44;
+const SCATTER_FAR_DIST_SQ = 64 * 64;
+const REBUILD_FRAME_BUDGET_MS = 2.8;
 
-const MAX_GRASS = 1400;
-const MAX_FLOWERS = 450;
-const MAX_PEBBLES = 400;
-const MAX_FERNS = 220;
-const MAX_REEDS = 220;
-const MAX_SCRUB = 220;
-const MAX_SHRUBS = 280;
+const MAX_GRASS = 2600;
+const MAX_FLOWERS = 950;
+const MAX_PEBBLES = 600;
+const MAX_FERNS = 420;
+const MAX_REEDS = 420;
+const MAX_SCRUB = 380;
+const MAX_SHRUBS = 540;
 
 const _pos = new Vector3();
 const _quat = new Quaternion();
@@ -74,12 +76,8 @@ interface ScatterLayer {
 }
 
 interface PendingScatterJob {
-  minCX: number;
-  maxCX: number;
-  minCZ: number;
-  maxCZ: number;
-  curCX: number;
-  curCZ: number;
+  chunks: Array<{ cx: number; cz: number; distSq: number }>;
+  chunkIdx: number;
   focusX: number;
   focusZ: number;
   frustum: CameraFrustum2D | null;
@@ -678,7 +676,25 @@ export class GroundScatterRenderer {
       snap = this.frustumSnap;
     }
 
-    this.pendingJob = { minCX, maxCX, minCZ, maxCZ, curCX: minCX, curCZ: minCZ, focusX, focusZ, frustum: snap };
+    const chunks: Array<{ cx: number; cz: number; distSq: number }> = [];
+    for (let cz = minCZ; cz <= maxCZ; cz++) {
+      const z0 = cz * SCATTER_CHUNK;
+      const chunkCz = (z0 + Math.min(size, z0 + SCATTER_CHUNK)) * 0.5;
+      const cdz = chunkCz - focusZ;
+      for (let cx = minCX; cx <= maxCX; cx++) {
+        const x0 = cx * SCATTER_CHUNK;
+        const chunkCx = (x0 + Math.min(size, x0 + SCATTER_CHUNK)) * 0.5;
+        const cdx = chunkCx - focusX;
+        const distSq = cdx * cdx + cdz * cdz;
+        if (distSq > SCATTER_MAX_DIST_SQ) continue;
+        if (snap && !isSphereInFrustum2D(snap, chunkCx, chunkCz, 14)) continue;
+        chunks.push({ cx, cz, distSq });
+      }
+    }
+    // Closest-first sort guarantees lush 100% density around player & extends gracefully to 82m!
+    chunks.sort((a, b) => a.distSq - b.distSq);
+
+    this.pendingJob = { chunks, chunkIdx: 0, focusX, focusZ, frustum: snap };
     this.stepRebuildJob(immediate ? Infinity : REBUILD_FRAME_BUDGET_MS);
   }
 
@@ -727,24 +743,20 @@ export class GroundScatterRenderer {
     };
 
     let chunksDoneThisStep = 0;
-    while (job.curCZ <= job.maxCZ) {
-      const cx = job.curCX;
-      const cz = job.curCZ;
+    while (job.chunkIdx < job.chunks.length) {
+      const { cx, cz, distSq: chunkDistSq } = job.chunks[job.chunkIdx];
       const x0 = cx * SCATTER_CHUNK;
       const z0 = cz * SCATTER_CHUNK;
       const x1 = Math.min(mapSize, x0 + SCATTER_CHUNK);
       const z1 = Math.min(mapSize, z0 + SCATTER_CHUNK);
-      const chunkCx = (x0 + x1) * 0.5;
-      const chunkCz = (z0 + z1) * 0.5;
-      const cdx = chunkCx - job.focusX;
-      const cdz = chunkCz - job.focusZ;
-      const chunkVisible =
-        cdx * cdx + cdz * cdz <= SCATTER_MAX_DIST_SQ &&
-        (!job.frustum || isSphereInFrustum2D(job.frustum, chunkCx, chunkCz, 14));
+      // Smooth radial density LOD: 100% lush inside 44m, 62% mid-meadow (44..64m), 38% far-meadow (64..82m)!
+      const farKeepProb =
+        chunkDistSq <= SCATTER_MID_DIST_SQ ? 1.0 : chunkDistSq <= SCATTER_FAR_DIST_SQ ? 0.62 : 0.38;
 
-      if (chunkVisible) {
+      {
         for (let tz = z0; tz < z1; tz++) {
           for (let tx = x0; tx < x1; tx++) {
+            if (farKeepProb < 1.0 && hash2(tx, tz, 991) > farKeepProb) continue;
             const idx = getTileIndex(0, tx, tz);
             if (bIds[idx] !== 0) continue; // Never grow grass inside buildings!
             if (bridgeTiles && bridgeTiles[idx] !== 0) continue; // Never grow foliage on 3D bridges!
@@ -1131,11 +1143,7 @@ export class GroundScatterRenderer {
       }
 
       chunksDoneThisStep++;
-      job.curCX++;
-      if (job.curCX > job.maxCX) {
-        job.curCX = job.minCX;
-        job.curCZ++;
-      }
+      job.chunkIdx++;
       if (budgetMs < Infinity && chunksDoneThisStep >= 3 && performance.now() - startMs >= budgetMs) {
         break;
       }
@@ -1149,7 +1157,7 @@ export class GroundScatterRenderer {
     this.scrubLayer.stageCount = sCount;
     this.shrubLayer.stageCount = shCount;
 
-    if (job.curCZ > job.maxCZ) {
+    if (job.chunkIdx >= job.chunks.length) {
       this.pendingJob = null;
       this.commitLayer(this.grassLayer, gCount);
       this.commitLayer(this.flowerLayer, fCount);

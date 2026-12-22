@@ -29,9 +29,10 @@ import {
   WorldMapData,
   ZONES,
 } from '../../../shared/worldMap.js';
-import { onLangChange, t, tQuest } from '../i18n/index.js';
+import { getLang, onLangChange, t, tQuest } from '../i18n/index.js';
 import type { ContextMenuOption, QuestBeaconTarget } from './hudTypes.js';
 import { drawMapFacilityIcon, MapFacilityKind } from './spriteAtlas.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import { isMobileMode } from './uiMode.js';
 
 function hexToAbgr32(hex: string): number {
@@ -177,9 +178,19 @@ export class WorldMapModal {
     const bar = document.createElement('div');
     bar.className = 'osrs-modal-titlebar osrs-worldmap-titlebar';
 
+    const getWorldMapTitle = (size: number) => {
+      const lang = getLang();
+      const base =
+        lang === 'pt-BR'
+          ? 'Mapa-Múndi de Gielinor'
+          : lang === 'es'
+            ? 'Mapa Mundial de Gielinor'
+            : 'World Map of Gielinor';
+      return `${base} (${size} × ${size})`;
+    };
     this.titleEl = document.createElement('span');
     this.titleEl.className = 'osrs-worldmap-title';
-    this.titleEl.textContent = `${t('worldmap.title')} (${WORLD_SIZE} × ${WORLD_SIZE})`;
+    this.titleEl.textContent = getWorldMapTitle(WORLD_SIZE);
 
     const controls = document.createElement('div');
     controls.className = 'osrs-worldmap-controls';
@@ -212,12 +223,117 @@ export class WorldMapModal {
       controls.appendChild(pb);
     }
 
-    const mkBtn = (label: string, fn: () => void, title?: string) => {
+    const wmCopy = () => {
+      const l = getLang();
+      if (l === 'pt-BR') {
+        return {
+          areaTip: 'Alternar entre Superfície de Gielinor e Masmorras',
+          findMe: 'Me achar',
+          findMeTip: 'Centralizar no jogador',
+          fullMap: 'Mapa inteiro',
+          fullMapTip: 'Ajustar mapa completo',
+          zoomOut: 'Diminuir zoom',
+          zoomIn: 'Aumentar zoom',
+          closeMap: 'Fechar Mapa Mundi',
+          quest: 'Missão',
+          bankGe: 'Banco / GE',
+          furnace: 'Fornalha',
+          anvil: 'Bigorna',
+          altar: 'Altar',
+          rcAltar: 'Altar RC',
+          fishing: 'Pesca',
+          mining: 'Mineração',
+          ship: 'Navio',
+          dungeon: 'Masmorra',
+          hoverWalk: 'Passe o mouse · Clique para andar!',
+          footerHelp: 'Arraste para mover · Roda para zoom · Clique para andar',
+          keyLbl: 'Legenda',
+          overviewLbl: 'Visão',
+          labelsLbl: 'Rótulos',
+          hideDoneLbl: 'Ocultar concl.',
+          escHint: 'M / Esc p/ fechar',
+          shortestHere: 'Menor Caminho aqui',
+          walkHere: 'Andar até aqui',
+          cancelPath: 'Cancelar',
+          pathName: 'Menor Caminho',
+        };
+      }
+      if (l === 'es') {
+        return {
+          areaTip: 'Cambiar entre Superficie de Gielinor y Mazmorras',
+          findMe: 'Ubicarme',
+          findMeTip: 'Centrar en el jugador',
+          fullMap: 'Mapa completo',
+          fullMapTip: 'Ajustar mapa entero',
+          zoomOut: 'Alejar',
+          zoomIn: 'Acercar',
+          closeMap: 'Cerrar Mapa Mundi',
+          quest: 'Misión',
+          bankGe: 'Banco / GE',
+          furnace: 'Horno',
+          anvil: 'Yunque',
+          altar: 'Altar',
+          rcAltar: 'Altar RC',
+          fishing: 'Pesca',
+          mining: 'Minería',
+          ship: 'Barco',
+          dungeon: 'Mazmorra',
+          hoverWalk: 'Pasa el cursor · ¡Clic para caminar!',
+          footerHelp: 'Arrastra para mover · Rueda para zoom · Clic para caminar',
+          keyLbl: 'Leyenda',
+          overviewLbl: 'Vista',
+          labelsLbl: 'Etiquetas',
+          hideDoneLbl: 'Ocultar comp.',
+          escHint: 'M / Esc cerrar',
+          shortestHere: 'Ruta Más Corta aquí',
+          walkHere: 'Caminar aquí',
+          cancelPath: 'Cancelar',
+          pathName: 'Ruta Más Corta',
+        };
+      }
+      return {
+        areaTip: 'Switch between Gielinor Surface and Underground Dungeons',
+        findMe: 'Find Me',
+        findMeTip: 'Center on player',
+        fullMap: 'Full Map',
+        fullMapTip: 'Fit whole map',
+        zoomOut: 'Zoom Out',
+        zoomIn: 'Zoom In',
+        closeMap: 'Close World Map',
+        quest: 'Quest',
+        bankGe: 'Bank / GE',
+        furnace: 'Furnace',
+        anvil: 'Anvil',
+        altar: 'Altar',
+        rcAltar: 'RC Altar',
+        fishing: 'Fishing',
+        mining: 'Mining',
+        ship: 'Ship',
+        dungeon: 'Dungeon',
+        hoverWalk: 'Hover icons · Click to walk!',
+        footerHelp: 'Drag to pan · Scroll to zoom · Click map to walk',
+        keyLbl: 'Key',
+        overviewLbl: 'Overview',
+        labelsLbl: 'Labels',
+        hideDoneLbl: 'Hide Done',
+        escHint: 'M / Esc to close',
+        shortestHere: 'Shortest Path here',
+        walkHere: 'Walk here',
+        cancelPath: 'Cancel',
+        pathName: 'Shortest Path',
+      };
+    };
+    const wc = wmCopy();
+
+    const mkBtn = (html: string, fn: () => void, title?: string, cls = 'osrs-stone-btn osrs-btn-with-icon') => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'osrs-stone-btn';
-      b.textContent = label;
-      if (title) b.title = title;
+      b.className = cls;
+      b.innerHTML = html;
+      if (title) {
+        b.title = title;
+        b.setAttribute('aria-label', title);
+      }
       b.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         fn();
@@ -225,18 +341,40 @@ export class WorldMapModal {
       return b;
     };
 
-    controls.appendChild(mkBtn('Find Me', () => this.findMe()));
-    const fullMapBtn = mkBtn('Full Map', () => this.fitWholeMap());
+    const findMeBtn = mkBtn(
+      `${renderHudIcon('recenter', 12, 'osrs-hud-svg')}<span>${wc.findMe}</span>`,
+      () => this.findMe(),
+      wc.findMeTip
+    );
+    controls.appendChild(findMeBtn);
+    const fullMapBtn = mkBtn(
+      `${renderHudIcon('worldMap', 12, 'osrs-hud-svg')}<span>${wc.fullMap}</span>`,
+      () => this.fitWholeMap(),
+      wc.fullMapTip
+    );
     fullMapBtn.classList.add('osrs-wm-desktop-only');
     controls.appendChild(fullMapBtn);
-    controls.appendChild(mkBtn('−', () => this.setZoom(this.zoom * 0.8), 'Zoom Out'));
-    controls.appendChild(mkBtn('+', () => this.setZoom(this.zoom * 1.25), 'Zoom In'));
+    const zoomOutBtn = mkBtn(
+      renderHudIcon('zoomOut', 12, 'osrs-hud-svg'),
+      () => this.setZoom(this.zoom * 0.8),
+      wc.zoomOut,
+      'osrs-stone-btn osrs-icon-only-btn'
+    );
+    controls.appendChild(zoomOutBtn);
+    const zoomInBtn = mkBtn(
+      renderHudIcon('zoomIn', 12, 'osrs-hud-svg'),
+      () => this.setZoom(this.zoom * 1.25),
+      wc.zoomIn,
+      'osrs-stone-btn osrs-icon-only-btn'
+    );
+    controls.appendChild(zoomInBtn);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'osrs-close-x osrs-wm-close-btn';
-    closeBtn.textContent = 'X';
-    closeBtn.setAttribute('aria-label', 'Close World Map');
+    closeBtn.innerHTML = renderHudIcon('close', 11, 'osrs-hud-svg');
+    closeBtn.title = wc.closeMap;
+    closeBtn.setAttribute('aria-label', wc.closeMap);
     closeBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.close();
@@ -274,21 +412,22 @@ export class WorldMapModal {
     legend.style.fontSize = '10px';
     legend.style.lineHeight = '13px';
     legend.style.color = '#E6D8B5';
-    legend.innerHTML = `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px 4px">
-        <div><span style="color:#4499FF">★</span> Quest</div>
-        <div><span style="color:#FFD030">$</span> Bank / GE</div>
-        <div><span style="color:#FF7722">◆</span> Furnace</div>
-        <div><span style="color:#D8D8DC">■</span> Anvil</div>
-        <div><span style="color:#FFFFFF">+</span> Altar</div>
-        <div><span style="color:#B488FF">◈</span> RC Altar</div>
-        <div><span style="color:#44BBFF">≈</span> Fishing</div>
-        <div><span style="color:#C8B088">▲</span> Mining</div>
-        <div><span style="color:#4AC0E8">▸</span> Ship</div>
-        <div><span style="color:#E83838">!</span> Dungeon</div>
+    const renderLegendHtml = (c: ReturnType<typeof wmCopy>) => `
+      <div class="osrs-wm-legend-grid">
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('questStar', 11, 'osrs-hud-svg')}<span>${c.quest}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('priceCheck', 11, 'osrs-hud-svg')}<span>${c.bankGe}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('flameFire', 11, 'osrs-hud-svg')}<span>${c.furnace}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('anvilBar', 11, 'osrs-hud-svg')}<span>${c.anvil}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('prayerStar', 11, 'osrs-hud-svg')}<span>${c.altar}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('runeAltar', 11, 'osrs-hud-svg')}<span>${c.rcAltar}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('fishHook', 11, 'osrs-hud-svg')}<span>${c.fishing}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('pickaxeOre', 11, 'osrs-hud-svg')}<span>${c.mining}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('compass', 11, 'osrs-hud-svg')}<span>${c.ship}</span></div>
+        <div class="osrs-inline-icon-lbl">${renderHudIcon('skull', 11, 'osrs-hud-svg')}<span>${c.dungeon}</span></div>
       </div>
-      <div style="color:#FFFF00;margin-top:3px;font-size:9.5px">Hover icons · Click to walk!</div>
+      <div style="color:#FFFF00;margin-top:3px;font-size:9.5px">${c.hoverWalk}</div>
     `;
+    legend.innerHTML = renderLegendHtml(wc);
     this.sidebarEl.appendChild(legend);
 
     this.canvasWrap = document.createElement('div');
@@ -311,7 +450,7 @@ export class WorldMapModal {
     footer.className = 'osrs-worldmap-footer';
     this.footerCoords = document.createElement('span');
     this.footerCoords.className = 'osrs-wm-footer-coords';
-    this.footerCoords.textContent = 'Drag to pan · Scroll to zoom · Click map to walk';
+    this.footerCoords.textContent = wc.footerHelp;
 
     const footerToggles = document.createElement('div');
     footerToggles.className = 'osrs-wm-footer-toggles';
@@ -333,32 +472,26 @@ export class WorldMapModal {
       return b;
     };
 
-    this.keyToggleBtn = mkFooterToggle('Key', this.showSidebar, (on) => {
+    this.keyToggleBtn = mkFooterToggle(wc.keyLbl, this.showSidebar, (on) => {
       this.showSidebar = on;
       this.sidebarEl.style.display = on ? 'flex' : 'none';
     });
-    footerToggles.appendChild(this.keyToggleBtn);
-    footerToggles.appendChild(
-      mkFooterToggle('Overview', this.showOverview, (on) => {
-        this.showOverview = on;
-      })
-    );
-    footerToggles.appendChild(
-      mkFooterToggle('Labels', this.showLabels, (on) => {
-        this.showLabels = on;
-      })
-    );
-    footerToggles.appendChild(
-      mkFooterToggle('Hide Done', this.hideCompletedQuests, (on) => {
-        this.hideCompletedQuests = on;
-      })
-    );
+    const overviewBtn = mkFooterToggle(wc.overviewLbl, this.showOverview, (on) => {
+      this.showOverview = on;
+    });
+    const labelsBtn = mkFooterToggle(wc.labelsLbl, this.showLabels, (on) => {
+      this.showLabels = on;
+    });
+    const hideDoneBtn = mkFooterToggle(wc.hideDoneLbl, this.hideCompletedQuests, (on) => {
+      this.hideCompletedQuests = on;
+    });
+    footerToggles.append(this.keyToggleBtn, overviewBtn, labelsBtn, hideDoneBtn);
 
     const keyHint = document.createElement('span');
     keyHint.className = 'osrs-wm-key-hint';
     keyHint.style.color = '#FF981F';
     keyHint.style.marginLeft = '6px';
-    keyHint.textContent = 'M / Esc to close';
+    keyHint.textContent = wc.escHint;
     footerToggles.appendChild(keyHint);
 
     footer.append(this.footerCoords, footerToggles);
@@ -397,8 +530,37 @@ export class WorldMapModal {
     window.addEventListener('keydown', this.keyHandler);
 
     this.unsubLang = onLangChange(() => {
-      this.titleEl.textContent = `${t('worldmap.title')} (${WORLD_SIZE} × ${WORLD_SIZE})`;
+      const c = wmCopy();
+      this.titleEl.textContent = getWorldMapTitle(this.mapSize);
+      this.areaSelect.title = c.areaTip;
+      const surfaceLabel =
+        getLang() === 'pt-BR'
+          ? 'Superfície de Gielinor'
+          : getLang() === 'es'
+            ? 'Superficie de Gielinor'
+            : 'Gielinor Surface (Overworld)';
+      if (this.areaSelect.options[0]?.value === 'surface') {
+        this.areaSelect.options[0].textContent = surfaceLabel;
+      }
+      if (this.areaOptions[0]?.id === 'surface') {
+        this.areaOptions[0].name = surfaceLabel;
+      }
       this.searchInput.placeholder = t('worldmap.search');
+      findMeBtn.innerHTML = `${renderHudIcon('recenter', 12, 'osrs-hud-svg')}<span>${c.findMe}</span>`;
+      findMeBtn.title = c.findMeTip;
+      fullMapBtn.innerHTML = `${renderHudIcon('worldMap', 12, 'osrs-hud-svg')}<span>${c.fullMap}</span>`;
+      fullMapBtn.title = c.fullMapTip;
+      zoomOutBtn.title = c.zoomOut;
+      zoomInBtn.title = c.zoomIn;
+      closeBtn.title = c.closeMap;
+      closeBtn.setAttribute('aria-label', c.closeMap);
+      legend.innerHTML = renderLegendHtml(c);
+      this.footerCoords.textContent = c.footerHelp;
+      if (this.keyToggleBtn) this.keyToggleBtn.textContent = c.keyLbl;
+      overviewBtn.textContent = c.overviewLbl;
+      labelsBtn.textContent = c.labelsLbl;
+      hideDoneBtn.textContent = c.hideDoneLbl;
+      keyHint.textContent = c.escHint;
       if (this.planeBtns[0]) this.planeBtns[0].title = t('worldmap.surface');
       if (this.planeBtns[1]) this.planeBtns[1].title = t('worldmap.floor1');
       if (this.planeBtns[2]) this.planeBtns[2].title = t('worldmap.floor2');
@@ -540,10 +702,16 @@ export class WorldMapModal {
       const isSurface = this.selectedAreaId === 'surface';
       if (isSurface && this.isInsideUndergroundMask(tile.x, tile.z)) return;
       const zName = getZoneAt(tile.x, tile.z).name;
+      const lang = getLang();
+      const shortestHere =
+        lang === 'pt-BR' ? 'Menor Caminho aqui' : lang === 'es' ? 'Ruta Más Corta aquí' : 'Shortest Path here';
+      const walkHere = lang === 'pt-BR' ? 'Andar até aqui' : lang === 'es' ? 'Caminar aquí' : 'Walk here';
+      const cancelVerb = lang === 'pt-BR' ? 'Cancelar' : lang === 'es' ? 'Cancelar' : 'Cancel';
+      const pathName = lang === 'pt-BR' ? 'Menor Caminho' : lang === 'es' ? 'Ruta Más Corta' : 'Shortest Path';
       const opts: ContextMenuOption[] = [];
       if (!this.tutorialRawMode && this.shortestPathEnabled && this.cb.onSetShortestPath) {
         opts.push({
-          verb: 'Shortest Path here',
+          verb: shortestHere,
           targetName: zName,
           targetKind: 'scenery',
           onSelect: () => {
@@ -553,7 +721,7 @@ export class WorldMapModal {
         });
       }
       opts.push({
-        verb: 'Walk here',
+        verb: walkHere,
         targetName: zName,
         targetKind: 'none',
         onSelect: () => {
@@ -563,8 +731,8 @@ export class WorldMapModal {
       });
       if (!this.tutorialRawMode && this.shortestPathEnabled && this.shortestPath.length > 0 && this.cb.onClearShortestPath) {
         opts.push({
-          verb: 'Cancel',
-          targetName: 'Shortest Path',
+          verb: cancelVerb,
+          targetName: pathName,
           targetKind: 'none',
           onSelect: () => {
             this.cb.onSfx?.('ui_click');
@@ -741,8 +909,14 @@ export class WorldMapModal {
     };
 
     // Exact 1:1.02 Dungeon & Elemental Altar Realm Dropdown synced to DUNGEON_PORTALS & ALTAR_PORTALS!
+    const surfaceOverworldName =
+      getLang() === 'pt-BR'
+        ? 'Superfície de Gielinor'
+        : getLang() === 'es'
+          ? 'Superficie de Gielinor'
+          : 'Gielinor Surface (Overworld)';
     const areas: AreaViewOption[] = [
-      { id: 'surface', name: 'Gielinor Surface (Overworld)', bounds: null },
+      { id: 'surface', name: surfaceOverworldName, bounds: null },
       {
         id: 'realm:tutorial_cave',
         name: 'Dungeon: Tutorial Island Cavern',
@@ -1395,7 +1569,14 @@ export class WorldMapModal {
     this.sourceMap = map;
     this.prebakedRgba = prebakedRgba ?? null;
     this.mapSize = map.size || WORLD_SIZE;
-    this.titleEl.textContent = `World Map of Gielinor (${this.mapSize} × ${this.mapSize})`;
+    const wmLang = getLang();
+    const wmTitleBase =
+      wmLang === 'pt-BR'
+        ? 'Mapa-Múndi de Gielinor'
+        : wmLang === 'es'
+          ? 'Mapa Mundial de Gielinor'
+          : 'World Map of Gielinor';
+    this.titleEl.textContent = `${wmTitleBase} (${this.mapSize} × ${this.mapSize})`;
     this.metadataBaked = false;
     this.canvasesBaked = false;
     this.planeCanvases = [];
@@ -1650,7 +1831,9 @@ export class WorldMapModal {
             this.hoverMouseX >= 0 &&
             Math.hypot(this.hoverMouseX - qx, this.hoverMouseY - qy) <= 12
           ) {
-            this.hoveredTooltip = `Quest: ${qt.label}`;
+            const qPrefix =
+              getLang() === 'pt-BR' ? 'Missão' : getLang() === 'es' ? 'Misión' : 'Quest';
+            this.hoveredTooltip = `${qPrefix}: ${qt.label}`;
           }
           ctx.restore();
         }

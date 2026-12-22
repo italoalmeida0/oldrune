@@ -304,7 +304,7 @@ export class GameRenderer {
     hideOtherPlayers: false,
     hideNpcs: false,
     distantHorizons: true,
-    distantHorizonsDistance: 240,
+    distantHorizonsDistance: 640,
   };
   private destinationTile: TileCoord3D | null = null;
   private hoveredTile: TileCoord3D | null = null;
@@ -1108,6 +1108,25 @@ export class GameRenderer {
     };
   }
 
+  /**
+   * Returns exact live 60 FPS Spectator coordinates so exiting Spectator Mode drops cleanly straight underneath!
+   */
+  public getSpectatorPosition(): {
+    x: number;
+    z: number;
+    plane: Plane;
+    flyY: number;
+    facing: number;
+  } {
+    return {
+      x: this.spectatorX,
+      z: this.spectatorZ,
+      plane: this.activePlane,
+      flyY: this.spectatorFlyY,
+      facing: this.spectatorFacing,
+    };
+  }
+
   private updateSpectatorFlight(dt: number, now: number): void {
     if (!this.spectatorEnabled) return;
 
@@ -1268,13 +1287,32 @@ export class GameRenderer {
     this.textures.updateAnimatedTextures(elapsedSec);
     this.sceneManager.update(dt, elapsedSec);
     const fog = this.sceneManager.getFogState();
-    this.terrain.setAtmosphere(fog.skyRgb);
+    const waterSkyRgb: readonly [number, number, number] =
+      this.settings.classicBlackSkybox && !fog.isUnderground ? [0.45, 0.62, 0.78] : fog.skyRgb;
+    this.terrain.setAtmosphere(waterSkyRgb);
     this.terrain.setUnderground(fog.isUnderground);
+    this.terrain.setClassicBlackSkybox(this.settings.classicBlackSkybox);
 
     const fx = this.sceneManager.focusTarget.x;
     const fz = this.sceneManager.focusTarget.z;
     const frustum = this.sceneManager.getFrustum2D();
-    this.distantHorizons.update(fx, fz, frustum, fog.isUnderground || this.settings.classicBlackSkybox);
+    const dhActive =
+      this.distantHorizons.isEnabled() &&
+      this.distantHorizons.isReady() &&
+      !fog.isUnderground &&
+      !this.settings.classicBlackSkybox &&
+      fx < 816;
+    this.terrain.setDistantHorizonsFocus(fx, fz, dhActive, this.distantHorizons.getDrawDistance());
+    this.architecture.setDistantHorizonsActive(dhActive);
+    this.distantHorizons.update(
+      fx,
+      fz,
+      frustum,
+      fog.isUnderground || this.settings.classicBlackSkybox,
+      elapsedSec,
+      fog.fogRgb,
+      fog.skyRgb
+    );
     this.npcs.update(dt, fx, fz, frustum);
     this.terrain.update(elapsedSec, fx, fz, false, frustum);
     this.architecture.update(
@@ -1794,7 +1832,7 @@ export class GameRenderer {
     this.runeLitePlugins = { ...this.runeLitePlugins, ...partial };
     const cfg = this.runeLitePlugins;
 
-    const dhDist = Math.max(140, Math.min(260, Math.round(cfg.distantHorizonsDistance || 240)));
+    const dhDist = Math.max(240, Math.min(960, Math.round(cfg.distantHorizonsDistance || 640)));
     this.distantHorizons.setConfig(Boolean(cfg.distantHorizons), dhDist);
     this.sceneManager.setDistantHorizons(Boolean(cfg.distantHorizons), dhDist);
 
@@ -1909,6 +1947,7 @@ export class GameRenderer {
       cameraSpeed: this.settings.cameraSpeed,
       classicBlackSkybox: this.settings.classicBlackSkybox,
     });
+    this.terrain.setClassicBlackSkybox(this.settings.classicBlackSkybox);
     this.architecture.updateVisibility(this.activePlane, this.activeBuildingId, this.settings.hideRoofs);
     this.props.updateVisibility(this.activePlane, this.activeBuildingId, this.settings.hideRoofs);
     const self = this.characters.getSelfPlayer();
@@ -1977,9 +2016,28 @@ export class GameRenderer {
     const frustum = this.sceneManager.getFrustum2D();
     const fog = this.sceneManager.getFogState();
     this.textures.flushPendingUploads();
-    this.terrain.setAtmosphere(fog.skyRgb);
+    const waterSkyRgb: readonly [number, number, number] =
+      this.settings.classicBlackSkybox && !fog.isUnderground ? [0.45, 0.62, 0.78] : fog.skyRgb;
+    this.terrain.setAtmosphere(waterSkyRgb);
     this.terrain.setUnderground(fog.isUnderground);
-    this.distantHorizons.update(fx, fz, frustum, fog.isUnderground || this.settings.classicBlackSkybox);
+    this.terrain.setClassicBlackSkybox(this.settings.classicBlackSkybox);
+    const dhActive =
+      this.distantHorizons.isEnabled() &&
+      this.distantHorizons.isReady() &&
+      !fog.isUnderground &&
+      !this.settings.classicBlackSkybox &&
+      fx < 816;
+    this.terrain.setDistantHorizonsFocus(fx, fz, dhActive, this.distantHorizons.getDrawDistance());
+    this.architecture.setDistantHorizonsActive(dhActive);
+    this.distantHorizons.update(
+      fx,
+      fz,
+      frustum,
+      fog.isUnderground || this.settings.classicBlackSkybox,
+      elapsedSec,
+      fog.fogRgb,
+      fog.skyRgb
+    );
     this.npcs.update(0.016, fx, fz, frustum);
     this.terrain.update(elapsedSec, fx, fz, true, frustum);
     this.architecture.update(
@@ -1996,7 +2054,7 @@ export class GameRenderer {
       this.architecture.getHiddenRoofRevision(),
       this.architecture.getOccludedBuildingIds()
     );
-    this.props.forceRebuildWindow(fx, fz);
+    this.props.forceRebuildWindow(fx, fz, frustum);
     this.props.update(
       elapsedSec,
       0.016,

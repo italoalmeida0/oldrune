@@ -93,6 +93,7 @@ export interface AccountRow {
   is_admin: number;
   banned: number;
   ban_reason: string | null;
+  banned_until?: number;
   muted_until: number;
 }
 
@@ -166,7 +167,61 @@ export type AdminActionName =
   | 'god'
   | 'spawn'
   | 'promote'
-  | 'demote';
+  | 'demote'
+  // Wave 16B — Admin Panel PRO MAX (Vault, Kits, Quests, Skills, Maintenance)
+  | 'open_bank'
+  | 'clear_inv'
+  | 'clear_bank'
+  | 'clear_equip'
+  | 'delete_inv_slot'
+  | 'delete_bank_item'
+  | 'delete_equip_slot'
+  | 'give_bank'
+  | 'give_kit'
+  | 'complete_quest'
+  | 'reset_quest'
+  | 'reset_skills'
+  | 'skip_tutorial'
+  | 'clear_temp_npcs'
+  | 'clear_ground'
+  | 'save_all'
+  | 'kick_all'
+  // Wave 16D — Spigot / EssentialsX / ClearLagg / CoreProtect / ChatControl
+  | 'freeze'
+  | 'unfreeze'
+  | 'smite'
+  | 'kill'
+  | 'heal_all'
+  | 'tpall'
+  | 'clearlag'
+  | 'xp_rate'
+  | 'drop_party'
+  | 'mute_chat'
+  | 'slow_chat'
+  | 'clear_chat'
+  | 'staff_chat'
+  | 'title_broadcast'
+  | 'maintenance'
+  // Wave 16E — Timed Bonus Events, Bidirectional OpenInv/Bank Editor, Jail & Temp-Ban
+  | 'start_event'
+  | 'stop_event'
+  | 'extend_event'
+  | 'set_inv_qty'
+  | 'set_bank_qty'
+  | 'eco_gp'
+  | 'clone_inv'
+  | 'jail'
+  | 'unjail'
+  | 'tempban';
+
+export interface AdminAuditLogRow {
+  id: number;
+  created_at: number;
+  admin_username: string;
+  action: string;
+  target: string;
+  details: string;
+}
 
 export interface AdminActionPayload {
   action: AdminActionName;
@@ -259,6 +314,7 @@ export interface GameDatabase {
   updateAccountBackupCodes(accountId: number, backupCodesJson: string | null): void;
   setAccountAdmin(accountId: number, isAdmin: boolean): void;
   setAccountBan(accountId: number, banned: boolean, reason?: string | null): void;
+  setAccountTempBan(accountId: number, bannedUntil: number, reason?: string | null): void;
   setAccountMutedUntil(accountId: number, mutedUntil: number): void;
   createPasswordReset(
     accountId: number,
@@ -306,6 +362,28 @@ export interface GameDatabase {
   loadPlayer(accountId: number): LoadedPlayerRecord | null;
   savePlayer(player: ServerPlayer, currentTick?: number): void;
   savePlayersBatch(players: readonly ServerPlayer[], currentTick?: number): void;
+  // Wave 16B/16D Admin Panel PRO MAX & CoreProtect Audit Log helpers
+  searchAccounts(query: string, limit?: number): AccountRow[];
+  replaceOfflineInventory(accountId: number, inventory: (ItemStack | null)[]): void;
+  replaceOfflineBank(accountId: number, bank: BankTabState): void;
+  replaceOfflineEquipment(accountId: number, equipment: EquipmentMap): void;
+  replaceOfflineSkills(accountId: number, skills: PlayerSkills, hp: number, prayer: number): void;
+  replaceOfflineQuests(accountId: number, quests: Record<QuestId, number>): void;
+  updateOfflineTutorialAndPosition(
+    accountId: number,
+    tutorialStep: number,
+    makeoverDone: boolean,
+    pos?: { plane: Plane; x: number; z: number }
+  ): void;
+  insertAdminAuditLog(
+    adminUsername: string,
+    action: string,
+    target: string,
+    details: string,
+    createdAt?: number
+  ): number;
+  queryAdminAuditLog(filter?: string, limit?: number): AdminAuditLogRow[];
+  checkpointWal(): void;
   // Grand Exchange helpers backed by SQLite
   loadGeOffersForAccount(accountId: number): GeOfferState[];
   getGuidePrice(itemId: string): number;
@@ -484,6 +562,9 @@ export interface ServerPlayer {
   weightKg: number;
   bank: BankTabState;
   bankOpen: boolean;
+  remoteBankAccess?: boolean;
+  frozen?: boolean;
+  jailed?: boolean;
   openShopId: string | null;
   geOpen: boolean;
   geOffers: GeOfferState[];
@@ -773,6 +854,10 @@ export interface WorldHost {
   scheduleProjectileImpact(impact: PendingProjectileImpact): void;
   queueOverhead(event: OverheadChat, plane: Plane, x: number, z: number): void;
   queueXpDrop(player: ServerPlayer, skill: SkillId, xpTenths: number): void;
+  getActiveBonusMultiplier?(
+    kind: 'xp_boost' | 'drop_rate' | 'gold_boost',
+    skill?: SkillId
+  ): number;
   playPlayerAnim(player: ServerPlayer, animId: AnimId, durationTicks?: number): void;
   playNpcAnim(npc: ServerNpc, animId: AnimId, durationTicks?: number): void;
   faceTile(entity: { x: number; z: number; facing: number }, tx: number, tz: number): void;

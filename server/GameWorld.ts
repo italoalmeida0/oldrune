@@ -7,8 +7,10 @@ import {
   ANIM_TO_INDEX,
   AOI_RADIUS,
   AnimId,
+  BANK_SIZE,
   BARBARIAN_SPAWN,
   BURTHORPE_SPAWN,
+  BankTabState,
   CORSAIR_DOCK,
   CRANDOR_DOCK,
   ClimbChoicePrompt,
@@ -23,7 +25,9 @@ import {
   F2P_EMOTES,
   FALADOR_SPAWN,
   FEET_COLORS,
+  GE_SLOTS,
   GRAND_EXCHANGE_SPAWN,
+  GeOfferState,
   GroundItemState,
   HAIR_COLORS,
   HAIR_STYLE_NAMES,
@@ -64,6 +68,7 @@ import {
   TICK_MS,
   TORSO_COLORS,
   TUTORIAL_SPAWN,
+  TileOverlay,
   TutorialStep,
   VARROCK_SPAWN,
   VISIBLE_EQUIP_SLOTS,
@@ -94,6 +99,7 @@ import {
   buildWorldMap,
   canNpcStep as mapCanNpcStep,
   canStep as mapCanStep,
+  getTileHeight,
   getZoneAt,
   hasLineOfSight as mapHasLineOfSight,
   isWalkableTile,
@@ -123,14 +129,55 @@ import {
   SectorTickFrame,
   SelfTickFrame,
   SelfVitalsDelta,
+  ServerBonusEvent,
   encodePlayerMetaBatchFromSlabs,
   encodeSectorTickBinary,
   encodeSelfTickBinary,
   encodeSinglePlayerMetaSlab,
 } from '../shared/protocol.js';
-import { createEmptyBank, createEmptyGeSlots, createEmptyQuests } from './db.js';
+function createEmptyBank(): BankTabState {
+  return {
+    items: [],
+    tabCount: 1,
+    activeTab: 0,
+    withdrawAsNote: false,
+    rearrangeMode: 'swap',
+    defaultQty: 1,
+    customX: 10,
+    maxSlots: BANK_SIZE,
+  };
+}
+
+function createEmptyGeSlots(): GeOfferState[] {
+  const slots: GeOfferState[] = [];
+  for (let i = 0; i < GE_SLOTS; i++) {
+    slots.push({
+      slot: i,
+      side: 'BUY',
+      status: 'EMPTY',
+      itemId: '',
+      qtyTotal: 0,
+      qtyFilled: 0,
+      limitPrice: 0,
+      coinsEscrowed: 0,
+      collectItemId: null,
+      collectItemQty: 0,
+      collectCoins: 0,
+    });
+  }
+  return slots;
+}
+
+function createEmptyQuests(): Record<QuestId, number> {
+  const q = {} as Record<QuestId, number>;
+  for (const quest of QUESTS) {
+    q[quest.id] = 0;
+  }
+  return q;
+}
 import { isMultiCombatTile } from './systems/wilderness.js';
 import { skipTutorialToLumbridge } from './systems/tutorial.js';
+import { openBank } from './systems/banking.js';
 import {
   SECTORS_PER_AXIS,
   SECTORS_PER_PLANE,
@@ -155,8 +202,11 @@ import {
 import { BotManager, BotSpawnerHost } from './bots.js';
 import type { AuthSessionToken } from './auth.js';
 import {
+  AccountRow,
   ActiveDialogueStep,
   ActiveTrade,
+  AdminActionName,
+  AdminAuditLogRow,
   DEFAULT_PLAYER_SETTINGS,
   DirtyFlag,
   GameDatabase,
@@ -295,24 +345,7 @@ const PUBLIC_CHAT_COOLDOWN_TICKS = 1;
 
 const CONTROL_CHARS_RE = /[\x00-\x1f\x7f]/g;
 
-export type AdminActionKind =
-  | 'announce'
-  | 'kick'
-  | 'mute'
-  | 'unmute'
-  | 'ban'
-  | 'unban'
-  | 'teleto'
-  | 'teletome'
-  | 'give'
-  | 'tp'
-  | 'setlevel'
-  | 'max'
-  | 'heal'
-  | 'god'
-  | 'spawn'
-  | 'promote'
-  | 'demote';
+export type AdminActionKind = AdminActionName;
 
 export interface AdminActionRequest {
   action: AdminActionKind;
@@ -327,6 +360,76 @@ export interface AdminActionResult {
   message: string;
   error?: string;
 }
+
+const ADMIN_LOADOUT_KITS: Record<string, ReadonlyArray<{ itemId: string; qty: number }>> = {
+  max_gear: [
+    { itemId: 'abyssal_whip', qty: 1 },
+    { itemId: 'dragon_scimitar', qty: 1 },
+    { itemId: 'rune_full_helm', qty: 1 },
+    { itemId: 'rune_platebody', qty: 1 },
+    { itemId: 'rune_platelegs', qty: 1 },
+    { itemId: 'rune_kiteshield', qty: 1 },
+    { itemId: 'fire_cape', qty: 1 },
+    { itemId: 'amulet_of_fury', qty: 1 },
+    { itemId: 'rune_boots', qty: 1 },
+    { itemId: 'berserker_ring', qty: 1 },
+    { itemId: 'maple_shortbow', qty: 1 },
+    { itemId: 'rune_arrow', qty: 5_000 },
+    { itemId: 'staff_of_fire', qty: 1 },
+    { itemId: 'anti_dragon_shield', qty: 1 },
+  ],
+  all_runes: [
+    { itemId: 'air_rune', qty: 100_000 },
+    { itemId: 'water_rune', qty: 100_000 },
+    { itemId: 'earth_rune', qty: 100_000 },
+    { itemId: 'fire_rune', qty: 100_000 },
+    { itemId: 'mind_rune', qty: 100_000 },
+    { itemId: 'body_rune', qty: 100_000 },
+    { itemId: 'chaos_rune', qty: 100_000 },
+    { itemId: 'death_rune', qty: 100_000 },
+    { itemId: 'nature_rune', qty: 100_000 },
+    { itemId: 'law_rune', qty: 100_000 },
+    { itemId: 'cosmic_rune', qty: 100_000 },
+  ],
+  skiller_tools: [
+    { itemId: 'rune_axe', qty: 1 },
+    { itemId: 'rune_pickaxe', qty: 1 },
+    { itemId: 'tinderbox', qty: 1 },
+    { itemId: 'small_fishing_net', qty: 1 },
+    { itemId: 'fishing_rod', qty: 1 },
+    { itemId: 'fly_fishing_rod', qty: 1 },
+    { itemId: 'lobster_pot', qty: 1 },
+    { itemId: 'harpoon', qty: 1 },
+    { itemId: 'hammer', qty: 1 },
+    { itemId: 'chisel', qty: 1 },
+    { itemId: 'knife', qty: 1 },
+    { itemId: 'needle', qty: 1 },
+    { itemId: 'thread', qty: 1_000 },
+    { itemId: 'feather', qty: 5_000 },
+    { itemId: 'fishing_bait', qty: 5_000 },
+    { itemId: 'spade', qty: 1 },
+    { itemId: 'shears', qty: 1 },
+    { itemId: 'bucket', qty: 1 },
+    { itemId: 'pot', qty: 1 },
+  ],
+  boss_food: [
+    { itemId: 'shark', qty: 10 },
+    { itemId: 'manta_ray', qty: 8 },
+    { itemId: 'prayer_potion_4', qty: 4 },
+    { itemId: 'saradomin_brew_4', qty: 2 },
+    { itemId: 'super_restore_4', qty: 2 },
+    { itemId: 'antifire_potion_4', qty: 1 },
+    { itemId: 'strength_potion_4', qty: 1 },
+  ],
+  coins_10m: [{ itemId: 'coins', qty: 10_000_000 }],
+};
+
+const VALID_XP_RATES = new Set<number>([1, 2, 3, 5, 10]);
+const VALID_EVENT_MULTIPLIERS = new Set<number>([1.5, 2, 3, 5, 10]);
+const VALID_SLOW_CHAT_SECONDS = new Set<number>([0, 3, 5, 10]);
+const EQUIPMENT_SLOT_SET = new Set<string>(EQUIPMENT_SLOTS);
+// Verified walkable cell center inside Port Sarim Jail (Building #75: [223..238, 855..866])
+const PORT_SARIM_JAIL: { plane: Plane; x: number; z: number } = { plane: 0, x: 230, z: 860 };
 
 function isIntInRange(v: unknown, min: number, max: number): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
@@ -373,9 +476,30 @@ export function sanitizeC2SMessage(raw: unknown): C2SMessage | null {
   if (typeof t !== 'string') return null;
 
   switch (t) {
-    case 'toggle_spectator':
+    case 'toggle_spectator': {
       if (m.enabled !== undefined && typeof m.enabled !== 'boolean') return null;
-      return { t: 'toggle_spectator', enabled: m.enabled };
+      const out: {
+        t: 'toggle_spectator';
+        enabled?: boolean;
+        x?: number;
+        z?: number;
+        plane?: Plane;
+      } = {
+        t: 'toggle_spectator',
+        enabled: m.enabled,
+      };
+      if (typeof m.x === 'number' && Number.isFinite(m.x)) {
+        out.x = Math.max(1, Math.min(WORLD_SIZE - 2, m.x));
+      }
+      if (typeof m.z === 'number' && Number.isFinite(m.z)) {
+        out.z = Math.max(1, Math.min(WORLD_SIZE - 2, m.z));
+      }
+      if (m.plane !== undefined) {
+        if (!isIntInRange(m.plane, 0, 2)) return null;
+        out.plane = m.plane as Plane;
+      }
+      return out;
+    }
 
     case 'spectator_move': {
       if (
@@ -1063,6 +1187,120 @@ function writeFastSelfTickToSlab(
   return off;
 }
 
+/**
+ * Checks whether `(plane, x, z)` is a safe, dry, walkable tile for Spectator Mode landing.
+ * Uses exact `(WORLD_SIZE + 1)` vertex stride via `getTileHeight`, exempts bridges (`bridgeTiles > 0`)
+ * and underground dungeon realms (`x >= 816`), and blocks water/lava/submerged tiles.
+ */
+export function isDryWalkableTileOnMap(
+  map: WorldMapData,
+  plane: Plane,
+  x: number,
+  z: number
+): boolean {
+  if (x < 2 || x >= WORLD_SIZE - 2 || z < 2 || z >= WORLD_SIZE - 2) return false;
+  if (!isWalkableTile(map, plane, x, z)) return false;
+  const idx = plane * PLANE_TILE_COUNT + z * WORLD_SIZE + x;
+  const flags = map.collision[idx];
+  if (flags & (CollisionFlag.WATER | CollisionFlag.OBJECT_SOLID | CollisionFlag.UNWALKABLE)) {
+    return false;
+  }
+  if (plane === 0) {
+    const idx2d = z * WORLD_SIZE + x;
+    if (map.bridgeTiles[idx2d] > 0 || x >= 816) {
+      return true;
+    }
+    const ov = map.overlays[idx];
+    if (
+      ov === TileOverlay.WATER_RIVER ||
+      ov === TileOverlay.WATER_OCEAN ||
+      ov === TileOverlay.SWAMP_WATER ||
+      ov === TileOverlay.LAVA
+    ) {
+      return false;
+    }
+    const wh = map.waterHeights[idx2d];
+    const gh = getTileHeight(map, 0, x + 0.5, z + 0.5);
+    if (wh > -90 && wh >= gh - 0.05) return false;
+  }
+  return true;
+}
+
+/**
+ * Finds the closest dry walkable landing tile directly beneath a spectating admin:
+ * - On `plane > 0`: checks exact tile + small BFS radius `5` on that floor (e.g. Castle 2F/3F).
+ * - If flying outdoors over open sky (or already on `plane === 0`): drops straight down to `plane = 0`
+ *   at `(startX, startZ)` and expands BFS up to `maxRadius` (default `128`), keeping surface (`x < 816`)
+ *   and underground (`x >= 816`) realms strictly separated.
+ * - Only falls back to `LUMBRIDGE_SPAWN` if zero dry tiles exist within `maxRadius`.
+ */
+export function findNearestDryWalkableOnMap(
+  map: WorldMapData,
+  plane: Plane,
+  cx: number,
+  cz: number,
+  maxRadius = 128
+): { plane: Plane; x: number; z: number } {
+  const startX = Math.max(2, Math.min(WORLD_SIZE - 3, Math.round(cx)));
+  const startZ = Math.max(2, Math.min(WORLD_SIZE - 3, Math.round(cz)));
+  const isUnderground = startX >= 816;
+  const minX = isUnderground ? 816 : 2;
+  const maxX = isUnderground ? WORLD_SIZE - 3 : 815;
+  const dirsX = [-1, 1, 0, 0, -1, 1, -1, 1];
+  const dirsZ = [0, 0, -1, 1, -1, -1, 1, 1];
+
+  const bfsPlane = (
+    targetPlane: Plane,
+    radius: number
+  ): { plane: Plane; x: number; z: number } | null => {
+    if (isDryWalkableTileOnMap(map, targetPlane, startX, startZ)) {
+      return { plane: targetPlane, x: startX, z: startZ };
+    }
+    const span = radius * 2 + 1;
+    const visited = new Uint8Array(span * span);
+    const qx = new Int16Array(span * span);
+    const qz = new Int16Array(span * span);
+    let head = 0;
+    let tail = 0;
+    visited[radius * span + radius] = 1;
+    qx[tail] = startX;
+    qz[tail] = startZ;
+    tail++;
+    while (head < tail) {
+      const ux = qx[head];
+      const uz = qz[head];
+      head++;
+      for (let d = 0; d < 8; d++) {
+        const nx = ux + dirsX[d];
+        const nz = uz + dirsZ[d];
+        if (nx < minX || nx > maxX || nz < 2 || nz >= WORLD_SIZE - 2) continue;
+        const dx = nx - startX;
+        const dz = nz - startZ;
+        if (Math.abs(dx) > radius || Math.abs(dz) > radius) continue;
+        const vi = (dz + radius) * span + (dx + radius);
+        if (visited[vi]) continue;
+        visited[vi] = 1;
+        if (isDryWalkableTileOnMap(map, targetPlane, nx, nz)) {
+          return { plane: targetPlane, x: nx, z: nz };
+        }
+        qx[tail] = nx;
+        qz[tail] = nz;
+        tail++;
+      }
+    }
+    return null;
+  };
+
+  if (plane > 0) {
+    const upper = bfsPlane(plane, 5);
+    if (upper) return upper;
+  }
+  const ground = bfsPlane(0, maxRadius);
+  if (ground) return ground;
+
+  return { plane: LUMBRIDGE_SPAWN.plane, x: LUMBRIDGE_SPAWN.x, z: LUMBRIDGE_SPAWN.z };
+}
+
 export class GameWorld implements WorldHost, BotSpawnerHost {
   readonly map: WorldMapData;
   readonly db: GameDatabase;
@@ -1145,6 +1383,16 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
   private sqliteSavedPlayersCount = 0;
   private readonly geSearchJsonCache = new Map<string, { tick: number; json: string }>();
   private activeGeSearchCacheKey: string | null = null;
+  // Wave 16D Spigot / EssentialsX / ChatControl Server State
+  private xpRate = 1;
+  private maintenanceMode = false;
+  private maintenanceReason = 'Server is currently under maintenance. Please try again shortly.';
+  private chatMuted = false;
+  private chatSlowSeconds = 0;
+  private readonly lastPublicChatMsByPlayer = new Map<number, number>();
+  // Wave 16E Timed Server Bonus Events (XP Boost / Drop Rate / Gold Boost)
+  private readonly activeEvents: ServerBonusEvent[] = [];
+  private nextEventSeq = 1;
   // Double-buffered 2MB zero-GC flat slabs for direct in-slab S2C_SELF_TICK writes!
   private readonly selfTickSlabs: [Uint8Array, Uint8Array] = [
     new Uint8Array(2 * 1024 * 1024),
@@ -1730,6 +1978,11 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     // Time-sliced non-blocking SQLite WAL persistence (max 40 players/tick -> ~2ms/tick!)
     this.flushDirtyPlayersSlice(MAX_SAVES_PER_TICK);
 
+    // Expire finished timed bonus events cleanly & notify clients
+    if (this.activeEvents.length > 0) {
+      this.checkExpiredBonusEvents();
+    }
+
     if (prof && this.players.size >= 5000) {
       const t9 = performance.now();
       console.log(
@@ -1966,10 +2219,28 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         return null;
       }
       if (rec.account.banned) {
-        const reasonSuffix = rec.account.ban_reason ? ` Reason: ${rec.account.ban_reason}` : '';
+        const until = rec.account.banned_until ?? 0;
+        const now = Date.now();
+        if (until > 0 && now >= until) {
+          this.db.setAccountBan(rec.account.id, false, null);
+          rec.account.banned = 0;
+          rec.account.ban_reason = null;
+          rec.account.banned_until = 0;
+        } else {
+          const reasonSuffix = rec.account.ban_reason ? ` Reason: ${rec.account.ban_reason}` : '';
+          const remSuffix =
+            until > 0 ? ` (${Math.max(1, Math.ceil((until - now) / 60_000))}m remaining)` : '';
+          this.sendRawJson(ws, {
+            t: 'auth_error',
+            message: `This account has been banned${remSuffix}.${reasonSuffix}`,
+          });
+          return null;
+        }
+      }
+      if (this.maintenanceMode && rec.account.is_admin !== 1) {
         this.sendRawJson(ws, {
           t: 'auth_error',
-          message: `This account has been banned.${reasonSuffix}`,
+          message: this.maintenanceReason,
         });
         return null;
       }
@@ -2179,6 +2450,21 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
 
     this.systems.onPlayerJoin(this, player);
 
+    if (this.activeEvents.length > 0) {
+      this.sendJson(player, {
+        t: 'admin_fx',
+        kind: 'events_sync',
+        events: this.activeEvents,
+      });
+    }
+    if (player.frozen) {
+      this.sendJson(player, {
+        t: 'admin_fx',
+        kind: 'frozen_state',
+        frozen: true,
+      });
+    }
+
     if (!player.ephemeral) {
       this.addChat(player, 'Welcome to Open OldRune!', 'game');
       if (player.tutorialStep === 0 && !player.makeoverDone) {
@@ -2275,9 +2561,10 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     const wasDeadOnDisconnect = player.dead;
     const wasSpectatorOnDisconnect = Boolean(player.spectator);
     if (wasSpectatorOnDisconnect) {
-      const safe = this.findNearestDryWalkable(player.plane, player.x, player.z, 32);
+      const safe = this.findNearestDryWalkable(player.plane, player.x, player.z, 128);
       player.spectator = false;
       player.flyY = 0;
+      player.plane = safe.plane;
       player.x = safe.x;
       player.z = safe.z;
       player.prevX = safe.x;
@@ -2350,6 +2637,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     }
     this.modalAnchorByPlayer.delete(player.id);
     this.lastPmTickByPlayer.delete(player.id);
+    this.lastPublicChatMsByPlayer.delete(player.id);
     this.playersWithCommands.delete(player);
     this.dirtySaveQueue.delete(player);
     this.unlockedTracksSetByPlayer.delete(player.id);
@@ -2586,7 +2874,11 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         return;
       }
       const next = msg.enabled !== undefined ? msg.enabled : !player.spectator;
-      this.setPlayerSpectator(player, next);
+      const landingHint =
+        !next && (msg.x !== undefined || msg.z !== undefined || msg.plane !== undefined)
+          ? { x: msg.x, z: msg.z, plane: msg.plane }
+          : undefined;
+      this.setPlayerSpectator(player, next, landingHint);
       return;
     }
 
@@ -2651,6 +2943,83 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         'Spectator mode is read-only. Type ::spectate or click Exit Spectator to interact.',
         'game'
       );
+      return;
+    }
+
+    // Wave 16D Spigot Freeze Lockout: frozen players cannot move, attack, teleport, bank, trade, drop, or use items!
+    if (player.frozen) {
+      if (msg.t === 'close_modal') {
+        this.closeModals(player);
+        return;
+      }
+      if (msg.t === 'chat_public') {
+        this.handlePublicChat(player, msg.text);
+        return;
+      }
+      if (msg.t === 'chat_pm') {
+        this.handlePrivateMessage(player, msg.toUsername, msg.text);
+        return;
+      }
+      if (msg.t === 'command') {
+        this.handleSlashCommand(player, msg.text);
+        return;
+      }
+      if (msg.t === 'meta_req') {
+        const ws = player.ws;
+        if (!ws || ws.readyState !== 1 || !Array.isArray(msg.ids) || msg.ids.length === 0) return;
+        const limit = Math.min(64, msg.ids.length);
+        this.metaSlabScratch.length = 0;
+        for (let i = 0; i < limit; i++) {
+          const target = this.players.get(msg.ids[i]);
+          if (target && (!target.spectator || target.id === player.id)) {
+            this.metaSlabScratch.push(this.getOrBuildMetaSlab(target));
+          }
+        }
+        if (this.metaSlabScratch.length > 0) {
+          if (this.publishTopicFn && player.personalTopic) {
+            this.publishTopicFn(
+              player.personalTopic,
+              encodePlayerMetaBatchFromSlabs(this.metaSlabScratch, true)
+            );
+          } else {
+            try {
+              ws.send(encodePlayerMetaBatchFromSlabs(this.metaSlabScratch, false), false);
+            } catch {
+              // ignore closed socket
+            }
+          }
+        }
+        return;
+      }
+      if (msg.t === 'music_unlock') {
+        return;
+      }
+      this.addChat(player, 'You are frozen by an administrator.', 'alert');
+      return;
+    }
+
+    // Wave 16E EssentialsX Jail Lockout: jailed players stay inside Port Sarim Jail until unjailed!
+    if (player.jailed) {
+      if (msg.t === 'close_modal') {
+        this.closeModals(player);
+        return;
+      }
+      if (msg.t === 'chat_public') {
+        this.handlePublicChat(player, msg.text);
+        return;
+      }
+      if (msg.t === 'chat_pm') {
+        this.handlePrivateMessage(player, msg.toUsername, msg.text);
+        return;
+      }
+      if (msg.t === 'command') {
+        this.handleSlashCommand(player, msg.text);
+        return;
+      }
+      if (msg.t === 'meta_req' || msg.t === 'music_unlock') {
+        return;
+      }
+      this.addChat(player, 'You are jailed and cannot leave your cell.', 'alert');
       return;
     }
 
@@ -3890,6 +4259,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     player.pendingMakeX = null;
     if (player.bankOpen) {
       player.bankOpen = false;
+      player.remoteBankAccess = false;
       this.sendJson(player, { t: 'bank_close' });
     }
     if (player.openShopId) {
@@ -3911,6 +4281,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     player.pendingMakeX = null;
     if (player.bankOpen) {
       player.bankOpen = false;
+      player.remoteBankAccess = false;
       this.sendJson(player, { t: 'bank_close' });
     }
     if (player.openShopId) {
@@ -3949,6 +4320,28 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         'alert'
       );
       return;
+    }
+
+    if (!this.isAdminPlayer(player)) {
+      if (this.chatMuted) {
+        this.addChat(player, 'Global public chat is currently locked by an administrator.', 'alert');
+        return;
+      }
+      if (this.chatSlowSeconds > 0) {
+        const nowMs = Date.now();
+        const prevMs = this.lastPublicChatMsByPlayer.get(player.id) ?? 0;
+        const waitMs = this.chatSlowSeconds * 1000 - (nowMs - prevMs);
+        if (waitMs > 0) {
+          const waitSec = Math.max(1, Math.ceil(waitMs / 1000));
+          this.addChat(
+            player,
+            `Slowmode is active (${this.chatSlowSeconds}s). Please wait ${waitSec}s before chatting again.`,
+            'alert'
+          );
+          return;
+        }
+        this.lastPublicChatMsByPlayer.set(player.id, nowMs);
+      }
     }
 
     if (this.tick - player.lastPublicChatTick < PUBLIC_CHAT_COOLDOWN_TICKS) {
@@ -4083,68 +4476,16 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
   }
 
   private isDryWalkableTile(plane: Plane, x: number, z: number): boolean {
-    if (x < 2 || x >= WORLD_SIZE - 2 || z < 2 || z >= WORLD_SIZE - 2) return false;
-    if (!isWalkableTile(this.map, plane, x, z)) return false;
-    const idx = plane * PLANE_TILE_COUNT + z * WORLD_SIZE + x;
-    const flags = this.map.collision[idx];
-    if (flags & (CollisionFlag.WATER | CollisionFlag.OBJECT_SOLID | CollisionFlag.UNWALKABLE)) {
-      return false;
-    }
-    if (plane === 0) {
-      const idx2d = z * WORLD_SIZE + x;
-      const wh = this.map.waterHeights[idx2d];
-      const gh = this.map.heights[idx2d];
-      if (wh > -90 && wh >= gh - 0.05) return false;
-    }
-    return true;
+    return isDryWalkableTileOnMap(this.map, plane, x, z);
   }
 
   private findNearestDryWalkable(
     plane: Plane,
     cx: number,
     cz: number,
-    maxRadius = 32
+    maxRadius = 128
   ): { plane: Plane; x: number; z: number } {
-    const startX = Math.max(2, Math.min(WORLD_SIZE - 3, Math.round(cx)));
-    const startZ = Math.max(2, Math.min(WORLD_SIZE - 3, Math.round(cz)));
-    if (this.isDryWalkableTile(plane, startX, startZ)) {
-      return { plane, x: startX, z: startZ };
-    }
-    // Expanding BFS (square rings ordered by Manhattan/Euclidean proximity) up to maxRadius
-    const span = maxRadius * 2 + 1;
-    const visited = new Uint8Array(span * span);
-    const qx = new Int16Array(span * span);
-    const qz = new Int16Array(span * span);
-    let head = 0;
-    let tail = 0;
-    visited[maxRadius * span + maxRadius] = 1;
-    qx[tail] = startX;
-    qz[tail] = startZ;
-    tail++;
-    const dirsX = [-1, 1, 0, 0, -1, 1, -1, 1];
-    const dirsZ = [0, 0, -1, 1, -1, -1, 1, 1];
-    while (head < tail) {
-      const ux = qx[head];
-      const uz = qz[head];
-      head++;
-      for (let d = 0; d < 8; d++) {
-        const nx = ux + dirsX[d];
-        const nz = uz + dirsZ[d];
-        const dx = nx - startX;
-        const dz = nz - startZ;
-        if (Math.abs(dx) > maxRadius || Math.abs(dz) > maxRadius) continue;
-        const vi = (dz + maxRadius) * span + (dx + maxRadius);
-        if (visited[vi]) continue;
-        visited[vi] = 1;
-        if (this.isDryWalkableTile(plane, nx, nz)) {
-          return { plane, x: nx, z: nz };
-        }
-        qx[tail] = nx;
-        qz[tail] = nz;
-        tail++;
-      }
-    }
-    return { plane: LUMBRIDGE_SPAWN.plane, x: LUMBRIDGE_SPAWN.x, z: LUMBRIDGE_SPAWN.z };
+    return findNearestDryWalkableOnMap(this.map, plane, cx, cz, maxRadius);
   }
 
   private sendSpectatorState(player: ServerPlayer): void {
@@ -4159,7 +4500,11 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     });
   }
 
-  setPlayerSpectator(player: ServerPlayer, enabled: boolean): boolean {
+  setPlayerSpectator(
+    player: ServerPlayer,
+    enabled: boolean,
+    landingHint?: { x?: number; z?: number; plane?: Plane }
+  ): boolean {
     if (!this.isAdminPlayer(player)) return false;
     const currently = Boolean(player.spectator);
     if (currently === enabled) {
@@ -4230,9 +4575,22 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       return true;
     }
 
-    // Exiting spectator: BFS-snap safely onto nearest dry walkable tile (radius up to 32)
-    const safe = this.findNearestDryWalkable(player.plane, player.x, player.z, 32);
-    const planeChanged = safe.plane !== player.plane;
+    // Exiting spectator: apply live client-flushed coordinates first, then drop straight down
+    // onto the nearest dry walkable tile (radius 5 on upper floor -> drop to plane 0 radius 128)!
+    if (landingHint) {
+      if (typeof landingHint.x === 'number' && Number.isFinite(landingHint.x)) {
+        player.x = Math.max(1, Math.min(WORLD_SIZE - 2, Math.round(landingHint.x)));
+      }
+      if (typeof landingHint.z === 'number' && Number.isFinite(landingHint.z)) {
+        player.z = Math.max(1, Math.min(WORLD_SIZE - 2, Math.round(landingHint.z)));
+      }
+      if (landingHint.plane === 0 || landingHint.plane === 1 || landingHint.plane === 2) {
+        player.plane = landingHint.plane;
+      }
+    }
+    const prevPlane = player.plane;
+    const safe = this.findNearestDryWalkable(player.plane, player.x, player.z, 128);
+    const planeChanged = safe.plane !== prevPlane;
     player.spectator = false;
     player.flyY = 0;
     this.spectatorCount = Math.max(0, this.spectatorCount - 1);
@@ -4439,7 +4797,10 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       spots.slayer = { ...bonusPortals.slayerTower.entry, label: 'Morytania Slayer Tower' };
     }
     if (bonusPortals.lumbridgeSwampCaves?.entry) spots.lumbridge_swamp_caves = { ...bonusPortals.lumbridgeSwampCaves.entry, label: 'Lumbridge Swamp Caves' };
-    if (bonusPortals.draynorSewers?.entry) spots.draynor_sewers = { ...bonusPortals.draynorSewers.entry, label: 'Draynor Sewers' };
+    if (bonusPortals.draynorSewers?.entry) {
+      spots.draynor_sewers = { ...bonusPortals.draynorSewers.entry, label: 'Draynor Sewers' };
+      spots.draynor_sewer = { ...bonusPortals.draynorSewers.entry, label: 'Draynor Sewers' };
+    }
     if (bonusPortals.melzarsMazeBasement?.entry) spots.melzars_basement = { ...bonusPortals.melzarsMazeBasement.entry, label: "Melzar's Maze Basement" };
     if (bonusPortals.mageBankCavern?.entry) spots.mage_bank_cavern = { ...bonusPortals.mageBankCavern.entry, label: 'Mage Bank Cavern' };
     return spots;
@@ -4521,6 +4882,226 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     return found;
   }
 
+  isMaintenanceMode(): boolean {
+    return this.maintenanceMode;
+  }
+
+  getMaintenanceReason(): string {
+    return this.maintenanceReason;
+  }
+
+  getAdminAuditLog(filter = '', limit = 100): { ok: true; logs: AdminAuditLogRow[] } {
+    return {
+      ok: true,
+      logs: this.db.queryAdminAuditLog(filter, limit),
+    };
+  }
+
+  getAdminAccountsList(query = '', limit = 50): {
+    ok: true;
+    accounts: Array<{
+      id: number;
+      username: string;
+      displayName: string;
+      isAdmin: boolean;
+      banned: boolean;
+      bannedUntil: number;
+      mutedUntil: number;
+      online: boolean;
+      combatLevel: number;
+      totalLevel: number;
+      zone: string;
+    }>;
+  } {
+    const rows = this.db.searchAccounts(query, limit);
+    const out = rows.map((acc) => {
+      const online = this.playersByAccountId.get(acc.id);
+      if (online) {
+        return {
+          id: acc.id,
+          username: acc.username,
+          displayName: online.displayName,
+          isAdmin: acc.is_admin === 1 || Boolean(online.isAdmin),
+          banned: acc.banned === 1,
+          bannedUntil: acc.banned_until ?? 0,
+          mutedUntil: online.mutedUntil ?? acc.muted_until ?? 0,
+          online: true,
+          combatLevel: online.combatLevel,
+          totalLevel: online.totalLevel,
+          zone: getZoneAt(online.x, online.z).name,
+        };
+      }
+      const rec = this.db.loadPlayer(acc.id);
+      const skills = rec?.skills ?? createInitialSkills();
+      return {
+        id: acc.id,
+        username: acc.username,
+        displayName: acc.display_name,
+        isAdmin: acc.is_admin === 1,
+        banned: acc.banned === 1,
+        bannedUntil: acc.banned_until ?? 0,
+        mutedUntil: acc.muted_until ?? 0,
+        online: false,
+        combatLevel: combatLevel(skills),
+        totalLevel: totalLevel(skills),
+        zone: rec ? getZoneAt(rec.x, rec.z).name : 'Unknown',
+      };
+    });
+    out.sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
+      return a.id - b.id;
+    });
+    return { ok: true, accounts: out };
+  }
+
+  getAdminPlayerStorage(
+    targetUsername: string | null | undefined,
+    fallbackAccountId: number
+  ):
+    | { ok: false; error: string }
+    | {
+        ok: true;
+        storage: {
+          username: string;
+          accountId: number;
+          online: boolean;
+          isAdmin: boolean;
+          godMode: boolean;
+          spectator: boolean;
+          frozen: boolean;
+          jailed: boolean;
+          banned: boolean;
+          banReason: string | null;
+          bannedUntil: number;
+          mutedUntil: number;
+          createdAt: number;
+          email: string | null;
+          twoFactorEnabled: boolean;
+          plane: number;
+          x: number;
+          z: number;
+          zone: string;
+          combatLevel: number;
+          totalLevel: number;
+          hp: number;
+          maxHp: number;
+          inventory: Array<ItemStack | null>;
+          bank: Array<{ itemId: string; qty: number; tab?: number }>;
+          equipment: Record<string, ItemStack | null>;
+          skills: Record<string, { level: number; xpTenths: number }>;
+          quests: Record<string, number>;
+          questsCompleted: number;
+          totalQuests: number;
+          tutorialStep: number;
+          coinsTotal: number;
+        };
+      } {
+    const cleaned = (targetUsername ?? '').trim();
+    const acc = cleaned
+      ? this.db.getAccountByUsername(cleaned)
+      : this.db.getAccountById(fallbackAccountId);
+    if (!acc) {
+      return { ok: false, error: cleaned ? `Account "${cleaned}" not found.` : 'Account not found.' };
+    }
+
+    const online = this.playersByAccountId.get(acc.id) ?? null;
+    const rec = online ? null : this.db.loadPlayer(acc.id);
+    if (!online && !rec) {
+      return { ok: false, error: 'Account player state not found.' };
+    }
+
+    const invSource = online ? online.inventory : rec!.inventory;
+    const inventory: Array<ItemStack | null> = new Array(INVENTORY_SIZE).fill(null);
+    let coinsTotal = 0;
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      const s = invSource[i];
+      if (s && s.qty > 0) {
+        inventory[i] = { itemId: s.itemId, qty: s.qty, ...(s.noted ? { noted: true } : {}) };
+        if (s.itemId === 'coins') coinsTotal += s.qty;
+      }
+    }
+
+    const bankSource = online ? online.bank.items : rec!.bank.items;
+    const bank: Array<{ itemId: string; qty: number; tab?: number }> = [];
+    for (const b of bankSource) {
+      if (b && b.qty > 0) {
+        bank.push({ itemId: b.itemId, qty: b.qty, tab: b.tab ?? 0 });
+        if (b.itemId === 'coins') coinsTotal += b.qty;
+      }
+    }
+
+    const equipSource = online ? online.equipment : rec!.equipment;
+    const equipment: Record<string, ItemStack | null> = {};
+    for (const slot of EQUIPMENT_SLOTS) {
+      const eq = equipSource[slot];
+      equipment[slot] = eq && eq.qty > 0 ? { itemId: eq.itemId, qty: eq.qty } : null;
+    }
+
+    const skillsSource = online ? online.skills : rec!.skills;
+    const skills: Record<string, { level: number; xpTenths: number }> = {};
+    for (const sid of SKILL_IDS) {
+      const st = skillsSource[sid];
+      skills[sid] = {
+        level: st?.level ?? (sid === 'hitpoints' ? 10 : 1),
+        xpTenths: st?.xpTenths ?? 0,
+      };
+    }
+
+    const questsSource = online ? online.quests : rec!.quests;
+    const quests: Record<string, number> = {};
+    let questsCompleted = 0;
+    for (const q of QUESTS) {
+      const stage = questsSource[q.id] ?? 0;
+      quests[q.id] = stage;
+      if (stage >= q.completeStage) questsCompleted++;
+    }
+
+    const px = online ? online.x : rec!.x;
+    const pz = online ? online.z : rec!.z;
+    const plane = online ? online.plane : rec!.plane;
+    const hp = online ? online.currentHp : rec!.currentHp;
+    const maxHp = skillsSource.hitpoints?.level ?? 10;
+
+    return {
+      ok: true,
+      storage: {
+        username: acc.username,
+        accountId: acc.id,
+        online: Boolean(online),
+        isAdmin: acc.is_admin === 1 || Boolean(online?.isAdmin),
+        godMode: Boolean(online?.godMode),
+        spectator: Boolean(online?.spectator),
+        frozen: Boolean(online?.frozen),
+        jailed: Boolean(online?.jailed),
+        banned: acc.banned === 1,
+        banReason: acc.ban_reason ?? null,
+        bannedUntil: acc.banned_until ?? 0,
+        mutedUntil: online?.mutedUntil ?? acc.muted_until ?? 0,
+        createdAt: acc.created_at ?? 0,
+        email: acc.email ?? null,
+        twoFactorEnabled: acc.totp_enabled === 1,
+        plane,
+        x: px,
+        z: pz,
+        zone: getZoneAt(px, pz).name,
+        combatLevel: online ? online.combatLevel : combatLevel(skillsSource),
+        totalLevel: online ? online.totalLevel : totalLevel(skillsSource),
+        hp,
+        maxHp,
+        inventory,
+        bank,
+        equipment,
+        skills,
+        quests,
+        questsCompleted,
+        totalQuests: QUESTS.length,
+        tutorialStep: online ? online.tutorialStep : rec!.tutorialStep,
+        coinsTotal,
+      },
+    };
+  }
+
   getAdminOverview() {
     const m = this.getMetrics();
     const onlinePlayers: Array<{
@@ -4537,6 +5118,8 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       mutedUntil: number;
       godMode: boolean;
       spectator: boolean;
+      frozen: boolean;
+      jailed: boolean;
     }> = [];
     for (const p of this.players.values()) {
       if (p.isBot) continue;
@@ -4554,6 +5137,8 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         mutedUntil: p.mutedUntil ?? 0,
         godMode: Boolean(p.godMode),
         spectator: Boolean(p.spectator),
+        frozen: Boolean(p.frozen),
+        jailed: Boolean(p.jailed),
       });
     }
     onlinePlayers.sort((a, b) => a.username.localeCompare(b.username));
@@ -4570,7 +5155,156 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         memoryRssMb: m.memoryRssMb,
         uptimeSec: m.uptimeSec,
       },
+      serverControls: {
+        xpRate: this.xpRate,
+        maintenanceMode: this.maintenanceMode,
+        maintenanceReason: this.maintenanceReason,
+        chatMuted: this.chatMuted,
+        chatSlowSeconds: this.chatSlowSeconds,
+      },
+      activeEvents: [...this.activeEvents],
     };
+  }
+
+  getActiveBonusMultiplier(
+    kind: 'xp_boost' | 'drop_rate' | 'gold_boost',
+    skill?: SkillId
+  ): number {
+    const now = Date.now();
+    let best = kind === 'xp_boost' ? this.xpRate : 1;
+    for (let i = 0; i < this.activeEvents.length; i++) {
+      const ev = this.activeEvents[i];
+      if (ev.kind !== kind) continue;
+      if (ev.endsAt > 0 && now >= ev.endsAt) continue;
+      if (kind === 'xp_boost' && ev.skill && ev.skill !== 'all' && skill && ev.skill !== skill) {
+        continue;
+      }
+      if (ev.multiplier > best) best = ev.multiplier;
+    }
+    return best;
+  }
+
+  private broadcastEventsSync(): void {
+    const payload = JSON.stringify({
+      t: 'admin_fx',
+      kind: 'events_sync',
+      events: this.activeEvents,
+    });
+    for (const p of this.players.values()) {
+      if (p.isBot || !p.ws || p.ws.readyState !== 1) continue;
+      this.sendSerialized(p, payload);
+    }
+  }
+
+  private checkExpiredBonusEvents(): void {
+    const now = Date.now();
+    let changed = false;
+    for (let i = this.activeEvents.length - 1; i >= 0; i--) {
+      const ev = this.activeEvents[i];
+      if (ev.endsAt > 0 && now >= ev.endsAt) {
+        this.activeEvents.splice(i, 1);
+        this.broadcastGlobal(`[Server Event] ${ev.label} has ended!`, 'milestone');
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.broadcastEventsSync();
+    }
+  }
+
+  private resolveAdminSubject(
+    targetName: string,
+    actorAccountId: number,
+    actorOnline: ServerPlayer | null
+  ): { online: ServerPlayer | null; account: AccountRow | null } {
+    if (targetName) {
+      const online = this.resolveAdminTargetOnline(targetName);
+      const account = online
+        ? (online.accountId > 0 ? this.db.getAccountById(online.accountId) : null)
+        : this.db.getAccountByUsername(targetName);
+      return { online, account };
+    }
+    const account = actorAccountId > 0 ? this.db.getAccountById(actorAccountId) : null;
+    return { online: actorOnline, account };
+  }
+
+  private depositRawIntoBankState(bank: BankTabState, itemId: string, qty: number): number {
+    const safeQty = Math.max(1, Math.min(2_000_000_000, Math.floor(qty)));
+    const existing = bank.items.find((b) => b.itemId === itemId);
+    if (existing) {
+      const headroom = 2_147_483_647 - existing.qty;
+      if (headroom <= 0) return 0;
+      const added = Math.min(safeQty, headroom);
+      existing.qty += added;
+      return added;
+    }
+    if (bank.items.length >= BANK_SIZE) return 0;
+    bank.items.push({ itemId, qty: safeQty, tab: 0 });
+    return safeQty;
+  }
+
+  private sweepTemporaryNpcs(): number {
+    const tempIds: number[] = [];
+    for (const npc of this.npcs.values()) {
+      if (npc.temporary) tempIds.push(npc.id);
+    }
+    if (tempIds.length === 0) return 0;
+    const tempSet = new Set(tempIds);
+    for (const p of this.players.values()) {
+      if (p.combatTargetKind === 'npc' && p.combatTargetId !== null && tempSet.has(p.combatTargetId)) {
+        p.combatTargetKind = null;
+        p.combatTargetId = null;
+      }
+      if (p.pendingInteraction?.kind === 'npc' && tempSet.has(p.pendingInteraction.npcId)) {
+        p.pendingInteraction = null;
+      }
+    }
+    for (const id of tempIds) {
+      this.removeNpc(id);
+    }
+    return tempIds.length;
+  }
+
+  private sweepLooseGroundItems(center?: {
+    plane: Plane;
+    x: number;
+    z: number;
+    radius: number;
+  }): number {
+    const toRemove: number[] = [];
+    for (const g of this.groundItems.values()) {
+      if (g.worldSpawnId !== undefined) continue; // Keep permanent world spawns intact!
+      if (center) {
+        if (
+          g.plane !== center.plane ||
+          Math.max(Math.abs(g.x - center.x), Math.abs(g.z - center.z)) > center.radius
+        ) {
+          continue;
+        }
+      }
+      toRemove.push(g.id);
+    }
+    for (const id of toRemove) {
+      this.removeGroundItem(id);
+    }
+    return toRemove.length;
+  }
+
+  private broadcastAdminFx(
+    kind: 'clear_chat' | 'title_banner',
+    title?: string,
+    subtitle?: string
+  ): void {
+    const payload = JSON.stringify({
+      t: 'admin_fx',
+      kind,
+      ...(title !== undefined ? { title } : {}),
+      ...(subtitle !== undefined ? { subtitle } : {}),
+    });
+    for (const p of this.players.values()) {
+      if (p.isBot || !p.ws || p.ws.readyState !== 1) continue;
+      this.sendSerialized(p, payload);
+    }
   }
 
   executeAdminAction(
@@ -4588,6 +5322,30 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       return { ok: false, message: 'Forbidden', error: 'Administrator privileges required.' };
     }
     const actorName = actorOnline?.displayName ?? actorAcc?.display_name ?? 'Admin';
+    const actorUsername = actorAcc?.username ?? actorOnline?.username ?? actorName;
+    const res = this.runAdminAction(actorAccountId, actorAcc, actorOnline, actorName, req);
+    if (res.ok) {
+      try {
+        this.db.insertAdminAuditLog(
+          actorUsername,
+          req.action,
+          (req.target ?? '').trim(),
+          res.message
+        );
+      } catch {
+        // non-fatal audit write guard
+      }
+    }
+    return res;
+  }
+
+  private runAdminAction(
+    actorAccountId: number,
+    _actorAcc: AccountRow | null,
+    actorOnline: ServerPlayer | null,
+    actorName: string,
+    req: AdminActionRequest
+  ): AdminActionResult {
     const action = req.action;
     const targetName = (req.target ?? '').trim();
     const valueStr = (req.value ?? '').trim();
@@ -4750,16 +5508,53 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       }
 
       case 'give': {
-        const subject = targetName ? this.resolveAdminTargetOnline(targetName) : actorOnline;
-        if (!subject) return { ok: false, message: 'Target player is not online.', error: 'Player not online.' };
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
         const rawId = valueStr.toLowerCase();
         const def = ITEMS_BY_ID[rawId];
         if (!def) return { ok: false, message: `Unknown item "${rawId}".`, error: 'Unknown item.' };
         const qty = Math.max(1, Math.min(10_000_000, Math.floor(Number(req.qty ?? 1) || 1)));
-        const added = this.giveItem(subject, def.id, qty);
-        this.sendInventory(subject);
-        this.savePlayerDirty(subject, true);
-        return { ok: true, message: `Gave ${added}x ${def.name} (${def.id}) to ${subject.displayName}.` };
+        if (online) {
+          const added = this.giveItem(online, def.id, qty);
+          this.sendInventory(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Gave ${added}x ${def.name} (${def.id}) to ${online.displayName}.` };
+        }
+        const rec = this.db.loadPlayer(account!.id);
+        if (!rec) return { ok: false, message: 'Account state not found.', error: 'State not found.' };
+        let added = 0;
+        if (def.stackable) {
+          const existing = rec.inventory.find((s) => s && s.itemId === def.id && !s.noted);
+          if (existing) {
+            const headroom = 2_147_483_647 - existing.qty;
+            const inc = Math.min(qty, Math.max(0, headroom));
+            existing.qty += inc;
+            added = inc;
+          } else {
+            const emptyIdx = rec.inventory.findIndex((s) => s === null);
+            if (emptyIdx >= 0) {
+              rec.inventory[emptyIdx] = { itemId: def.id, qty };
+              added = qty;
+            }
+          }
+        } else {
+          for (let i = 0; i < INVENTORY_SIZE && added < qty; i++) {
+            if (rec.inventory[i] === null) {
+              rec.inventory[i] = { itemId: def.id, qty: 1 };
+              added++;
+            }
+          }
+        }
+        if (added <= 0) {
+          return { ok: false, message: `${account!.display_name}'s inventory is full.`, error: 'Inventory full.' };
+        }
+        this.db.replaceOfflineInventory(account!.id, rec.inventory);
+        return {
+          ok: true,
+          message: `Gave ${added}x ${def.name} (${def.id}) to ${account!.display_name} (offline).`,
+        };
       }
 
       case 'setlevel': {
@@ -4846,6 +5641,1187 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
           this.addChat(online, 'Your Administrator privileges have been revoked.', 'alert');
         }
         return { ok: true, message: `Demoted ${acc.display_name} from Administrator.` };
+      }
+
+      // === WAVE 16B: ADMIN PANEL PRO MAX (VAULT, KITS, QUESTS, SKILLS, MAINTENANCE) ===
+      case 'open_bank': {
+        if (!actorOnline) {
+          return {
+            ok: false,
+            message: 'You must be logged into the game world to open your bank.',
+            error: 'Actor not in-game.',
+          };
+        }
+        if (actorOnline.dead) {
+          return { ok: false, message: 'Cannot open bank while dead.', error: 'Player dead.' };
+        }
+        if (actorOnline.spectator) {
+          return {
+            ok: false,
+            message: 'Exit Spectator Mode first to open your Bank vault.',
+            error: 'Spectator mode active.',
+          };
+        }
+        if (actorOnline.activeTradeId) {
+          return {
+            ok: false,
+            message: 'Finish your active trade before opening your bank.',
+            error: 'Trade active.',
+          };
+        }
+        actorOnline.remoteBankAccess = true;
+        if (actorOnline.bankOpen) {
+          this.sendBank(actorOnline);
+        } else {
+          openBank(this, actorOnline);
+        }
+        if (!actorOnline.bankOpen) {
+          actorOnline.remoteBankAccess = false;
+          return { ok: false, message: 'Failed to open bank vault.', error: 'Bank unavailable.' };
+        }
+        this.modalAnchorByPlayer.set(actorOnline.id, {
+          plane: actorOnline.plane,
+          x: actorOnline.x,
+          z: actorOnline.z,
+        });
+        return { ok: true, message: 'Opened Bank vault remotely.' };
+      }
+
+      case 'clear_inv': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        if (online) {
+          online.inventory.fill(null);
+          this.recalcWeight(online);
+          this.sendInventory(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Cleared all 28 inventory slots for ${online.displayName}.` };
+        }
+        this.db.replaceOfflineInventory(account!.id, new Array(INVENTORY_SIZE).fill(null));
+        return { ok: true, message: `Cleared all 28 inventory slots for ${account!.display_name} (offline).` };
+      }
+
+      case 'clear_bank': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        if (online) {
+          online.bank.items = [];
+          online.bank.tabCount = 1;
+          online.bank.activeTab = 0;
+          this.markDirty(online, DirtyFlag.BANK);
+          if (online.bankOpen) this.sendBank(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Cleared entire Bank vault for ${online.displayName}.` };
+        }
+        this.db.replaceOfflineBank(account!.id, createEmptyBank());
+        return { ok: true, message: `Cleared entire Bank vault for ${account!.display_name} (offline).` };
+      }
+
+      case 'clear_equip': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        if (online) {
+          for (const slot of EQUIPMENT_SLOTS) {
+            delete online.equipment[slot];
+          }
+          this.recalcWeight(online);
+          this.sendEquipment(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Cleared all equipment slots for ${online.displayName}.` };
+        }
+        this.db.replaceOfflineEquipment(account!.id, {});
+        return { ok: true, message: `Cleared all equipment slots for ${account!.display_name} (offline).` };
+      }
+
+      case 'delete_inv_slot': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        if (!valueStr) {
+          return { ok: false, message: 'Slot index (0..27) or itemId required.', error: 'Missing value.' };
+        }
+        const rec = online ? null : this.db.loadPlayer(account!.id);
+        const inv = online ? online.inventory : rec?.inventory;
+        if (!inv) return { ok: false, message: 'Player state not found.', error: 'State not found.' };
+
+        const qtyToRemove =
+          req.qty !== undefined && Number.isFinite(req.qty) && req.qty > 0
+            ? Math.floor(req.qty)
+            : 0;
+        let removedDesc = '';
+
+        if (/^\d+$/.test(valueStr)) {
+          const slotIdx = Number(valueStr);
+          if (slotIdx < 0 || slotIdx >= INVENTORY_SIZE) {
+            return { ok: false, message: 'Invalid inventory slot (0..27).', error: 'Invalid slot.' };
+          }
+          const stack = inv[slotIdx];
+          if (!stack) {
+            return { ok: false, message: `Inventory slot ${slotIdx} is already empty.`, error: 'Empty slot.' };
+          }
+          const itemName = ITEMS_BY_ID[stack.itemId]?.name ?? stack.itemId;
+          if (qtyToRemove > 0 && qtyToRemove < stack.qty) {
+            stack.qty -= qtyToRemove;
+            removedDesc = `${qtyToRemove}x ${itemName} (slot ${slotIdx})`;
+          } else {
+            removedDesc = `${stack.qty}x ${itemName} (slot ${slotIdx})`;
+            inv[slotIdx] = null;
+          }
+        } else {
+          const itemId = valueStr.toLowerCase();
+          let left = qtyToRemove > 0 ? qtyToRemove : Number.MAX_SAFE_INTEGER;
+          let removedTotal = 0;
+          for (let i = 0; i < INVENTORY_SIZE && left > 0; i++) {
+            const stack = inv[i];
+            if (!stack || stack.itemId !== itemId) continue;
+            if (stack.qty <= left) {
+              removedTotal += stack.qty;
+              left -= stack.qty;
+              inv[i] = null;
+            } else {
+              stack.qty -= left;
+              removedTotal += left;
+              left = 0;
+            }
+          }
+          if (removedTotal <= 0) {
+            return { ok: false, message: `Item "${itemId}" not found in inventory.`, error: 'Item not found.' };
+          }
+          const itemName = ITEMS_BY_ID[itemId]?.name ?? itemId;
+          removedDesc = `${removedTotal}x ${itemName}`;
+        }
+
+        if (online) {
+          this.recalcWeight(online);
+          this.sendInventory(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Deleted ${removedDesc} from ${online.displayName}'s inventory.` };
+        }
+        this.db.replaceOfflineInventory(account!.id, inv);
+        return { ok: true, message: `Deleted ${removedDesc} from ${account!.display_name}'s inventory (offline).` };
+      }
+
+      case 'delete_bank_item': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        if (!valueStr) {
+          return { ok: false, message: 'Item ID required.', error: 'Missing itemId.' };
+        }
+        const rec = online ? null : this.db.loadPlayer(account!.id);
+        const bank = online ? online.bank : rec?.bank;
+        if (!bank) return { ok: false, message: 'Bank state not found.', error: 'State not found.' };
+
+        const key = valueStr.toLowerCase();
+        const idx = bank.items.findIndex((b) => b.itemId === key);
+        if (idx < 0) {
+          return { ok: false, message: `Item "${key}" not found in bank.`, error: 'Item not found.' };
+        }
+        const entry = bank.items[idx];
+        const itemName = ITEMS_BY_ID[entry.itemId]?.name ?? entry.itemId;
+        const qtyToRemove =
+          req.qty !== undefined && Number.isFinite(req.qty) && req.qty > 0
+            ? Math.floor(req.qty)
+            : 0;
+        let removedCount = entry.qty;
+        if (qtyToRemove > 0 && qtyToRemove < entry.qty) {
+          entry.qty -= qtyToRemove;
+          removedCount = qtyToRemove;
+        } else {
+          bank.items.splice(idx, 1);
+        }
+
+        if (online) {
+          this.markDirty(online, DirtyFlag.BANK);
+          if (online.bankOpen) this.sendBank(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Deleted ${removedCount}x ${itemName} from ${online.displayName}'s bank.` };
+        }
+        this.db.replaceOfflineBank(account!.id, bank);
+        return { ok: true, message: `Deleted ${removedCount}x ${itemName} from ${account!.display_name}'s bank (offline).` };
+      }
+
+      case 'delete_equip_slot': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const slotKey = valueStr.toLowerCase();
+        if (!EQUIPMENT_SLOT_SET.has(slotKey)) {
+          return { ok: false, message: `Invalid equipment slot "${slotKey}".`, error: 'Invalid slot.' };
+        }
+        const eqSlot = slotKey as EquipmentSlot;
+        const rec = online ? null : this.db.loadPlayer(account!.id);
+        const equip = online ? online.equipment : rec?.equipment;
+        if (!equip) return { ok: false, message: 'Equipment state not found.', error: 'State not found.' };
+
+        const existing = equip[eqSlot];
+        if (!existing) {
+          return { ok: false, message: `Equipment slot "${eqSlot}" is already empty.`, error: 'Empty slot.' };
+        }
+        const itemName = ITEMS_BY_ID[existing.itemId]?.name ?? existing.itemId;
+        delete equip[eqSlot];
+
+        if (online) {
+          this.recalcWeight(online);
+          this.sendEquipment(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Deleted ${itemName} from ${online.displayName}'s ${eqSlot} slot.` };
+        }
+        this.db.replaceOfflineEquipment(account!.id, equip);
+        return { ok: true, message: `Deleted ${itemName} from ${account!.display_name}'s ${eqSlot} slot (offline).` };
+      }
+
+      case 'give_bank': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const itemId = valueStr.toLowerCase();
+        const def = ITEMS_BY_ID[itemId];
+        if (!def) return { ok: false, message: `Unknown item "${itemId}".`, error: 'Unknown item.' };
+        const qty = Math.max(1, Math.min(2_000_000_000, Math.floor(Number(req.qty ?? 1) || 1)));
+
+        if (online) {
+          const added = this.depositRawIntoBankState(online.bank, def.id, qty);
+          if (added <= 0) {
+            return { ok: false, message: 'Bank is full or stack limit reached.', error: 'Bank full.' };
+          }
+          this.markDirty(online, DirtyFlag.BANK);
+          if (online.bankOpen) this.sendBank(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Deposited ${added}x ${def.name} into ${online.displayName}'s bank.` };
+        }
+        const rec = this.db.loadPlayer(account!.id);
+        if (!rec) return { ok: false, message: 'Account state not found.', error: 'State not found.' };
+        const added = this.depositRawIntoBankState(rec.bank, def.id, qty);
+        if (added <= 0) {
+          return { ok: false, message: 'Bank is full or stack limit reached.', error: 'Bank full.' };
+        }
+        this.db.replaceOfflineBank(account!.id, rec.bank);
+        return { ok: true, message: `Deposited ${added}x ${def.name} into ${account!.display_name}'s bank (offline).` };
+      }
+
+      case 'give_kit': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const kitKey = valueStr.toLowerCase();
+        const kit = ADMIN_LOADOUT_KITS[kitKey];
+        if (!kit) {
+          return {
+            ok: false,
+            message: `Unknown kit "${kitKey}". Valid: ${Object.keys(ADMIN_LOADOUT_KITS).join(', ')}`,
+            error: 'Unknown kit.',
+          };
+        }
+
+        let toInvCount = 0;
+        let toBankCount = 0;
+        if (online) {
+          for (const entry of kit) {
+            if (!ITEMS_BY_ID[entry.itemId]) continue;
+            const addedInv = this.giveItem(online, entry.itemId, entry.qty, { dropIfFull: false });
+            if (addedInv > 0) toInvCount++;
+            const overflow = entry.qty - addedInv;
+            if (overflow > 0) {
+              const addedBank = this.depositRawIntoBankState(online.bank, entry.itemId, overflow);
+              if (addedBank > 0) toBankCount++;
+            }
+          }
+          this.recalcWeight(online);
+          this.sendInventory(online);
+          this.markDirty(online, DirtyFlag.BANK);
+          if (online.bankOpen) this.sendBank(online);
+          this.savePlayerDirty(online, true);
+          return {
+            ok: true,
+            message: `Granted kit "${kitKey}" to ${online.displayName} (${toInvCount} to inv${toBankCount > 0 ? `, ${toBankCount} overflow to bank` : ''}).`,
+          };
+        }
+
+        const rec = this.db.loadPlayer(account!.id);
+        if (!rec) return { ok: false, message: 'Account state not found.', error: 'State not found.' };
+        for (const entry of kit) {
+          if (!ITEMS_BY_ID[entry.itemId]) continue;
+          const addedBank = this.depositRawIntoBankState(rec.bank, entry.itemId, entry.qty);
+          if (addedBank > 0) toBankCount++;
+        }
+        this.db.replaceOfflineBank(account!.id, rec.bank);
+        return {
+          ok: true,
+          message: `Deposited kit "${kitKey}" (${toBankCount} entries) into ${account!.display_name}'s bank (offline).`,
+        };
+      }
+
+      case 'complete_quest': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const qKey = valueStr.toLowerCase();
+        const isAll = qKey === 'all' || qKey === '';
+        const targetQuest = !isAll ? QUESTS_BY_ID[qKey as QuestId] : null;
+        if (!isAll && !targetQuest) {
+          return { ok: false, message: `Unknown quest "${qKey}".`, error: 'Unknown quest.' };
+        }
+
+        if (online) {
+          if (isAll) {
+            for (const q of QUESTS) online.quests[q.id] = q.completeStage;
+          } else {
+            online.quests[targetQuest!.id] = targetQuest!.completeStage;
+          }
+          online.questPoints = getTotalQuestPoints(online.quests);
+          this.sendQuests(online);
+          this.sendFullSync(online);
+          this.savePlayerDirty(online, true);
+          return {
+            ok: true,
+            message: isAll
+              ? `Completed all ${QUESTS.length} quests for ${online.displayName} (${online.questPoints} QP).`
+              : `Completed "${targetQuest!.name}" for ${online.displayName}.`,
+          };
+        }
+
+        const rec = this.db.loadPlayer(account!.id);
+        if (!rec) return { ok: false, message: 'Account state not found.', error: 'State not found.' };
+        if (isAll) {
+          for (const q of QUESTS) rec.quests[q.id] = q.completeStage;
+        } else {
+          rec.quests[targetQuest!.id] = targetQuest!.completeStage;
+        }
+        this.db.replaceOfflineQuests(account!.id, rec.quests);
+        return {
+          ok: true,
+          message: isAll
+            ? `Completed all ${QUESTS.length} quests for ${account!.display_name} (offline).`
+            : `Completed "${targetQuest!.name}" for ${account!.display_name} (offline).`,
+        };
+      }
+
+      case 'reset_quest': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const qKey = valueStr.toLowerCase();
+        const isAll = qKey === 'all' || qKey === '';
+        const targetQuest = !isAll ? QUESTS_BY_ID[qKey as QuestId] : null;
+        if (!isAll && !targetQuest) {
+          return { ok: false, message: `Unknown quest "${qKey}".`, error: 'Unknown quest.' };
+        }
+
+        if (online) {
+          if (isAll) {
+            for (const q of QUESTS) online.quests[q.id] = 0;
+          } else {
+            online.quests[targetQuest!.id] = 0;
+          }
+          online.questPoints = getTotalQuestPoints(online.quests);
+          this.sendQuests(online);
+          this.sendFullSync(online);
+          this.savePlayerDirty(online, true);
+          return {
+            ok: true,
+            message: isAll
+              ? `Reset all ${QUESTS.length} quests for ${online.displayName}.`
+              : `Reset "${targetQuest!.name}" to stage 0 for ${online.displayName}.`,
+          };
+        }
+
+        const rec = this.db.loadPlayer(account!.id);
+        if (!rec) return { ok: false, message: 'Account state not found.', error: 'State not found.' };
+        if (isAll) {
+          for (const q of QUESTS) rec.quests[q.id] = 0;
+        } else {
+          rec.quests[targetQuest!.id] = 0;
+        }
+        this.db.replaceOfflineQuests(account!.id, rec.quests);
+        return {
+          ok: true,
+          message: isAll
+            ? `Reset all ${QUESTS.length} quests for ${account!.display_name} (offline).`
+            : `Reset "${targetQuest!.name}" to stage 0 for ${account!.display_name} (offline).`,
+        };
+      }
+
+      case 'reset_skills': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const fresh = createInitialSkills();
+        if (online) {
+          online.skills = fresh;
+          online.combatLevel = combatLevel(fresh);
+          online.totalLevel = totalLevel(fresh);
+          online.currentHp = 10;
+          online.currentPrayer = 1;
+          online.activePrayers = [];
+          online.metaVersion = ((online.metaVersion + 1) & 0xffff) || 1;
+          online.metaSlab = null;
+          this.tickMetaDirtyPlayers.push(online);
+          this.sendSkills(online);
+          this.sendPrayers(online);
+          this.sendFullSync(online);
+          this.savePlayerDirty(online, true);
+          return {
+            ok: true,
+            message: `Reset all ${SKILL_IDS.length} skills for ${online.displayName} (Combat ${online.combatLevel}).`,
+          };
+        }
+        this.db.replaceOfflineSkills(account!.id, fresh, 10, 1);
+        return {
+          ok: true,
+          message: `Reset all ${SKILL_IDS.length} skills for ${account!.display_name} (offline).`,
+        };
+      }
+
+      case 'skip_tutorial': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const isInTutorialZone = (x: number, z: number) =>
+          (x >= 685 && x <= 795 && z >= 945 && z <= 1020) ||
+          (x >= 835 && x <= 905 && z >= 10 && z <= 70);
+
+        if (online) {
+          online.tutorialStep = 25;
+          online.makeoverDone = true;
+          if (isInTutorialZone(online.x, online.z)) {
+            this.teleportPlayer(online, LUMBRIDGE_SPAWN.plane, LUMBRIDGE_SPAWN.x, LUMBRIDGE_SPAWN.z, true);
+          }
+          this.sendTutorialState(online);
+          this.sendFullSync(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `Skipped Tutorial Island for ${online.displayName}.` };
+        }
+        const rec = this.db.loadPlayer(account!.id);
+        const movePos =
+          rec && isInTutorialZone(rec.x, rec.z)
+            ? { plane: LUMBRIDGE_SPAWN.plane, x: LUMBRIDGE_SPAWN.x, z: LUMBRIDGE_SPAWN.z }
+            : undefined;
+        this.db.updateOfflineTutorialAndPosition(account!.id, 25, true, movePos);
+        return { ok: true, message: `Skipped Tutorial Island for ${account!.display_name} (offline).` };
+      }
+
+      case 'clear_temp_npcs': {
+        const removed = this.sweepTemporaryNpcs();
+        return {
+          ok: true,
+          message: `Despawned ${removed} temporary admin-spawned NPC${removed === 1 ? '' : 's'}.`,
+        };
+      }
+
+      case 'clear_ground': {
+        const nearby = valueStr.toLowerCase() === 'nearby' && actorOnline
+          ? { plane: actorOnline.plane, x: actorOnline.x, z: actorOnline.z, radius: 40 }
+          : undefined;
+        const removed = this.sweepLooseGroundItems(nearby);
+        return {
+          ok: true,
+          message: `Cleared ${removed} loose ground drop${removed === 1 ? '' : 's'}${nearby ? ' within 40 tiles' : ''}.`,
+        };
+      }
+
+      case 'save_all': {
+        let saved = 0;
+        for (const p of this.playersByAccountId.values()) {
+          if (p.ephemeral || p.isBot || p.accountId <= 0) continue;
+          p.dirty = true;
+          p.dirtyMask = DirtyFlag.ALL;
+          this.db.savePlayer(p, this.tick);
+          saved++;
+        }
+        this.dirtySaveQueue.clear();
+        this.db.checkpointWal();
+        return {
+          ok: true,
+          message: `Saved ${saved} online account${saved === 1 ? '' : 's'} and checkpointed SQLite WAL.`,
+        };
+      }
+
+      case 'kick_all': {
+        const msg = reasonStr || 'Server maintenance — please reconnect shortly.';
+        const targets: ServerPlayer[] = [];
+        for (const p of this.players.values()) {
+          if (p.isBot || this.isAdminPlayer(p)) continue;
+          targets.push(p);
+        }
+        for (const t of targets) {
+          this.addChat(t, msg, 'alert');
+          const ws = t.ws;
+          this.disconnectPlayer(t.id);
+          try {
+            ws?.close(4001, msg);
+          } catch {
+            // ignore
+          }
+        }
+        return {
+          ok: true,
+          message: `Disconnected ${targets.length} non-admin player${targets.length === 1 ? '' : 's'}.`,
+        };
+      }
+
+      // === WAVE 16D: SPIGOT / ESSENTIALSX / CLEARLAGG / CHATCONTROL / MAINTENANCE ===
+      case 'freeze': {
+        const target = this.resolveAdminTargetOnline(targetName);
+        if (!target) {
+          return { ok: false, message: `Player "${targetName}" is not online.`, error: 'Player not online.' };
+        }
+        if (target.accountId === actorAccountId) {
+          return { ok: false, message: 'You cannot freeze yourself.', error: 'Cannot freeze yourself.' };
+        }
+        target.frozen = true;
+        this.clearPlayerActions(target, false);
+        clearPlayerPath(target);
+        this.clearLastPathKey(target.id);
+        this.sendJson(target, { t: 'admin_fx', kind: 'frozen_state', frozen: true });
+        this.addChat(target, 'You have been frozen by an administrator.', 'alert');
+        return { ok: true, message: `Froze ${target.displayName}.` };
+      }
+
+      case 'unfreeze': {
+        const target = this.resolveAdminTargetOnline(targetName);
+        if (!target) {
+          return { ok: false, message: `Player "${targetName}" is not online.`, error: 'Player not online.' };
+        }
+        target.frozen = false;
+        this.sendJson(target, { t: 'admin_fx', kind: 'frozen_state', frozen: false });
+        this.addChat(target, 'You have been unfrozen by an administrator.', 'milestone');
+        return { ok: true, message: `Unfroze ${target.displayName}.` };
+      }
+
+      case 'smite': {
+        const target = targetName ? this.resolveAdminTargetOnline(targetName) : actorOnline;
+        if (!target) {
+          return { ok: false, message: `Player "${targetName}" is not online.`, error: 'Player not online.' };
+        }
+        const safeDmg = target.currentHp > 1
+          ? Math.min(target.currentHp - 1, Math.max(1, Math.floor(target.currentHp * 0.5)))
+          : 0;
+        if (safeDmg > 0) {
+          target.currentHp = Math.max(1, target.currentHp - safeDmg);
+          target.skills.hitpoints.boostedLevel = target.currentHp;
+        }
+        this.queueHitsplat(
+          {
+            targetKind: 0,
+            targetId: target.id,
+            damage: safeDmg,
+            hitType: safeDmg > 0 ? HitsplatKind.DAMAGE : HitsplatKind.MISS,
+          },
+          target.plane,
+          target.x,
+          target.z
+        );
+        this.playPlayerAnim(target, 'teleport_cast', 2);
+        this.broadcastSfx(target.plane, target.x, target.z, 'magic_cast', 16);
+        this.broadcastGlobal(`${target.displayName} has been smitten by an administrator!`, 'alert');
+        return { ok: true, message: `Smitten ${target.displayName} (${safeDmg} zap damage, HP ${target.currentHp}).` };
+      }
+
+      case 'kill': {
+        const target = this.resolveAdminTargetOnline(targetName);
+        if (!target) {
+          return { ok: false, message: `Player "${targetName}" is not online.`, error: 'Player not online.' };
+        }
+        if (target.dead) {
+          return { ok: false, message: `${target.displayName} is already dead.`, error: 'Already dead.' };
+        }
+        target.godMode = false;
+        target.currentHp = 0;
+        target.skills.hitpoints.boostedLevel = 0;
+        this.handlePlayerDeath(target, null);
+        return { ok: true, message: `Slain ${target.displayName}.` };
+      }
+
+      case 'heal_all': {
+        let count = 0;
+        for (const p of this.players.values()) {
+          if (p.isBot || p.dead) continue;
+          this.applyHealPlayer(p);
+          count++;
+        }
+        this.broadcastGlobal(
+          `[Server Event] All online players have been fully restored by ${actorName}!`,
+          'milestone'
+        );
+        return { ok: true, message: `Healed all ${count} online player${count === 1 ? '' : 's'}.` };
+      }
+
+      case 'tpall': {
+        if (!actorOnline) {
+          return {
+            ok: false,
+            message: 'You must be logged into the game world to teleport all players.',
+            error: 'Actor not in-game.',
+          };
+        }
+        let moved = 0;
+        const offsets = [
+          [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1],
+          [1, 1], [-1, 1], [1, -1], [-1, -1],
+          [2, 0], [-2, 0], [0, 2], [0, -2],
+        ];
+        for (const p of this.players.values()) {
+          if (p.isBot || p.dead || this.isAdminPlayer(p)) continue;
+          const off = offsets[moved % offsets.length];
+          const dest = this.findNearestWalkable(
+            actorOnline.plane,
+            actorOnline.x + off[0],
+            actorOnline.z + off[1],
+            8
+          );
+          this.playPlayerAnim(p, 'teleport_cast', 2);
+          this.teleportPlayer(p, actorOnline.plane, dest.x, dest.z, true);
+          this.addChat(p, `You have been summoned to a server event by ${actorName}!`, 'milestone');
+          moved++;
+        }
+        this.broadcastSfx(actorOnline.plane, actorOnline.x, actorOnline.z, 'teleport', 16);
+        return {
+          ok: true,
+          message: `Teleported ${moved} non-admin player${moved === 1 ? '' : 's'} to (${actorOnline.x}, ${actorOnline.z}, plane ${actorOnline.plane}).`,
+        };
+      }
+
+      case 'clearlag': {
+        const groundCount = this.sweepLooseGroundItems();
+        const npcCount = this.sweepTemporaryNpcs();
+        const notice = `[ClearLag] Swept ${groundCount} loose ground item${groundCount === 1 ? '' : 's'} and ${npcCount} temporary NPC${npcCount === 1 ? '' : 's'}!`;
+        this.broadcastGlobal(notice, 'milestone');
+        return { ok: true, message: notice };
+      }
+
+      case 'xp_rate': {
+        const raw = Number(req.qty ?? valueStr);
+        const rate = Math.floor(raw);
+        if (!VALID_XP_RATES.has(rate)) {
+          return { ok: false, message: 'XP rate must be 1, 2, 3, 5, or 10.', error: 'Invalid XP rate.' };
+        }
+        this.xpRate = rate;
+        const notice = `[Server Event] Global XP Rate set to ${rate}x!`;
+        this.broadcastGlobal(notice, 'milestone');
+        return { ok: true, message: notice };
+      }
+
+      case 'drop_party': {
+        if (!actorOnline) {
+          return {
+            ok: false,
+            message: 'You must be logged into the game world to host a Drop Party.',
+            error: 'Actor not in-game.',
+          };
+        }
+        const itemId = (valueStr || 'coins').toLowerCase();
+        const def = ITEMS_BY_ID[itemId];
+        if (!def) return { ok: false, message: `Unknown item "${itemId}".`, error: 'Unknown item.' };
+        const qtyPerDrop = Math.max(1, Math.min(10_000_000, Math.floor(Number(req.qty ?? 1000) || 1)));
+        const ringOffsets: Array<[number, number]> = [
+          [-3, -2], [0, -3], [3, -2], [4, 0], [3, 2],
+          [0, 3], [-3, 2], [-4, 0], [-2, -1], [2, 1],
+        ];
+        let dropped = 0;
+        for (const [dx, dz] of ringOffsets) {
+          const pos = this.findNearestWalkable(
+            actorOnline.plane,
+            actorOnline.x + dx,
+            actorOnline.z + dz,
+            5
+          );
+          this.addGroundItem(def.id, qtyPerDrop, actorOnline.plane, pos.x, pos.z, {
+            ownerPlayerId: null,
+            publicTicks: 0,
+            despawnTicks: 300,
+          });
+          dropped++;
+        }
+        this.broadcastSfx(actorOnline.plane, actorOnline.x, actorOnline.z, 'coins', 16);
+        const zoneName = getZoneAt(actorOnline.x, actorOnline.z).name;
+        const notice = `[Drop Party] ${actorName} scattered ${dropped}x (${qtyPerDrop.toLocaleString()} ${def.name}) around ${zoneName}!`;
+        this.broadcastGlobal(notice, 'milestone');
+        return { ok: true, message: notice };
+      }
+
+      case 'mute_chat': {
+        const lower = valueStr.toLowerCase();
+        this.chatMuted =
+          lower === 'on' || lower === 'true' || lower === '1'
+            ? true
+            : lower === 'off' || lower === 'false' || lower === '0'
+              ? false
+              : !this.chatMuted;
+        const notice = this.chatMuted
+          ? '[ChatControl] Global public chat has been LOCKED by an administrator.'
+          : '[ChatControl] Global public chat has been UNLOCKED.';
+        this.broadcastGlobal(notice, this.chatMuted ? 'alert' : 'milestone');
+        return { ok: true, message: notice };
+      }
+
+      case 'slow_chat': {
+        const raw = Number(req.qty ?? valueStr);
+        const secs = Math.floor(raw);
+        if (!VALID_SLOW_CHAT_SECONDS.has(secs)) {
+          return { ok: false, message: 'Slowmode must be 0, 3, 5, or 10 seconds.', error: 'Invalid slowmode.' };
+        }
+        this.chatSlowSeconds = secs;
+        const notice =
+          secs > 0
+            ? `[ChatControl] Global chat slowmode enabled (${secs}s between messages).`
+            : '[ChatControl] Global chat slowmode disabled.';
+        this.broadcastGlobal(notice, 'milestone');
+        return { ok: true, message: notice };
+      }
+
+      case 'clear_chat': {
+        this.broadcastAdminFx('clear_chat');
+        return { ok: true, message: 'Cleared public chat for all connected players.' };
+      }
+
+      case 'staff_chat': {
+        const msg = (valueStr || reasonStr).replace(CONTROL_CHARS_RE, '').trim().slice(0, 200);
+        if (!msg) return { ok: false, message: 'Staff chat message required.', error: 'Empty message.' };
+        let recipients = 0;
+        for (const p of this.players.values()) {
+          if (p.isBot || !this.isAdminPlayer(p)) continue;
+          this.addChat(p, `[Staff] ${actorName}: ${msg}`, 'milestone');
+          recipients++;
+        }
+        return { ok: true, message: `Sent staff chat to ${recipients} online admin${recipients === 1 ? '' : 's'}.` };
+      }
+
+      case 'title_broadcast': {
+        const title = (valueStr || 'Server Announcement').replace(CONTROL_CHARS_RE, '').trim().slice(0, 120);
+        const subtitle = reasonStr.slice(0, 160);
+        if (!title) return { ok: false, message: 'Title text required.', error: 'Missing title.' };
+        this.broadcastAdminFx('title_banner', title, subtitle);
+        this.broadcastAnnouncement(subtitle ? `${title} — ${subtitle}` : title, actorName);
+        return { ok: true, message: `Broadcasted title banner: "${title}"${subtitle ? ` (${subtitle})` : ''}` };
+      }
+
+      case 'maintenance': {
+        const lower = valueStr.toLowerCase();
+        this.maintenanceMode =
+          lower === 'on' || lower === 'true' || lower === '1'
+            ? true
+            : lower === 'off' || lower === 'false' || lower === '0'
+              ? false
+              : !this.maintenanceMode;
+        if (reasonStr) {
+          this.maintenanceReason = reasonStr;
+        }
+        const statusMsg = this.maintenanceMode
+          ? `Maintenance Mode ENABLED (${this.maintenanceReason}). Only administrators may connect.`
+          : 'Maintenance Mode DISABLED. Server is open to all players.';
+        this.broadcastGlobal(`[Maintenance] ${statusMsg}`, this.maintenanceMode ? 'alert' : 'milestone');
+        return { ok: true, message: statusMsg };
+      }
+
+      // === WAVE 16E: TIMED BONUS EVENTS, BIDIRECTIONAL OPENINV EDITOR, JAIL & TEMP-BAN ===
+      case 'start_event': {
+        let cfg: Record<string, unknown> = {};
+        if (valueStr.startsWith('{')) {
+          try {
+            const parsed = JSON.parse(valueStr);
+            if (parsed && typeof parsed === 'object') cfg = parsed as Record<string, unknown>;
+          } catch {
+            return { ok: false, message: 'Invalid event JSON payload.', error: 'Invalid JSON.' };
+          }
+        } else {
+          // Support compact fallback: value = "xp_boost" | "drop_rate" | "gold_boost"
+          cfg = { kind: valueStr || 'xp_boost', multiplier: req.qty ?? 2, durationMinutes: 60 };
+        }
+        const rawKind = String(cfg.kind ?? 'xp_boost').toLowerCase();
+        if (rawKind !== 'xp_boost' && rawKind !== 'drop_rate' && rawKind !== 'gold_boost') {
+          return { ok: false, message: 'Event kind must be xp_boost, drop_rate, or gold_boost.', error: 'Invalid kind.' };
+        }
+        const rawMult = Number(cfg.multiplier ?? req.qty ?? 2);
+        const mult = VALID_EVENT_MULTIPLIERS.has(rawMult) ? rawMult : 2;
+        const rawDur = Number(cfg.durationMinutes ?? cfg.duration ?? 60);
+        const durMins = Number.isFinite(rawDur) && rawDur > 0 ? Math.min(10_080, Math.floor(rawDur)) : 0;
+        let skillScope: SkillId | 'all' | undefined;
+        if (rawKind === 'xp_boost') {
+          const rawSkill = String(cfg.skill ?? 'all').toLowerCase();
+          skillScope = rawSkill === 'all' || !rawSkill
+            ? 'all'
+            : SKILL_IDS.includes(rawSkill as SkillId)
+              ? (rawSkill as SkillId)
+              : 'all';
+        }
+        const defaultLabel =
+          rawKind === 'xp_boost'
+            ? skillScope && skillScope !== 'all'
+              ? `${mult}x ${skillScope[0].toUpperCase()}${skillScope.slice(1)} XP Boost`
+              : `${mult}x Global XP Event`
+            : rawKind === 'drop_rate'
+              ? `${mult}x Drop Rate Boost`
+              : `${mult}x Gold Drop Boost`;
+        const customLabel =
+          typeof cfg.label === 'string'
+            ? cfg.label.replace(CONTROL_CHARS_RE, '').trim().slice(0, 64)
+            : '';
+        const label = customLabel || defaultLabel;
+        const now = Date.now();
+        const ev: ServerBonusEvent = {
+          id: `evt_${now.toString(36)}_${this.nextEventSeq++}`,
+          kind: rawKind,
+          label,
+          multiplier: mult,
+          ...(skillScope ? { skill: skillScope } : {}),
+          startedAt: now,
+          endsAt: durMins > 0 ? now + durMins * 60_000 : 0,
+          createdBy: actorName,
+        };
+        this.activeEvents.push(ev);
+        const durText = durMins > 0 ? ` for ${durMins} minutes` : ' (until cancelled)';
+        const notice = `[Server Event] ${label} (${mult}x) is now LIVE${durText}!`;
+        this.broadcastGlobal(notice, 'milestone');
+        this.broadcastEventsSync();
+        this.broadcastAdminFx('title_banner', label, `${mult}x Bonus Event LIVE${durText}!`);
+        return { ok: true, message: `Started event "${label}" (${ev.id}, ${mult}x${durText}).` };
+      }
+
+      case 'stop_event': {
+        const key = valueStr;
+        if (!key || key.toLowerCase() === 'all') {
+          const count = this.activeEvents.length;
+          this.activeEvents.length = 0;
+          this.broadcastEventsSync();
+          if (count > 0) {
+            this.broadcastGlobal('[Server Event] All active bonus events have ended.', 'milestone');
+          }
+          return { ok: true, message: `Stopped ${count} active bonus event${count === 1 ? '' : 's'}.` };
+        }
+        const idx = this.activeEvents.findIndex((e) => e.id === key);
+        if (idx < 0) {
+          return { ok: false, message: `Event "${key}" not found.`, error: 'Event not found.' };
+        }
+        const [removed] = this.activeEvents.splice(idx, 1);
+        this.broadcastGlobal(`[Server Event] ${removed.label} has ended.`, 'milestone');
+        this.broadcastEventsSync();
+        return { ok: true, message: `Stopped event "${removed.label}" (${removed.id}).` };
+      }
+
+      case 'extend_event': {
+        const ev = this.activeEvents.find((e) => e.id === valueStr);
+        if (!ev) {
+          return { ok: false, message: `Event "${valueStr}" not found.`, error: 'Event not found.' };
+        }
+        const extraMins = Math.max(1, Math.min(10_080, Math.floor(Number(req.qty ?? 15) || 15)));
+        const base = ev.endsAt > 0 ? Math.max(Date.now(), ev.endsAt) : Date.now();
+        ev.endsAt = base + extraMins * 60_000;
+        this.broadcastGlobal(
+          `[Server Event] ${ev.label} has been extended by +${extraMins} minutes!`,
+          'milestone'
+        );
+        this.broadcastEventsSync();
+        return { ok: true, message: `Extended "${ev.label}" by +${extraMins}m.` };
+      }
+
+      case 'set_inv_qty': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const rec = online ? null : this.db.loadPlayer(account!.id);
+        const inv = online ? online.inventory : rec?.inventory;
+        if (!inv) return { ok: false, message: 'Player state not found.', error: 'State not found.' };
+        const slotIdx = /^\d+$/.test(valueStr) ? Number(valueStr) : -1;
+        if (slotIdx < 0 || slotIdx >= INVENTORY_SIZE) {
+          return { ok: false, message: 'Inventory slot index 0..27 required.', error: 'Invalid slot.' };
+        }
+        const stack = inv[slotIdx];
+        if (!stack) {
+          return { ok: false, message: `Inventory slot ${slotIdx} is empty.`, error: 'Empty slot.' };
+        }
+        const newQty = Math.max(0, Math.min(2_147_483_647, Math.floor(Number(req.qty ?? 0))));
+        const itemName = ITEMS_BY_ID[stack.itemId]?.name ?? stack.itemId;
+        if (newQty <= 0) {
+          inv[slotIdx] = null;
+        } else {
+          stack.qty = newQty;
+        }
+        if (online) {
+          this.recalcWeight(online);
+          this.sendInventory(online);
+          this.savePlayerDirty(online, true);
+          return {
+            ok: true,
+            message: newQty <= 0
+              ? `Removed ${itemName} from slot ${slotIdx} for ${online.displayName}.`
+              : `Set slot ${slotIdx} (${itemName}) qty to ${newQty.toLocaleString()} for ${online.displayName}.`,
+          };
+        }
+        this.db.replaceOfflineInventory(account!.id, inv);
+        return {
+          ok: true,
+          message: newQty <= 0
+            ? `Removed ${itemName} from slot ${slotIdx} for ${account!.display_name} (offline).`
+            : `Set slot ${slotIdx} (${itemName}) qty to ${newQty.toLocaleString()} for ${account!.display_name} (offline).`,
+        };
+      }
+
+      case 'set_bank_qty': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const itemId = valueStr.toLowerCase();
+        const def = ITEMS_BY_ID[itemId];
+        if (!def) return { ok: false, message: `Unknown item "${itemId}".`, error: 'Unknown item.' };
+        const rec = online ? null : this.db.loadPlayer(account!.id);
+        const bank = online ? online.bank : rec?.bank;
+        if (!bank) return { ok: false, message: 'Bank state not found.', error: 'State not found.' };
+
+        const newQty = Math.max(0, Math.min(2_147_483_647, Math.floor(Number(req.qty ?? 0))));
+        const idx = bank.items.findIndex((b) => b.itemId === def.id);
+        if (newQty <= 0) {
+          if (idx >= 0) bank.items.splice(idx, 1);
+        } else if (idx >= 0) {
+          bank.items[idx].qty = newQty;
+        } else {
+          if (bank.items.length >= BANK_SIZE) {
+            return { ok: false, message: 'Bank is full.', error: 'Bank full.' };
+          }
+          bank.items.push({ itemId: def.id, qty: newQty, tab: 0 });
+        }
+
+        if (online) {
+          this.markDirty(online, DirtyFlag.BANK);
+          if (online.bankOpen) this.sendBank(online);
+          this.savePlayerDirty(online, true);
+          return {
+            ok: true,
+            message: newQty <= 0
+              ? `Removed ${def.name} from ${online.displayName}'s bank.`
+              : `Set ${def.name} qty to ${newQty.toLocaleString()} in ${online.displayName}'s bank.`,
+          };
+        }
+        this.db.replaceOfflineBank(account!.id, bank);
+        return {
+          ok: true,
+          message: newQty <= 0
+            ? `Removed ${def.name} from ${account!.display_name}'s bank (offline).`
+            : `Set ${def.name} qty to ${newQty.toLocaleString()} in ${account!.display_name}'s bank (offline).`,
+        };
+      }
+
+      case 'eco_gp': {
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const mode = (valueStr || 'give').toLowerCase();
+        if (mode !== 'give' && mode !== 'take' && mode !== 'set') {
+          return { ok: false, message: 'eco_gp mode must be give, take, or set.', error: 'Invalid mode.' };
+        }
+        const amount = Math.max(0, Math.min(2_000_000_000, Math.floor(Number(req.qty ?? 0))));
+        const rec = online ? null : this.db.loadPlayer(account!.id);
+        const inv = online ? online.inventory : rec?.inventory;
+        const bank = online ? online.bank : rec?.bank;
+        if (!inv || !bank) return { ok: false, message: 'Player state not found.', error: 'State not found.' };
+
+        const clearAllCoins = () => {
+          for (let i = 0; i < INVENTORY_SIZE; i++) {
+            if (inv[i]?.itemId === 'coins') inv[i] = null;
+          }
+          const bIdx = bank.items.findIndex((b) => b.itemId === 'coins');
+          if (bIdx >= 0) bank.items.splice(bIdx, 1);
+        };
+
+        let detail = '';
+        if (mode === 'give') {
+          if (amount <= 0) return { ok: false, message: 'Amount must be > 0.', error: 'Invalid qty.' };
+          if (online) {
+            const addedInv = this.giveItem(online, 'coins', amount, { dropIfFull: false });
+            const rem = amount - addedInv;
+            if (rem > 0) this.depositRawIntoBankState(bank, 'coins', rem);
+          } else {
+            this.depositRawIntoBankState(bank, 'coins', amount);
+          }
+          detail = `Added ${amount.toLocaleString()} gp`;
+        } else if (mode === 'take') {
+          let left = amount;
+          let taken = 0;
+          for (let i = 0; i < INVENTORY_SIZE && left > 0; i++) {
+            const st = inv[i];
+            if (!st || st.itemId !== 'coins') continue;
+            if (st.qty <= left) {
+              taken += st.qty;
+              left -= st.qty;
+              inv[i] = null;
+            } else {
+              st.qty -= left;
+              taken += left;
+              left = 0;
+            }
+          }
+          if (left > 0) {
+            const bIdx = bank.items.findIndex((b) => b.itemId === 'coins');
+            if (bIdx >= 0) {
+              const entry = bank.items[bIdx];
+              if (entry.qty <= left) {
+                taken += entry.qty;
+                left -= entry.qty;
+                bank.items.splice(bIdx, 1);
+              } else {
+                entry.qty -= left;
+                taken += left;
+                left = 0;
+              }
+            }
+          }
+          detail = `Removed ${taken.toLocaleString()} gp`;
+        } else {
+          // mode === 'set'
+          clearAllCoins();
+          if (amount > 0) {
+            if (online) {
+              const addedInv = this.giveItem(online, 'coins', amount, { dropIfFull: false });
+              const rem = amount - addedInv;
+              if (rem > 0) this.depositRawIntoBankState(bank, 'coins', rem);
+            } else {
+              this.depositRawIntoBankState(bank, 'coins', amount);
+            }
+          }
+          detail = `Set GP balance to ${amount.toLocaleString()} gp`;
+        }
+
+        if (online) {
+          this.recalcWeight(online);
+          this.sendInventory(online);
+          this.markDirty(online, DirtyFlag.BANK);
+          if (online.bankOpen) this.sendBank(online);
+          this.savePlayerDirty(online, true);
+          return { ok: true, message: `${detail} for ${online.displayName}.` };
+        }
+        this.db.replaceOfflineInventory(account!.id, inv);
+        this.db.replaceOfflineBank(account!.id, bank);
+        return { ok: true, message: `${detail} for ${account!.display_name} (offline).` };
+      }
+
+      case 'clone_inv': {
+        if (!actorOnline) {
+          return {
+            ok: false,
+            message: 'You must be logged into the game world to clone a loadout.',
+            error: 'Actor not in-game.',
+          };
+        }
+        if (!targetName) {
+          return { ok: false, message: 'Target username required.', error: 'Missing target.' };
+        }
+        const { online, account } = this.resolveAdminSubject(targetName, actorAccountId, actorOnline);
+        if (!online && !account) {
+          return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        }
+        const rec = online ? null : this.db.loadPlayer(account!.id);
+        const srcInv = online ? online.inventory : rec?.inventory;
+        const srcEquip = online ? online.equipment : rec?.equipment;
+        if (!srcInv || !srcEquip) {
+          return { ok: false, message: 'Source player state not found.', error: 'State not found.' };
+        }
+        for (let i = 0; i < INVENTORY_SIZE; i++) {
+          const st = srcInv[i];
+          actorOnline.inventory[i] = st ? { itemId: st.itemId, qty: st.qty, ...(st.noted ? { noted: true } : {}) } : null;
+        }
+        for (const slot of EQUIPMENT_SLOTS) {
+          const eq = srcEquip[slot];
+          if (eq && eq.qty > 0) {
+            actorOnline.equipment[slot] = { itemId: eq.itemId, qty: eq.qty };
+          } else {
+            delete actorOnline.equipment[slot];
+          }
+        }
+        this.recalcWeight(actorOnline);
+        this.sendInventory(actorOnline);
+        this.sendEquipment(actorOnline);
+        this.savePlayerDirty(actorOnline, true);
+        const srcName = online?.displayName ?? account!.display_name;
+        return { ok: true, message: `Cloned Inventory & Equipment loadout from ${srcName}.` };
+      }
+
+      case 'jail': {
+        const target = this.resolveAdminTargetOnline(targetName);
+        if (!target) {
+          return { ok: false, message: `Player "${targetName}" is not online.`, error: 'Player not online.' };
+        }
+        if (target.accountId === actorAccountId) {
+          return { ok: false, message: 'You cannot jail yourself.', error: 'Cannot jail yourself.' };
+        }
+        const cell = isWalkableTile(this.map, PORT_SARIM_JAIL.plane, PORT_SARIM_JAIL.x, PORT_SARIM_JAIL.z)
+          ? PORT_SARIM_JAIL
+          : { plane: PORT_SARIM_JAIL.plane, ...this.findNearestWalkable(PORT_SARIM_JAIL.plane, PORT_SARIM_JAIL.x, PORT_SARIM_JAIL.z, 8) };
+        target.jailed = true;
+        this.clearPlayerActions(target, false);
+        clearPlayerPath(target);
+        this.clearLastPathKey(target.id);
+        this.teleportPlayer(target, cell.plane, cell.x, cell.z, true);
+        this.addChat(
+          target,
+          `You have been jailed in Port Sarim Jail by an administrator.${reasonStr ? ` Reason: ${reasonStr}` : ''}`,
+          'alert'
+        );
+        return {
+          ok: true,
+          message: `Jailed ${target.displayName} in Port Sarim Jail (${cell.x}, ${cell.z}).`,
+        };
+      }
+
+      case 'unjail': {
+        const target = this.resolveAdminTargetOnline(targetName);
+        if (!target) {
+          return { ok: false, message: `Player "${targetName}" is not online.`, error: 'Player not online.' };
+        }
+        target.jailed = false;
+        this.teleportPlayer(target, LUMBRIDGE_SPAWN.plane, LUMBRIDGE_SPAWN.x, LUMBRIDGE_SPAWN.z, true);
+        this.addChat(target, 'You have been released from jail by an administrator.', 'milestone');
+        return { ok: true, message: `Released ${target.displayName} from jail to Lumbridge.` };
+      }
+
+      case 'tempban': {
+        const acc = targetName ? this.db.getAccountByUsername(targetName) : null;
+        if (!acc) return { ok: false, message: `Account "${targetName}" not found.`, error: 'Account not found.' };
+        if (acc.id === actorAccountId) {
+          return { ok: false, message: 'You cannot temp-ban yourself.', error: 'Cannot temp-ban yourself.' };
+        }
+        const rawMins = Number(req.qty ?? (valueStr || 60));
+        const mins = Number.isFinite(rawMins) ? Math.max(1, Math.min(525_600, Math.floor(rawMins))) : 60;
+        const bannedUntil = Date.now() + mins * 60_000;
+        const reason = reasonStr || `Temporarily banned (${mins}m) by administrator`;
+        this.db.setAccountTempBan(acc.id, bannedUntil, reason);
+        this.revokeAccountSessionsFn?.(acc.id);
+        const online = this.playersByAccountId.get(acc.id);
+        if (online) {
+          this.addChat(
+            online,
+            `Your account has been temporarily banned for ${mins} minute${mins === 1 ? '' : 's'}. Reason: ${reason}`,
+            'alert'
+          );
+          const ws = online.ws;
+          this.disconnectPlayer(online.id);
+          try {
+            ws?.close(4003, reason);
+          } catch {
+            // ignore
+          }
+        }
+        return {
+          ok: true,
+          message: `Temp-banned ${acc.display_name} for ${mins} minute${mins === 1 ? '' : 's'} (${reason}).`,
+        };
       }
 
       default:
@@ -4974,6 +6950,39 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
         'Spectator mode is read-only. Type ::spectate or click Exit Spectator to interact.',
         'game'
       );
+      return;
+    }
+
+    if (cmd === 'sc' || cmd === 'staffchat') {
+      const msg = cleaned.slice(cmd.length).trim();
+      if (!msg) {
+        this.addChat(player, 'Usage: ::sc <message>', 'game');
+        return;
+      }
+      const res = this.executeAdminAction(player.accountId, { action: 'staff_chat', value: msg }, player);
+      if (!res.ok) this.addChat(player, res.message, 'game');
+      return;
+    }
+
+    if (cmd === 'freeze') {
+      const targetUser = parts[1] ?? '';
+      if (!targetUser) {
+        this.addChat(player, 'Usage: ::freeze <username>', 'game');
+        return;
+      }
+      const res = this.executeAdminAction(player.accountId, { action: 'freeze', target: targetUser }, player);
+      this.addChat(player, res.message, res.ok ? 'milestone' : 'game');
+      return;
+    }
+
+    if (cmd === 'unfreeze') {
+      const targetUser = parts[1] ?? '';
+      if (!targetUser) {
+        this.addChat(player, 'Usage: ::unfreeze <username>', 'game');
+        return;
+      }
+      const res = this.executeAdminAction(player.accountId, { action: 'unfreeze', target: targetUser }, player);
+      this.addChat(player, res.message, res.ok ? 'milestone' : 'game');
       return;
     }
 
@@ -6606,6 +8615,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
             flySpeed: player.flySpeed ?? SPECTATOR_DEFAULT_SPEED,
           }
         : {}),
+      ...(player.frozen ? { frozen: true } : {}),
     };
   }
 
@@ -7285,7 +9295,8 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     const state = player.skills[skill];
     if (!state || !Number.isFinite(xp) || xp <= 0) return { leveledUp: false, newLevel: state?.level ?? 1 };
 
-    const rawTenths = Math.round(xp * 10);
+    const effectiveRate = this.getActiveBonusMultiplier('xp_boost', skill);
+    const rawTenths = Math.round(xp * 10 * effectiveRate);
     // Authentic Tutorial Island XP cap: skills cap at Level 3 (275 XP) until graduating (except Hitpoints)
     const maxTenths =
       player.tutorialStep < 25 && skill !== 'hitpoints' ? 2750 : MAX_XP * 10;

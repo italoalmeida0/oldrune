@@ -5,7 +5,9 @@ import { MAX_QUEST_POINTS, QUESTS } from '../../../shared/quests.js';
 import { PRAYERS } from '../../../shared/prayers.js';
 import { SPELLS } from '../../../shared/spells.js';
 import { MUSIC_TRACK_LIST } from '../audio/musicTracks.js';
-import { formatNumber, getLang, onLangChange, t } from '../i18n/index.js';
+import { localizeAuthError, tExtra, type ExtraStringKey } from '../i18n/extraStrings.js';
+import { formatNumber, getLang, getLangMeta, onLangChange, t } from '../i18n/index.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import type { AuthResponse, WelcomeAccountSummary } from './hudTypes.js';
 import { createLangSwitcher, escapeHtml } from './hudTypes.js';
 import {
@@ -73,6 +75,8 @@ export class LoginScreen {
   private onlineCount = 0;
   private tickMs = 0;
   private statusMessage = '';
+  private statusKey: { source: 't' | 'extra'; key: string; params?: Record<string, string | number> } | null = null;
+  private statusRawError: { raw?: string; fallbackKey: ExtraStringKey } | null = null;
   private statusIsError = false;
   private statusIsSuccess = false;
   private restoringSession = false;
@@ -115,7 +119,7 @@ export class LoginScreen {
     wikiLink.href = '/wiki';
     wikiLink.target = '_blank';
     wikiLink.rel = 'noopener noreferrer';
-    wikiLink.textContent = 'Wiki';
+    wikiLink.textContent = tExtra('login.wikiLabel');
     navLinks.append(this.langSwitcherHandle.el, this.homeNavLink, wikiLink);
     this.stage.appendChild(navLinks);
 
@@ -127,7 +131,7 @@ export class LoginScreen {
     titleEl.textContent = 'OPEN OLDRUNE';
     this.bannerSubtitleEl = document.createElement('div');
     this.bannerSubtitleEl.className = 'osrs-login-subtitle';
-    this.bannerSubtitleEl.textContent = this.loginCopy().subtitle;
+    this.bannerSubtitleEl.textContent = tExtra('login.subtitle');
     banner.append(titleEl, this.bannerSubtitleEl);
     this.stage.appendChild(banner);
 
@@ -139,19 +143,36 @@ export class LoginScreen {
     // Bottom footer (World status + Music speaker toggle)
     const footer = document.createElement('div');
     footer.className = 'osrs-login-footer';
+    footer.style.flexWrap = 'wrap';
+    footer.style.gap = '6px';
+    footer.style.maxWidth = '100%';
+    footer.style.boxSizing = 'border-box';
 
     this.worldPill = document.createElement('button');
     this.worldPill.type = 'button';
     this.worldPill.className = 'osrs-stone-btn';
-    this.worldPill.style.padding = '5px 10px';
-    this.worldPill.textContent = 'World 1 — Standard · Online: 0 | Tick: 0.0ms';
+    this.worldPill.style.padding = '3px 8px';
+    this.worldPill.style.fontSize = '11px';
+    this.worldPill.style.maxWidth = '100%';
+    this.worldPill.style.minWidth = '0';
+    this.worldPill.style.whiteSpace = 'nowrap';
+    this.worldPill.style.overflow = 'hidden';
+    this.worldPill.style.textOverflow = 'ellipsis';
+    this.worldPill.style.boxSizing = 'border-box';
     footer.appendChild(this.worldPill);
 
     this.muteBtn = document.createElement('button');
     this.muteBtn.type = 'button';
     this.muteBtn.className = 'osrs-stone-btn';
-    this.muteBtn.style.padding = '5px 10px';
-    this.muteBtn.textContent = '♪ Music: ON';
+    this.muteBtn.style.padding = '3px 8px';
+    this.muteBtn.style.fontSize = '11px';
+    this.muteBtn.style.maxWidth = '100%';
+    this.muteBtn.style.minWidth = '0';
+    this.muteBtn.style.whiteSpace = 'nowrap';
+    this.muteBtn.style.boxSizing = 'border-box';
+    this.muteBtn.style.display = 'inline-flex';
+    this.muteBtn.style.alignItems = 'center';
+    this.muteBtn.style.gap = '5px';
     this.muteBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.cb.onToggleMute();
@@ -162,7 +183,10 @@ export class LoginScreen {
     this.root.appendChild(this.stage);
     parent.appendChild(this.root);
 
-    this.resizeHandler = () => this.fitStage();
+    this.resizeHandler = () => {
+      this.fitStage();
+      this.refreshStaticChrome();
+    };
     window.addEventListener('resize', this.resizeHandler);
     this.unsubUiMode = onUiModeChange(() => {
       this.fitStage();
@@ -228,121 +252,66 @@ export class LoginScreen {
     this.stage.style.transform = `scale(${scale.toFixed(3)})`;
   }
 
-  private loginCopy() {
-    const lang = getLang();
-    if (lang === 'pt-BR') {
-      return {
-        subtitle: 'MMORPG 3D CLÁSSICO',
-        chooseOption: 'Escolha uma opção abaixo para entrar no mundo medieval de Open OldRune.',
-        freeNote: 'MMORPG 3D clássico gratuito com recuperação por e-mail e 2FA opcional.',
-        enterCreds: 'Digite seu usuário e senha.',
-        rememberUser: 'Lembrar usuário',
-        loggingIn: 'Entrando...',
-        connecting: 'Conectando...',
-        connectingServer: 'Conectando ao servidor...',
-        creating: 'Criando...',
-        creatingAccount: 'Criar Nova Conta Open OldRune',
-        emailLabel: 'E-mail:',
-        skipTutorialLong: 'Pular Tutorial Island (iniciar em Lumbridge)',
-        verifying: 'Verificando...',
-        verifyAndLogin: 'Verificar e Entrar',
-        accountPrefix: 'Conta:',
-        recoverSub: 'Digite seu e-mail cadastrado para receber um link e código de redefinição.',
-        haveCode: 'Já tem um código de 6 dígitos? Clique aqui',
-        setNewPass: 'Definir Nova Senha',
-        resetVerified: 'Link verificado — escolha sua nova senha abaixo.',
-        sending: 'Enviando...',
-        updating: 'Atualizando...',
-        welcomeBack: 'Bem-vindo de volta,',
-        lastLogin: 'Último login:',
-        brandNew: 'Bem-vindo à sua nova aventura no Open OldRune!',
-        guideHeading: 'Open OldRune — Guia do Aventureiro',
-        controlsLabel: 'Controles:',
-        controlsBody:
-          'Clique Esq. andar/interagir · Clique Dir. Opções · Arrastar/Setas giram câmera · Scroll zoom · F1–F12 abas · M Mapa · Espaço diálogo',
-        musicOn: '♪ Música: ON',
-        musicMuted: '✕ Música: MUDO',
-        worldPrefix: 'Mundo 1 — Padrão',
-      };
+  private clearStatus(): void {
+    this.statusMessage = '';
+    this.statusKey = null;
+    this.statusRawError = null;
+    this.statusIsError = false;
+    this.statusIsSuccess = false;
+  }
+
+  private setStatusT(key: string, kind: 'info' | 'err' | 'ok' = 'err', params?: Record<string, string | number>): void {
+    this.statusKey = { source: 't', key, params };
+    this.statusRawError = null;
+    this.statusMessage = t(key, params);
+    this.statusIsError = kind === 'err';
+    this.statusIsSuccess = kind === 'ok';
+  }
+
+  private setStatusExtra(
+    key: ExtraStringKey,
+    kind: 'info' | 'err' | 'ok' = 'err',
+    params?: Record<string, string | number>
+  ): void {
+    this.statusKey = { source: 'extra', key, params };
+    this.statusRawError = null;
+    this.statusMessage = tExtra(key, params);
+    this.statusIsError = kind === 'err';
+    this.statusIsSuccess = kind === 'ok';
+  }
+
+  private setStatusRaw(raw: string | undefined, fallbackKey: ExtraStringKey, kind: 'info' | 'err' | 'ok' = 'err'): void {
+    this.statusKey = null;
+    this.statusRawError = { raw, fallbackKey };
+    this.statusMessage = localizeAuthError(raw, fallbackKey);
+    this.statusIsError = kind === 'err';
+    this.statusIsSuccess = kind === 'ok';
+  }
+
+  private getResolvedStatusMessage(): string {
+    if (this.statusKey) {
+      return this.statusKey.source === 't'
+        ? t(this.statusKey.key, this.statusKey.params)
+        : tExtra(this.statusKey.key as ExtraStringKey, this.statusKey.params);
     }
-    if (lang === 'es') {
-      return {
-        subtitle: 'MMORPG 3D CLÁSICO',
-        chooseOption: 'Elige una opción para entrar al mundo medieval de Open OldRune.',
-        freeNote: 'MMORPG 3D clásico gratuito con recuperación por correo y 2FA opcional.',
-        enterCreds: 'Ingresa tu usuario y contraseña.',
-        rememberUser: 'Recordar usuario',
-        loggingIn: 'Entrando...',
-        connecting: 'Conectando...',
-        connectingServer: 'Conectando al servidor...',
-        creating: 'Creando...',
-        creatingAccount: 'Crear Nueva Cuenta Open OldRune',
-        emailLabel: 'Correo:',
-        skipTutorialLong: 'Saltar Tutorial Island (empezar en Lumbridge)',
-        verifying: 'Verificando...',
-        verifyAndLogin: 'Verificar y Entrar',
-        accountPrefix: 'Cuenta:',
-        recoverSub: 'Ingresa tu correo registrado para recibir un enlace y código de recuperación.',
-        haveCode: '¿Ya tienes un código de 6 dígitos? Ingrésalo aquí',
-        setNewPass: 'Nueva Contraseña',
-        resetVerified: 'Enlace verificado — elige tu nueva contraseña abajo.',
-        sending: 'Enviando...',
-        updating: 'Actualizando...',
-        welcomeBack: 'Bienvenido de nuevo,',
-        lastLogin: 'Último acceso:',
-        brandNew: '¡Bienvenido a tu nueva aventura en Open OldRune!',
-        guideHeading: 'Open OldRune — Guía del Aventurero',
-        controlsLabel: 'Controles:',
-        controlsBody:
-          'Clic Izq. caminar/interactuar · Clic Der. Opciones · Arrastrar/Flechas cámara · Rueda zoom · F1–F12 pestañas · M Mapa · Espacio diálogo',
-        musicOn: '♪ Música: ON',
-        musicMuted: '✕ Música: SILENCIO',
-        worldPrefix: 'Mundo 1 — Estándar',
-      };
+    if (this.statusRawError) {
+      return localizeAuthError(this.statusRawError.raw, this.statusRawError.fallbackKey);
     }
-    return {
-      subtitle: 'CLASSIC 3D MMORPG',
-      chooseOption: 'Choose an option below to enter the medieval world of Open OldRune.',
-      freeNote: 'Free-to-play classic 3D MMORPG with email recovery & optional 2FA security.',
-      enterCreds: 'Enter your username & password.',
-      rememberUser: 'Remember user',
-      loggingIn: 'Logging in...',
-      connecting: 'Connecting...',
-      connectingServer: 'Connecting to server...',
-      creating: 'Creating...',
-      creatingAccount: 'Create New Open OldRune Account',
-      emailLabel: 'Email:',
-      skipTutorialLong: 'Skip Tutorial Island (start in Lumbridge)',
-      verifying: 'Verifying...',
-      verifyAndLogin: 'Verify & Login',
-      accountPrefix: 'Account:',
-      recoverSub: 'Enter your registered email to receive a password reset link & code.',
-      haveCode: 'Already have a 6-digit reset code? Enter it here',
-      setNewPass: 'Set New Password',
-      resetVerified: 'Reset link verified — choose your new password below.',
-      sending: 'Sending...',
-      updating: 'Updating...',
-      welcomeBack: 'Welcome back,',
-      lastLogin: 'Last logged in:',
-      brandNew: 'Welcome to your brand new Open OldRune adventure!',
-      guideHeading: "Open OldRune — Adventurer's Guide",
-      controlsLabel: 'Controls:',
-      controlsBody:
-        'Left-Click walk/interact · Right-Click Choose Option · Middle-Drag or Arrows rotate camera · Scroll zoom · F1–F12 stone tabs · M World Map · Space continue dialogue',
-      musicOn: '♪ Music: ON',
-      musicMuted: '✕ Music: MUTED',
-      worldPrefix: 'World 1 — Standard',
-    };
+    return this.statusMessage;
   }
 
   private refreshStaticChrome(): void {
-    const c = this.loginCopy();
     this.homeNavLink.textContent = t('wiki.home');
-    this.bannerSubtitleEl.textContent = c.subtitle;
-    this.worldPill.textContent = `${c.worldPrefix} · ${t('login.playersOnline', {
+    this.bannerSubtitleEl.textContent = tExtra('login.subtitle');
+    const narrow = typeof window !== 'undefined' && window.innerWidth <= 440;
+    const prefix = narrow ? tExtra('login.worldShort') : tExtra('login.worldPrefix');
+    const tickPart = narrow ? `${this.tickMs.toFixed(1)}ms` : `Tick: ${this.tickMs.toFixed(1)}ms`;
+    this.worldPill.textContent = `${prefix} · ${t('login.playersOnline', {
       count: formatNumber(this.onlineCount),
-    })} | Tick: ${this.tickMs.toFixed(1)}ms`;
-    this.muteBtn.textContent = this.mutedState ? c.musicMuted : c.musicOn;
+    })} | ${tickPart}`;
+    this.muteBtn.innerHTML = this.mutedState
+      ? `${renderHudIcon('volumeMute', 13)}<span>${escapeHtml(tExtra('login.musicMuted'))}</span>`
+      : `${renderHudIcon('musicNote', 13)}<span>${escapeHtml(tExtra('login.musicOn'))}</span>`;
   }
 
   private buildUiModeToggle(): HTMLDivElement {
@@ -361,9 +330,9 @@ export class LoginScreen {
     const group = document.createElement('div');
     group.className = 'osrs-login-mode-group';
 
-    const options: { id: UiMode; label: string }[] = [
-      { id: 'desktop', label: t('login.desktopMode') },
-      { id: 'mobile', label: t('login.mobileMode') },
+    const options: { id: UiMode; label: string; icon: 'desktop' | 'mobile' }[] = [
+      { id: 'desktop', label: t('login.desktopMode'), icon: 'desktop' },
+      { id: 'mobile', label: t('login.mobileMode'), icon: 'mobile' },
     ];
     for (const opt of options) {
       const btn = document.createElement('button');
@@ -371,12 +340,9 @@ export class LoginScreen {
       btn.dataset.uiModeBtn = opt.id;
       btn.className = `osrs-stone-btn osrs-login-mode-btn${curMode === opt.id ? ' active' : ''}`;
       const autoBadge =
-        autoMode === opt.id ? `<span class="osrs-auto-badge">Auto</span>` : '';
-      btn.innerHTML = `<span>${escapeHtml(opt.label)}</span>${autoBadge}`;
-      btn.title =
-        opt.id === 'mobile'
-          ? 'Touch-friendly Mobile HUD & touch camera controls'
-          : 'Classic Desktop HUD & mouse controls';
+        autoMode === opt.id ? `<span class="osrs-auto-badge">${escapeHtml(tExtra('common.auto'))}</span>` : '';
+      btn.innerHTML = `${renderHudIcon(opt.icon, 12)}<span>${escapeHtml(opt.label)}</span>${autoBadge}`;
+      btn.title = opt.id === 'mobile' ? tExtra('login.mobileTip') : tExtra('login.desktopTip');
       btn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         setUiMode(opt.id, true);
@@ -401,9 +367,7 @@ export class LoginScreen {
 
   setError(msg: string): void {
     this.restoringSession = false;
-    this.statusMessage = msg;
-    this.statusIsError = true;
-    this.statusIsSuccess = false;
+    this.setStatusRaw(msg, 'login.errUnreachable', 'err');
     this.busy = false;
     this.renderMode();
   }
@@ -415,20 +379,19 @@ export class LoginScreen {
   setRestoringSession(restoring: boolean, notice = '', isError = false): void {
     this.restoringSession = restoring;
     if (restoring) {
-      this.statusMessage = notice || t('login.restoringSession');
-      this.statusIsError = false;
-      this.statusIsSuccess = false;
+      if (notice) {
+        this.setStatusRaw(notice, 'login.errUnreachable', 'info');
+      } else {
+        this.setStatusT('login.restoringSession', 'info');
+      }
     } else if (notice) {
-      this.statusMessage = notice;
-      this.statusIsError = isError;
-      this.statusIsSuccess = !isError;
+      this.setStatusRaw(notice, 'login.errUnreachable', isError ? 'err' : 'ok');
     } else if (
+      this.statusKey?.key === 'login.restoringSession' ||
       this.statusMessage === 'Restoring session...' ||
       this.statusMessage === t('login.restoringSession')
     ) {
-      this.statusMessage = '';
-      this.statusIsError = false;
-      this.statusIsSuccess = false;
+      this.clearStatus();
     }
     if (this.visible) {
       this.renderMode();
@@ -441,9 +404,11 @@ export class LoginScreen {
   ): void {
     this.visible = true;
     this.mode = this.urlResetToken ? 'reset' : initialMode;
-    this.statusMessage = message;
-    this.statusIsError = false;
-    this.statusIsSuccess = false;
+    if (message) {
+      this.setStatusRaw(message, 'login.errUnreachable', 'info');
+    } else {
+      this.clearStatus();
+    }
     this.pending2fa = null;
     this.busy = false;
     this.root.classList.remove('hidden');
@@ -498,8 +463,7 @@ export class LoginScreen {
 
     const statusClass = (): string =>
       `osrs-login-error${this.statusIsError ? ' err' : this.statusIsSuccess ? ' ok' : ''}`;
-
-    const c = this.loginCopy();
+    const resolvedStatus = this.getResolvedStatusMessage();
 
     if (this.mode === 'landing') {
       const heading = document.createElement('div');
@@ -513,26 +477,29 @@ export class LoginScreen {
       sub.className = 'osrs-p12 osrs-shadow';
       sub.style.color = '#E6D8B5';
       sub.style.textAlign = 'center';
-      sub.textContent = c.chooseOption;
+      sub.textContent = tExtra('login.chooseOption');
       box.appendChild(sub);
 
-      if (this.statusMessage || this.restoringSession) {
+      if (resolvedStatus || this.restoringSession) {
         const err = document.createElement('div');
         err.className = statusClass();
         err.dataset.loginStatus = this.restoringSession ? 'restoring' : 'message';
-        err.textContent = this.statusMessage || t('login.restoringSession');
+        err.textContent = resolvedStatus || t('login.restoringSession');
         box.appendChild(err);
       }
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
-      btnRow.style.gap = '16px';
+      btnRow.style.flexWrap = 'wrap';
+      btnRow.style.justifyContent = 'center';
+      btnRow.style.gap = '12px';
       btnRow.style.marginTop = '8px';
 
       const newBtn = document.createElement('button');
       newBtn.type = 'button';
       newBtn.className = 'osrs-stone-btn';
-      newBtn.style.width = '146px';
+      newBtn.style.minWidth = '138px';
+      newBtn.style.padding = '0 14px';
       newBtn.style.height = '40px';
       newBtn.style.fontSize = '13px';
       newBtn.textContent = t('login.newUser');
@@ -540,16 +507,15 @@ export class LoginScreen {
       newBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.mode = 'register';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
       const existingBtn = document.createElement('button');
       existingBtn.type = 'button';
       existingBtn.className = 'osrs-stone-btn';
-      existingBtn.style.width = '146px';
+      existingBtn.style.minWidth = '138px';
+      existingBtn.style.padding = '0 14px';
       existingBtn.style.height = '40px';
       existingBtn.style.fontSize = '13px';
       existingBtn.textContent = t('login.existingUser');
@@ -557,9 +523,7 @@ export class LoginScreen {
       existingBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.mode = 'login';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
@@ -572,18 +536,18 @@ export class LoginScreen {
       note.className = 'osrs-p11 osrs-shadow';
       note.style.color = '#C9B992';
       note.style.marginTop = '4px';
-      note.textContent = c.freeNote;
+      note.textContent = tExtra('login.freeNote');
       box.appendChild(note);
     } else if (this.mode === 'login') {
       const heading = document.createElement('div');
       heading.className = 'osrs-b12 osrs-shadow';
       heading.style.color = '#FFFF00';
-      heading.textContent = c.enterCreds;
+      heading.textContent = tExtra('login.enterCreds');
       box.appendChild(heading);
 
       const err = document.createElement('div');
       err.className = statusClass();
-      err.textContent = this.statusMessage;
+      err.textContent = resolvedStatus;
       box.appendChild(err);
 
       const form = document.createElement('form');
@@ -642,7 +606,7 @@ export class LoginScreen {
       const rememberChk = document.createElement('input');
       rememberChk.type = 'checkbox';
       rememberChk.checked = savedUser.length > 0;
-      rememberRow.append(rememberChk, document.createTextNode(c.rememberUser));
+      rememberRow.append(rememberChk, document.createTextNode(tExtra('login.rememberUser')));
 
       const keepRow = document.createElement('label');
       keepRow.className = 'osrs-p11 osrs-shadow osrs-login-check-row';
@@ -668,9 +632,7 @@ export class LoginScreen {
       forgotLink.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.mode = 'forgot';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
@@ -689,30 +651,31 @@ export class LoginScreen {
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
+      btnRow.style.flexWrap = 'wrap';
       btnRow.style.justifyContent = 'center';
-      btnRow.style.gap = '14px';
+      btnRow.style.gap = '12px';
       btnRow.style.marginTop = '4px';
 
       const submitBtn = document.createElement('button');
       submitBtn.type = 'submit';
       submitBtn.className = 'osrs-stone-btn green';
-      submitBtn.style.width = '126px';
+      submitBtn.style.minWidth = '122px';
+      submitBtn.style.padding = '0 14px';
       submitBtn.style.height = '32px';
-      submitBtn.textContent = this.busy ? c.loggingIn : t('login.signIn');
+      submitBtn.textContent = this.busy ? tExtra('login.loggingIn') : t('login.signIn');
       submitBtn.disabled = this.busy;
 
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'osrs-stone-btn';
-      cancelBtn.style.width = '106px';
+      cancelBtn.style.minWidth = '96px';
+      cancelBtn.style.padding = '0 12px';
       cancelBtn.style.height = '32px';
       cancelBtn.textContent = t('login.cancel');
       cancelBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.mode = 'landing';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
@@ -726,11 +689,9 @@ export class LoginScreen {
         const username = userInput.value.trim();
         const password = passInput.value;
         if (username.length < 3 || username.length > 16) {
-          this.statusMessage = t('login.errUserLen');
-          this.statusIsError = true;
-          this.statusIsSuccess = false;
+          this.setStatusT('login.errUserLen', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = this.statusMessage;
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         try {
@@ -744,19 +705,18 @@ export class LoginScreen {
           // ignore storage errors
         }
         if (password.length < 4) {
-          this.statusMessage = t('login.errPassLen');
-          this.statusIsError = true;
-          this.statusIsSuccess = false;
+          this.setStatusT('login.errPassLen', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = this.statusMessage;
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         this.cb.onSfx?.('ui_click');
         this.busy = true;
         submitBtn.disabled = true;
-        submitBtn.textContent = c.connecting;
+        submitBtn.textContent = tExtra('login.connecting');
+        this.setStatusExtra('login.connectingServer', 'info');
         err.className = 'osrs-login-error';
-        err.textContent = c.connectingServer;
+        err.textContent = this.getResolvedStatusMessage();
 
         try {
           const result = await this.cb.onLogin(username, password);
@@ -769,30 +729,27 @@ export class LoginScreen {
                 challengeToken: result.challengeToken,
               };
               this.mode = '2fa';
-              this.statusMessage =
-                result.message || t('login.twoFaPrompt');
-              this.statusIsError = false;
-              this.statusIsSuccess = false;
+              this.setStatusT('login.twoFaPrompt', 'info');
               this.renderMode();
               return;
             }
             submitBtn.disabled = false;
             submitBtn.textContent = t('login.signIn');
-            this.statusMessage =
-              result.error && result.error !== 'Invalid username or password.'
-                ? result.error
-                : t('login.invalidCreds');
-            this.statusIsError = true;
-            this.statusIsSuccess = false;
+            if (result.error && result.error !== 'Invalid username or password.') {
+              this.setStatusRaw(result.error, 'login.errUnreachable', 'err');
+            } else {
+              this.setStatusT('login.invalidCreds', 'err');
+            }
             err.className = 'osrs-login-error err';
-            err.textContent = this.statusMessage;
+            err.textContent = this.getResolvedStatusMessage();
           }
         } catch (ex) {
           this.busy = false;
           submitBtn.disabled = false;
           submitBtn.textContent = t('login.signIn');
+          this.setStatusRaw(ex instanceof Error ? ex.message : undefined, 'login.errUnreachable', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = ex instanceof Error ? ex.message : 'Unable to reach server.';
+          err.textContent = this.getResolvedStatusMessage();
         }
       });
 
@@ -813,12 +770,12 @@ export class LoginScreen {
       sub.className = 'osrs-p11 osrs-shadow';
       sub.style.color = '#E6D8B5';
       sub.style.textAlign = 'center';
-      sub.textContent = `${c.accountPrefix} ${pending.username} — ${t('login.twoFaPrompt')}`;
+      sub.textContent = `${tExtra('login.accountPrefix')} ${pending.username} — ${t('login.twoFaPrompt')}`;
       box.appendChild(sub);
 
       const err = document.createElement('div');
       err.className = statusClass();
-      err.textContent = this.statusMessage;
+      err.textContent = resolvedStatus;
       box.appendChild(err);
 
       const form = document.createElement('form');
@@ -844,30 +801,31 @@ export class LoginScreen {
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
+      btnRow.style.flexWrap = 'wrap';
       btnRow.style.justifyContent = 'center';
-      btnRow.style.gap = '12px';
+      btnRow.style.gap = '10px';
 
       const verifyBtn = document.createElement('button');
       verifyBtn.type = 'submit';
       verifyBtn.className = 'osrs-stone-btn green';
-      verifyBtn.style.width = '136px';
+      verifyBtn.style.minWidth = '126px';
+      verifyBtn.style.padding = '0 14px';
       verifyBtn.style.height = '32px';
-      verifyBtn.textContent = this.busy ? c.verifying : t('login.verify');
+      verifyBtn.textContent = this.busy ? tExtra('login.verifying') : t('login.verify');
       verifyBtn.disabled = this.busy;
 
       const backBtn = document.createElement('button');
       backBtn.type = 'button';
       backBtn.className = 'osrs-stone-btn';
-      backBtn.style.width = '96px';
+      backBtn.style.minWidth = '92px';
+      backBtn.style.padding = '0 12px';
       backBtn.style.height = '32px';
       backBtn.textContent = t('login.back');
       backBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.pending2fa = null;
         this.mode = 'login';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
@@ -879,16 +837,18 @@ export class LoginScreen {
         if (this.busy) return;
         const totpCode = codeInput.value.trim();
         if (totpCode.length < 6) {
+          this.setStatusExtra('login.err2faCodeLen', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = 'Enter a valid 6-digit authenticator code or backup recovery code.';
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         this.cb.onSfx?.('ui_click');
         this.busy = true;
         verifyBtn.disabled = true;
-        verifyBtn.textContent = c.verifying;
+        verifyBtn.textContent = tExtra('login.verifying');
+        this.setStatusExtra('login.verifying', 'info');
         err.className = 'osrs-login-error';
-        err.textContent = c.verifying;
+        err.textContent = this.getResolvedStatusMessage();
 
         try {
           const result = await this.cb.onLogin(pending.username, pending.password, {
@@ -899,8 +859,9 @@ export class LoginScreen {
             this.busy = false;
             verifyBtn.disabled = false;
             verifyBtn.textContent = t('login.verify');
+            this.setStatusRaw(result.error, 'login.err2faInvalid', 'err');
             err.className = 'osrs-login-error err';
-            err.textContent = result.error || 'Invalid authenticator code.';
+            err.textContent = this.getResolvedStatusMessage();
           } else {
             this.pending2fa = null;
           }
@@ -908,8 +869,9 @@ export class LoginScreen {
           this.busy = false;
           verifyBtn.disabled = false;
           verifyBtn.textContent = t('login.verify');
+          this.setStatusRaw(ex instanceof Error ? ex.message : undefined, 'login.errUnreachable', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = ex instanceof Error ? ex.message : 'Unable to reach server.';
+          err.textContent = this.getResolvedStatusMessage();
         }
       });
 
@@ -928,12 +890,12 @@ export class LoginScreen {
       sub.className = 'osrs-p11 osrs-shadow';
       sub.style.color = '#E6D8B5';
       sub.style.textAlign = 'center';
-      sub.textContent = c.recoverSub;
+      sub.textContent = tExtra('login.recoverSub');
       box.appendChild(sub);
 
       const err = document.createElement('div');
       err.className = statusClass();
-      err.textContent = this.statusMessage;
+      err.textContent = resolvedStatus;
       box.appendChild(err);
 
       const form = document.createElement('form');
@@ -952,35 +914,36 @@ export class LoginScreen {
 
       const row = document.createElement('label');
       row.className = 'osrs-login-form-row';
-      row.innerHTML = `<span>${escapeHtml(c.emailLabel)}</span>`;
+      row.innerHTML = `<span>${escapeHtml(tExtra('login.emailLabel'))}</span>`;
       row.appendChild(emailInput);
       form.appendChild(row);
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
+      btnRow.style.flexWrap = 'wrap';
       btnRow.style.justifyContent = 'center';
       btnRow.style.gap = '10px';
 
       const sendBtn = document.createElement('button');
       sendBtn.type = 'submit';
       sendBtn.className = 'osrs-stone-btn green';
-      sendBtn.style.width = '148px';
+      sendBtn.style.minWidth = '136px';
+      sendBtn.style.padding = '0 14px';
       sendBtn.style.height = '32px';
-      sendBtn.textContent = this.busy ? c.sending : t('login.sendResetCode');
+      sendBtn.textContent = this.busy ? tExtra('login.sending') : t('login.sendResetCode');
       sendBtn.disabled = this.busy;
 
       const backBtn = document.createElement('button');
       backBtn.type = 'button';
       backBtn.className = 'osrs-stone-btn';
-      backBtn.style.width = '96px';
+      backBtn.style.minWidth = '92px';
+      backBtn.style.padding = '0 12px';
       backBtn.style.height = '32px';
       backBtn.textContent = t('login.back');
       backBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.mode = 'login';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
@@ -991,14 +954,12 @@ export class LoginScreen {
       haveCodeBtn.type = 'button';
       haveCodeBtn.className = 'osrs-login-text-link osrs-p11 osrs-shadow';
       haveCodeBtn.style.alignSelf = 'center';
-      haveCodeBtn.textContent = c.haveCode;
+      haveCodeBtn.textContent = tExtra('login.haveCode');
       haveCodeBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.forgotEmailDraft = emailInput.value.trim();
         this.mode = 'reset';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
       form.appendChild(haveCodeBtn);
@@ -1008,17 +969,19 @@ export class LoginScreen {
         if (this.busy) return;
         const email = emailInput.value.trim().toLowerCase();
         if (!SIMPLE_EMAIL_RE.test(email)) {
+          this.setStatusT('login.errEmailInvalid', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = t('login.errEmailInvalid');
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         this.cb.onSfx?.('ui_click');
         this.forgotEmailDraft = email;
         this.busy = true;
         sendBtn.disabled = true;
-        sendBtn.textContent = c.sending;
+        sendBtn.textContent = tExtra('login.sending');
+        this.setStatusExtra('login.sending', 'info');
         err.className = 'osrs-login-error';
-        err.textContent = c.sending;
+        err.textContent = this.getResolvedStatusMessage();
 
         try {
           const res = await fetch('/api/auth/forgot-password', {
@@ -1035,22 +998,21 @@ export class LoginScreen {
           sendBtn.disabled = false;
           sendBtn.textContent = t('login.sendResetCode');
           if (!res.ok || data.ok === false) {
+            this.setStatusRaw(data.error, 'login.errResetSend', 'err');
             err.className = 'osrs-login-error err';
-            err.textContent = data.error || 'Could not send reset email.';
+            err.textContent = this.getResolvedStatusMessage();
           } else {
-            this.statusMessage =
-              data.message || 'If that email is registered, a reset link and code have been sent.';
-            this.statusIsError = false;
-            this.statusIsSuccess = true;
+            this.setStatusExtra('login.resetSentFallback', 'ok');
             err.className = 'osrs-login-error ok';
-            err.textContent = this.statusMessage;
+            err.textContent = this.getResolvedStatusMessage();
           }
         } catch (ex) {
           this.busy = false;
           sendBtn.disabled = false;
           sendBtn.textContent = t('login.sendResetCode');
+          this.setStatusRaw(ex instanceof Error ? ex.message : undefined, 'login.errUnreachable', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = ex instanceof Error ? ex.message : 'Unable to reach server.';
+          err.textContent = this.getResolvedStatusMessage();
         }
       });
 
@@ -1062,12 +1024,12 @@ export class LoginScreen {
       const heading = document.createElement('div');
       heading.className = 'osrs-b12 osrs-shadow';
       heading.style.color = '#FFFF00';
-      heading.textContent = c.setNewPass;
+      heading.textContent = tExtra('login.setNewPass');
       box.appendChild(heading);
 
       const err = document.createElement('div');
       err.className = statusClass();
-      err.textContent = this.statusMessage;
+      err.textContent = resolvedStatus;
       box.appendChild(err);
 
       const form = document.createElement('form');
@@ -1094,7 +1056,7 @@ export class LoginScreen {
         emailInput.maxLength = 160;
         emailInput.placeholder = t('login.emailPh');
         emailInput.value = this.forgotEmailDraft;
-        form.appendChild(mkRow(c.emailLabel, emailInput));
+        form.appendChild(mkRow(tExtra('login.emailLabel'), emailInput));
 
         codeInput = document.createElement('input');
         codeInput.className = 'osrs-input';
@@ -1107,7 +1069,7 @@ export class LoginScreen {
         tokNotice.className = 'osrs-p11 osrs-shadow';
         tokNotice.style.color = '#00FF80';
         tokNotice.style.textAlign = 'center';
-        tokNotice.textContent = c.resetVerified;
+        tokNotice.textContent = tExtra('login.resetVerified');
         form.appendChild(tokNotice);
       }
 
@@ -1130,6 +1092,7 @@ export class LoginScreen {
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
+      btnRow.style.flexWrap = 'wrap';
       btnRow.style.justifyContent = 'center';
       btnRow.style.gap = '10px';
       btnRow.style.marginTop = '4px';
@@ -1137,24 +1100,24 @@ export class LoginScreen {
       const submitBtn = document.createElement('button');
       submitBtn.type = 'submit';
       submitBtn.className = 'osrs-stone-btn green';
-      submitBtn.style.width = '148px';
+      submitBtn.style.minWidth = '136px';
+      submitBtn.style.padding = '0 14px';
       submitBtn.style.height = '30px';
-      submitBtn.textContent = this.busy ? c.updating : t('login.confirmReset');
+      submitBtn.textContent = this.busy ? tExtra('login.updating') : t('login.confirmReset');
       submitBtn.disabled = this.busy;
 
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'osrs-stone-btn';
-      cancelBtn.style.width = '96px';
+      cancelBtn.style.minWidth = '92px';
+      cancelBtn.style.padding = '0 12px';
       cancelBtn.style.height = '30px';
       cancelBtn.textContent = t('login.back');
       cancelBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.clearResetTokenFromUrl();
         this.mode = 'login';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
@@ -1167,13 +1130,15 @@ export class LoginScreen {
         const newPassword = newPassInput.value;
         const confirm = confPassInput.value;
         if (newPassword.length < 4) {
+          this.setStatusT('login.errPassLen', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = t('login.errPassLen');
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         if (newPassword !== confirm) {
+          this.setStatusT('login.errPassMatch', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = t('login.errPassMatch');
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
 
@@ -1184,13 +1149,15 @@ export class LoginScreen {
           const email = (emailInput?.value ?? '').trim().toLowerCase();
           const code = (codeInput?.value ?? '').trim();
           if (!SIMPLE_EMAIL_RE.test(email)) {
+            this.setStatusT('login.errEmailInvalid', 'err');
             err.className = 'osrs-login-error err';
-            err.textContent = t('login.errEmailInvalid');
+            err.textContent = this.getResolvedStatusMessage();
             return;
           }
           if (code.length < 4) {
+            this.setStatusExtra('login.errResetCode', 'err');
             err.className = 'osrs-login-error err';
-            err.textContent = 'Please enter your reset code.';
+            err.textContent = this.getResolvedStatusMessage();
             return;
           }
           payload = { email, code, newPassword };
@@ -1199,9 +1166,10 @@ export class LoginScreen {
         this.cb.onSfx?.('ui_click');
         this.busy = true;
         submitBtn.disabled = true;
-        submitBtn.textContent = c.updating;
+        submitBtn.textContent = tExtra('login.updating');
+        this.setStatusExtra('login.updating', 'info');
         err.className = 'osrs-login-error';
-        err.textContent = c.updating;
+        err.textContent = this.getResolvedStatusMessage();
 
         try {
           const res = await fetch('/api/auth/reset-password', {
@@ -1218,22 +1186,22 @@ export class LoginScreen {
           if (!res.ok || data.ok === false) {
             submitBtn.disabled = false;
             submitBtn.textContent = t('login.confirmReset');
+            this.setStatusRaw(data.error, 'login.errResetInvalid', 'err');
             err.className = 'osrs-login-error err';
-            err.textContent = data.error || 'Reset link or code is invalid or expired.';
+            err.textContent = this.getResolvedStatusMessage();
             return;
           }
           this.clearResetTokenFromUrl();
           this.mode = 'login';
-          this.statusMessage = data.message || 'Password updated! You can now log in.';
-          this.statusIsError = false;
-          this.statusIsSuccess = true;
+          this.setStatusExtra('login.resetSuccess', 'ok');
           this.renderMode();
         } catch (ex) {
           this.busy = false;
           submitBtn.disabled = false;
           submitBtn.textContent = t('login.confirmReset');
+          this.setStatusRaw(ex instanceof Error ? ex.message : undefined, 'login.errUnreachable', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = ex instanceof Error ? ex.message : 'Unable to reach server.';
+          err.textContent = this.getResolvedStatusMessage();
         }
       });
 
@@ -1245,12 +1213,12 @@ export class LoginScreen {
       const heading = document.createElement('div');
       heading.className = 'osrs-b12 osrs-shadow';
       heading.style.color = '#FFFF00';
-      heading.textContent = c.creatingAccount;
+      heading.textContent = tExtra('login.creatingAccount');
       box.appendChild(heading);
 
       const err = document.createElement('div');
       err.className = statusClass();
-      err.textContent = this.statusMessage;
+      err.textContent = resolvedStatus;
       box.appendChild(err);
 
       const form = document.createElement('form');
@@ -1296,7 +1264,7 @@ export class LoginScreen {
       };
 
       form.appendChild(mkRow(`${t('login.username')}:`, userInput));
-      form.appendChild(mkRow(c.emailLabel, emailInput));
+      form.appendChild(mkRow(tExtra('login.emailLabel'), emailInput));
       form.appendChild(mkRow(`${t('login.password')}:`, passInput));
       form.appendChild(mkRow(`${t('login.confirmPassword')}:`, confirmInput));
 
@@ -1307,19 +1275,21 @@ export class LoginScreen {
       skipTutChk.type = 'checkbox';
       skipTutChk.id = 'osrs-register-skip-tutorial';
       skipTutChk.dataset.skipTutorialCheckbox = 'true';
-      skipTutRow.append(skipTutChk, document.createTextNode(c.skipTutorialLong));
+      skipTutRow.append(skipTutChk, document.createTextNode(tExtra('login.skipTutorialLong')));
       form.appendChild(skipTutRow);
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
+      btnRow.style.flexWrap = 'wrap';
       btnRow.style.justifyContent = 'center';
-      btnRow.style.gap = '12px';
+      btnRow.style.gap = '10px';
       btnRow.style.marginTop = '3px';
 
       const submitBtn = document.createElement('button');
       submitBtn.type = 'submit';
       submitBtn.className = 'osrs-stone-btn green';
-      submitBtn.style.width = '144px';
+      submitBtn.style.minWidth = '136px';
+      submitBtn.style.padding = '0 14px';
       submitBtn.style.height = '30px';
       submitBtn.textContent = this.busy ? t('login.creating') : t('login.createAccount');
       submitBtn.disabled = this.busy;
@@ -1327,15 +1297,14 @@ export class LoginScreen {
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'osrs-stone-btn';
-      cancelBtn.style.width = '96px';
+      cancelBtn.style.minWidth = '92px';
+      cancelBtn.style.padding = '0 12px';
       cancelBtn.style.height = '30px';
       cancelBtn.textContent = t('login.cancel');
       cancelBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.mode = 'landing';
-        this.statusMessage = '';
-        this.statusIsError = false;
-        this.statusIsSuccess = false;
+        this.clearStatus();
         this.renderMode();
       });
 
@@ -1352,23 +1321,27 @@ export class LoginScreen {
         const confirm = confirmInput.value;
 
         if (!/^[A-Za-z0-9 _-]{3,16}$/.test(username)) {
+          this.setStatusT('login.errUserLen', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = t('login.errUserLen');
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         if (!SIMPLE_EMAIL_RE.test(email)) {
+          this.setStatusT('login.errEmailInvalid', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = t('login.errEmailInvalid');
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         if (password.length < 4) {
+          this.setStatusT('login.errPassLen', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = t('login.errPassLen');
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
         if (password !== confirm) {
+          this.setStatusT('login.errPassMatch', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = t('login.errPassMatch');
+          err.textContent = this.getResolvedStatusMessage();
           return;
         }
 
@@ -1377,8 +1350,9 @@ export class LoginScreen {
         this.busy = true;
         submitBtn.disabled = true;
         submitBtn.textContent = t('login.creating');
+        this.setStatusT('login.creating', 'info');
         err.className = 'osrs-login-error';
-        err.textContent = t('login.creating');
+        err.textContent = this.getResolvedStatusMessage();
 
         try {
           const result = await this.cb.onRegister(username, password, skipTutorial, email);
@@ -1386,15 +1360,17 @@ export class LoginScreen {
             this.busy = false;
             submitBtn.disabled = false;
             submitBtn.textContent = t('login.createAccount');
+            this.setStatusRaw(result.error, 'login.errCreateAccount', 'err');
             err.className = 'osrs-login-error err';
-            err.textContent = result.error || 'Could not create account.';
+            err.textContent = this.getResolvedStatusMessage();
           }
         } catch (ex) {
           this.busy = false;
           submitBtn.disabled = false;
           submitBtn.textContent = t('login.createAccount');
+          this.setStatusRaw(ex instanceof Error ? ex.message : undefined, 'login.errUnreachable', 'err');
           err.className = 'osrs-login-error err';
-          err.textContent = ex instanceof Error ? ex.message : 'Unable to reach server.';
+          err.textContent = this.getResolvedStatusMessage();
         }
       });
 
@@ -1409,20 +1385,20 @@ export class LoginScreen {
   }
 
   private renderWelcomeCard(s: WelcomeAccountSummary): void {
-    const c = this.loginCopy();
     const card = document.createElement('div');
     card.className = 'osrs-welcome-card';
 
+    const locale = getLangMeta(getLang()).locale;
     const lastStr =
       s.lastLoginAt > 0
-        ? `${c.lastLogin} ${new Date(s.lastLoginAt).toLocaleString()}`
-        : c.brandNew;
+        ? `${tExtra('login.lastLogin')} ${new Date(s.lastLoginAt).toLocaleString(locale)}`
+        : tExtra('login.brandNew');
 
     const header = document.createElement('div');
     header.className = 'osrs-p12 osrs-shadow';
     header.style.color = '#FFFF00';
     header.style.textAlign = 'center';
-    header.appendChild(document.createTextNode(`${c.welcomeBack} `));
+    header.appendChild(document.createTextNode(`${tExtra('login.welcomeBack')} `));
     const nameStrong = document.createElement('strong');
     nameStrong.style.color = '#FFFFFF';
     nameStrong.textContent = s.displayName || s.username;
@@ -1438,7 +1414,7 @@ export class LoginScreen {
       [t('site.hs.combatLevel'), `${s.combatLevel}`, '#FF981F'],
       [t('site.hs.colTotalLevel'), `${s.totalLevel}`, '#FFFF00'],
       [t('wiki.quests.questPoints'), `${s.questPoints} / ${MAX_QUEST_POINTS}`, '#66CCFF'],
-      [t('site.hero.online'), `${formatNumber(s.onlineCount)} / 10,000`, '#00FF00'],
+      [t('site.hero.online'), `${formatNumber(s.onlineCount)} / ${formatNumber(10000)}`, '#00FF00'],
     ];
 
     for (const [lbl, val, col] of cells) {
@@ -1478,10 +1454,10 @@ export class LoginScreen {
             ? `<strong>Mensaje de la Semana:</strong> Domina las <strong>${QUESTS.length} Misiones (${MAX_QUEST_POINTS} PM)</strong>, <strong>${SPELLS.length} Hechizos</strong>, <strong>${PRAYERS.length} Oraciones</strong>, <strong>${MUSIC_TRACK_LIST.length} Pistas</strong> y jefes: <strong>TzTok-Jad</strong>, <strong>General Graardor</strong>, <strong>KBD</strong>, <strong>Giant Mole</strong> y <strong>Barrows</strong>.`
             : `<strong>Message of the Week:</strong> Master all <strong>${QUESTS.length} Quests (${MAX_QUEST_POINTS} QP)</strong>, <strong>${SPELLS.length} Spells</strong>, <strong>${PRAYERS.length} Prayers</strong>, <strong>${MUSIC_TRACK_LIST.length} Music Tracks</strong>, <strong>13 Weapon Special Attacks</strong> (Godswords, Dragon Claws, Dark Bow, Whip) &amp; endgame bosses: <strong>TzTok-Jad</strong>, <strong>General Graardor (God Wars)</strong>, <strong>Slayer Tower</strong>, <strong>KBD</strong>, <strong>Giant Mole</strong> &amp; <strong>Barrows</strong>!`;
     scroll.innerHTML = `
-      <div style="font-weight:700;color:#7a0000;margin-bottom:3px;text-align:center">${escapeHtml(c.guideHeading)}</div>
+      <div style="font-weight:700;color:#7a0000;margin-bottom:3px;text-align:center">${escapeHtml(tExtra('login.guideHeading'))}</div>
       <div style="margin-bottom:4px">${tutMsg}</div>
       <div style="color:#3d2b15">
-        <strong>${escapeHtml(c.controlsLabel)}</strong> ${escapeHtml(c.controlsBody)}
+        <strong>${escapeHtml(tExtra('login.controlsLabel'))}</strong> ${escapeHtml(tExtra('login.controlsBody'))}
       </div>
     `;
     card.appendChild(scroll);

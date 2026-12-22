@@ -68,6 +68,8 @@ export type RefreshTokenRotateResult =
       status: number;
       error: string;
       reuseDetected?: boolean;
+      unauthenticated?: boolean;
+      reason?: string;
     };
 
 interface PendingTotpSetup {
@@ -441,7 +443,13 @@ export class AuthService {
     }
 
     if (row.revoked_at !== null || row.expires_at <= now) {
-      return { ok: false, status: 401, error: 'Session expired. Please sign in again.' };
+      return {
+        ok: false,
+        status: 200,
+        unauthenticated: true,
+        reason: row.revoked_at !== null ? 'session_revoked' : 'session_expired',
+        error: 'Session expired. Please sign in again.',
+      };
     }
 
     const account = this.db.getAccountById(row.account_id);
@@ -449,14 +457,13 @@ export class AuthService {
       this.db.revokeRefreshTokenFamily(row.family_id, now);
       return { ok: false, status: 401, error: 'Account not found.' };
     }
-    if (account.banned === 1) {
+    const banErr = this.getActiveBanMessage(account, now);
+    if (banErr) {
       this.db.revokeAllRefreshTokensForAccount(account.id, now);
       return {
         ok: false,
         status: 403,
-        error: account.ban_reason
-          ? `This account has been banned: ${account.ban_reason}`
-          : 'This account has been banned.',
+        error: banErr,
       };
     }
 
@@ -527,6 +534,42 @@ export class AuthService {
     this.db.revokeAllRefreshTokensForAccount(accountId, Date.now());
   }
 
+  private formatBanRemaining(ms: number): string {
+    const totalMins = Math.max(1, Math.ceil(ms / 60_000));
+    const days = Math.floor(totalMins / 1440);
+    const hrs = Math.floor((totalMins % 1440) / 60);
+    const mins = totalMins % 60;
+    const parts: string[] = [];
+    if (days > 0) parts.push(`${days}d`);
+    if (hrs > 0) parts.push(`${hrs}h`);
+    if (mins > 0 || parts.length === 0) parts.push(`${mins}m`);
+    return parts.join(' ');
+  }
+
+  /**
+   * Checks whether an account is currently banned. Automatically unbans expired temp-bans!
+   */
+  private getActiveBanMessage(account: AccountRow, now: number): string | null {
+    if (account.banned !== 1) return null;
+    const until = account.banned_until ?? 0;
+    if (until > 0) {
+      if (now >= until) {
+        this.db.setAccountBan(account.id, false, null);
+        account.banned = 0;
+        account.ban_reason = null;
+        account.banned_until = 0;
+        return null;
+      }
+      const rem = this.formatBanRemaining(until - now);
+      return account.ban_reason
+        ? `This account is temporarily banned (${rem} remaining): ${account.ban_reason}`
+        : `This account is temporarily banned (${rem} remaining).`;
+    }
+    return account.ban_reason
+      ? `This account has been banned: ${account.ban_reason}`
+      : 'This account has been banned.';
+  }
+
   /**
    * Verifies `Authorization: Bearer <token>` and returns the fresh SQLite AccountRow
    * (strictly rejecting expired, revoked, ephemeral, or banned accounts!).
@@ -543,7 +586,7 @@ export class AuthService {
       return null;
     }
     const account = this.db.getAccountById(sess.accountId);
-    if (!account || account.banned === 1) {
+    if (!account || this.getActiveBanMessage(account, Date.now()) !== null) {
       this.apiSessions.delete(rawToken);
       return null;
     }
@@ -693,14 +736,13 @@ export class AuthService {
         this.twoFaChallenges.delete(chKey);
         return { ok: false, status: 401, error: 'Account not found.' };
       }
-      if (account.banned === 1) {
+      const chBanErr = this.getActiveBanMessage(account, now);
+      if (chBanErr) {
         this.twoFaChallenges.delete(chKey);
         return {
           ok: false,
           status: 403,
-          error: account.ban_reason
-            ? `This account has been banned: ${account.ban_reason}`
-            : 'This account has been banned.',
+          error: chBanErr,
         };
       }
 
@@ -782,13 +824,12 @@ export class AuthService {
       return { ok: false, status: 401, error: 'Invalid username or password.' };
     }
 
-    if (account.banned === 1) {
+    const banCheckErr = this.getActiveBanMessage(account, now);
+    if (banCheckErr) {
       return {
         ok: false,
         status: 403,
-        error: account.ban_reason
-          ? `This account has been banned: ${account.ban_reason}`
-          : 'This account has been banned.',
+        error: banCheckErr,
       };
     }
 
@@ -872,11 +913,10 @@ export class AuthService {
     }
 
     const account = this.db.getAccountByEmail(eCheck.email);
-    if (!account || account.banned === 1 || !account.email) {
+    const now = Date.now();
+    if (!account || this.getActiveBanMessage(account, now) !== null || !account.email) {
       return { ok: true, status: 200, message: genericMsg };
     }
-
-    const now = Date.now();
     this.db.invalidatePasswordResetsForAccount(account.id, now);
 
     const resetToken = randomBytes(32).toString('hex');
@@ -951,13 +991,12 @@ export class AuthService {
     if (!account) {
       return { ok: false, status: 400, error: 'Account not found.' };
     }
-    if (account.banned === 1) {
+    const banCheckErr = this.getActiveBanMessage(account, now);
+    if (banCheckErr) {
       return {
         ok: false,
         status: 403,
-        error: account.ban_reason
-          ? `This account has been banned: ${account.ban_reason}`
-          : 'This account has been banned.',
+        error: banCheckErr,
       };
     }
 

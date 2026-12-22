@@ -594,12 +594,108 @@ export function buildTerrainChunkSlice(job: TerrainChunkJob): TerrainChunkResult
     }
   };
 
+  // Smooth 4x4 Gaussian-weighted per-corner water color + murkiness sampler (strictly inside pad=2 -> zero chunk seams!).
+  // Eliminates jagged 1-tile stair-stepped WATER_RIVER <-> WATER_OCEAN <-> SWAMP_WATER jumps at river estuaries!
+  const waterCornerCache = new Float32Array((spanX + 1) * (spanZ + 1) * 4);
+  const waterCornerReady = new Uint8Array((spanX + 1) * (spanZ + 1));
+  const cNW: [number, number, number, number] = [0, 0, 0, 0];
+  const cNE: [number, number, number, number] = [0, 0, 0, 0];
+  const cSW: [number, number, number, number] = [0, 0, 0, 0];
+  const cSE: [number, number, number, number] = [0, 0, 0, 0];
+
+  const sampleWaterCorner = (
+    vx: number,
+    vz: number,
+    fbCol: readonly [number, number, number],
+    fbMurky: number,
+    out: [number, number, number, number]
+  ) => {
+    const lx = vx - minX;
+    const lz = vz - minZ;
+    const cIdx = lz * cornerStride + lx;
+    const o4 = cIdx * 4;
+    if (waterCornerReady[cIdx] !== 0) {
+      out[0] = waterCornerCache[o4];
+      out[1] = waterCornerCache[o4 + 1];
+      out[2] = waterCornerCache[o4 + 2];
+      out[3] = waterCornerCache[o4 + 3];
+      return;
+    }
+
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    let mSum = 0;
+    let wSum = 0;
+
+    for (let dz = -2; dz <= 1; dz++) {
+      const tz = vz + dz;
+      const wz = dz === -1 || dz === 0 ? 2 : 1;
+      for (let dx = -2; dx <= 1; dx++) {
+        const tx = vx + dx;
+        const wx = dx === -1 || dx === 0 ? 2 : 1;
+        const w = wx * wz;
+        if (tx < 0 || tz < 0 || tx >= worldSize || tz >= worldSize) {
+          const oceanCol = OVERLAY_LINEAR.get(TileOverlay.WATER_OCEAN) ?? DEFAULT_WATER_LIN;
+          rSum += oceanCol[0] * w;
+          gSum += oceanCol[1] * w;
+          bSum += oceanCol[2] * w;
+          wSum += w;
+          continue;
+        }
+        const nsi = tileIdx(tx, tz);
+        const nov = overlays[nsi] as TileOverlayId;
+        const isBridge = Boolean(bridgeTiles && bridgeTiles[nsi] !== 0);
+        const isW = isBridge || isWaterOverlay(nov) || (collision[nsi] & CollisionFlag.WATER) !== 0;
+        if (!isW) continue;
+        const effOv = isWaterOverlay(nov) ? nov : TileOverlay.WATER_RIVER;
+        const nTone = waterTone ? waterTone[nsi] : 0;
+        const nSewer = nTone === 2 && effOv !== TileOverlay.WATER_OCEAN;
+        const nSwamp =
+          effOv === TileOverlay.SWAMP_WATER ||
+          (nTone === 1 && effOv !== TileOverlay.WATER_OCEAN && effOv !== TileOverlay.WATER_RIVER);
+        const nCol = nSewer
+          ? SEWER_WATER_LIN
+          : nSwamp
+            ? SWAMP_WATER_LIN
+            : (OVERLAY_LINEAR.get(effOv) ?? DEFAULT_WATER_LIN);
+        rSum += nCol[0] * w;
+        gSum += nCol[1] * w;
+        bSum += nCol[2] * w;
+        mSum += (nSwamp || nSewer ? 1.0 : 0.0) * w;
+        wSum += w;
+      }
+    }
+
+    if (wSum > 0) {
+      const inv = 1 / wSum;
+      const j = 1 + tileJitter(vx, vz) * 0.025;
+      out[0] = Math.min(1, rSum * inv * j);
+      out[1] = Math.min(1, gSum * inv * j);
+      out[2] = Math.min(1, bSum * inv * j);
+      out[3] = mSum * inv;
+    } else {
+      out[0] = fbCol[0];
+      out[1] = fbCol[1];
+      out[2] = fbCol[2];
+      out[3] = fbMurky;
+    }
+
+    waterCornerCache[o4] = out[0];
+    waterCornerCache[o4 + 1] = out[1];
+    waterCornerCache[o4 + 2] = out[2];
+    waterCornerCache[o4 + 3] = out[3];
+    waterCornerReady[cIdx] = 1;
+  };
+
   const pushWaterQuad = (tx: number, tz: number, si: number, ov: TileOverlayId) => {
     const tone = waterTone ? waterTone[si] : 0;
-    const isSewer = tone === 2;
-    const isSwamp = tone === 1 || ov === TileOverlay.SWAMP_WATER;
-    const murky = isSwamp || isSewer ? 1.0 : 0.0;
-    const wCol = isSewer
+    const isSewer = tone === 2 && ov !== TileOverlay.WATER_OCEAN;
+    const isSwamp =
+      ov === TileOverlay.SWAMP_WATER ||
+      (tone === 1 && ov !== TileOverlay.WATER_OCEAN && ov !== TileOverlay.WATER_RIVER);
+    const fbMurky = isSwamp || isSewer ? 1.0 : 0.0;
+    const fbCol = isSewer
       ? SEWER_WATER_LIN
       : isSwamp
         ? SWAMP_WATER_LIN
@@ -614,15 +710,15 @@ export function buildTerrainChunkSlice(job: TerrainChunkJob): TerrainChunkResult
     const ySW = waterVertexY ? waterVertexY[r1] : -0.18;
     const ySE = waterVertexY ? waterVertexY[r1 + 1] : -0.18;
 
-    const j = 1 + tileJitter(tx, tz) * 0.035;
-    const r = Math.min(1, wCol[0] * j);
-    const g = Math.min(1, wCol[1] * j);
-    const b = Math.min(1, wCol[2] * j);
-
     const sNW = isDryCorner(tx, tz);
     const sNE = isDryCorner(tx + 1, tz);
     const sSW = isDryCorner(tx, tz + 1);
     const sSE = isDryCorner(tx + 1, tz + 1);
+
+    sampleWaterCorner(tx, tz, fbCol, fbMurky, cNW);
+    sampleWaterCorner(tx + 1, tz, fbCol, fbMurky, cNE);
+    sampleWaterCorner(tx, tz + 1, fbCol, fbMurky, cSW);
+    sampleWaterCorner(tx + 1, tz + 1, fbCol, fbMurky, cSE);
 
     const x0 = tx;
     const x1 = tx + 1;
@@ -632,12 +728,13 @@ export function buildTerrainChunkSlice(job: TerrainChunkJob): TerrainChunkResult
     const wRealm = ov === TileOverlay.WATER_OCEAN ? -1 : tileRealmId[si];
     const wb = getWaterBucket(wRealm);
     wb.pos.push(x0, yNW, z0, x0, ySW, z1, x1, yNE, z0);
-    wb.norm.push(sNW, 1, murky, sSW, 1, murky, sNE, 1, murky);
+    wb.norm.push(sNW, 1, cNW[3], sSW, 1, cSW[3], sNE, 1, cNE[3]);
     wb.uv.push(x0, z0, x0, z1, x1, z0);
+    wb.col.push(cNW[0], cNW[1], cNW[2], 1, cSW[0], cSW[1], cSW[2], 1, cNE[0], cNE[1], cNE[2], 1);
     wb.pos.push(x1, yNE, z0, x0, ySW, z1, x1, ySE, z1);
-    wb.norm.push(sNE, 1, murky, sSW, 1, murky, sSE, 1, murky);
+    wb.norm.push(sNE, 1, cNE[3], sSW, 1, cSW[3], sSE, 1, cSE[3]);
     wb.uv.push(x1, z0, x0, z1, x1, z1);
-    for (let i = 0; i < 6; i++) wb.col.push(r, g, b, 1);
+    wb.col.push(cNE[0], cNE[1], cNE[2], 1, cSW[0], cSW[1], cSW[2], 1, cSE[0], cSE[1], cSE[2], 1);
   };
 
   for (let tz = minZ; tz < maxZ; tz++) {

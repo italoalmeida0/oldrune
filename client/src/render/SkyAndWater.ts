@@ -48,23 +48,25 @@ export interface BiomeAtmosphere {
 }
 
 export function resolveBiomeAtmosphere(biome: string, zoneId: string, classicBlack: boolean): BiomeAtmosphere {
+  const base = resolveBaseBiomeAtmosphere(biome, zoneId);
   if (classicBlack) {
+    // Classic 2007 Black Skybox: pitch-black sky & far-edge void while keeping near overworld terrain,
+    // water, buildings & characters 100% warmly sunlit (NEVER flip isUnderground=true on surface realms!).
     return {
+      ...base,
       zenithHex: '#000000',
       midSkyHex: '#000000',
       horizonHex: '#000000',
       fogHex: '#000000',
-      fogStart: 30,
-      fogEnd: 62,
-      sunColor: '#FFF5E0',
-      sunIntensity: 1.55,
-      hemiSky: '#C4D6E8',
-      hemiGround: '#5A5244',
-      hemiIntensity: 0.72,
+      fogStart: base.isUnderground ? base.fogStart : 52,
+      fogEnd: base.isUnderground ? base.fogEnd : 84,
       cloudOpacity: 0.0,
-      isUnderground: true,
     };
   }
+  return base;
+}
+
+function resolveBaseBiomeAtmosphere(biome: string, zoneId: string): BiomeAtmosphere {
 
   if (zoneId === 'asgarnian_ice_dungeon') {
     return {
@@ -749,7 +751,7 @@ export class HdosSkyDome {
   private readonly vecScratch = new Float32Array(4);
 
   constructor() {
-    this.geometry = new SphereGeometry({ radius: 350, widthSegments: 24, heightSegments: 16 });
+    this.geometry = new SphereGeometry({ radius: 1180, widthSegments: 24, heightSegments: 16 });
     this.material = new FlatMaterial({
       label: 'HDOS_SkyDomeMat',
       doubleSided: true,
@@ -822,6 +824,7 @@ export const hdosWaterBit: ShaderBit = {
     material: {
       sunDir: 'vec4<f32>',
       skyColor: 'vec4<f32>',
+      dhFocus: 'vec4<f32>', // [focusX, focusZ, dhActive (0|1), 0]
       elapsedTime: 'f32',
     },
   },
@@ -850,16 +853,26 @@ fn waterWaveHeight(p: vec2<f32>, t: f32) -> f32 {
     },
     fragment: {
       material: /* wgsl */ `{
+  var dhFade = 1.0;
+  if (material.dhFocus.z > 0.5) {
+    let dhDist = length(input.vPosition.xz - material.dhFocus.xy);
+    dhFade = 1.0 - smoothstep(76.0, 88.0, dhDist);
+    if (dhFade <= 0.01) { discard; }
+  }
   let p = input.vPosition.xz;
   let t = material.elapsedTime;
+  let camVec = camera.uCameraPosition.xyz - input.vPosition;
+  let camDist = length(camVec);
+  let V = camVec / max(camDist, 0.0001);
+  // Distance MIP attenuation prevents high-frequency wave/caustic zebra moire banding on coastal ocean!
+  let detailMip = 1.0 - smoothstep(26.0, 74.0, camDist) * 0.84;
   let eps = 0.085;
   let hC = waterWaveHeight(p, t);
   let hX = waterWaveHeight(p + vec2<f32>(eps, 0.0), t);
   let hZ = waterWaveHeight(p + vec2<f32>(0.0, eps), t);
   let murky = input.vMurky;
-  let rippleStrength = mix(0.42, 0.24, murky);
+  let rippleStrength = mix(0.42, 0.24, murky) * detailMip;
   let N = normalize(vec3<f32>((hC - hX) * rippleStrength, 1.0, (hC - hZ) * rippleStrength));
-  let V = normalize(camera.uCameraPosition.xyz - input.vPosition);
   let L = normalize(material.sunDir.xyz);
   // Dedicated shallower glint vector + steep-pitch attenuation prevents high-angle aerial mirror-white glare! (#685)
   let Lglint = normalize(vec3<f32>(-0.62, 0.44, -0.65));
@@ -874,7 +887,7 @@ fn waterWaveHeight(p: vec2<f32>, t: f32) -> f32 {
   baseWater *= waveShade;
   let c1 = sin(dot(p, vec2<f32>(3.4, 2.15)) + t * 1.9 + hC * 1.5);
   let c2 = sin(dot(p, vec2<f32>(-2.55, 4.1)) - t * 1.55);
-  let caustic = pow(max(0.0, c1 * c2), 2.0);
+  let caustic = pow(max(0.0, c1 * c2), 2.0) * detailMip;
   baseWater += albedo * vec3<f32>(0.20, 0.34, 0.38) * caustic * (0.24 + shore * 0.30) * (1.0 - murky * 0.55);
   // Clamp swamp/sewer reflection <= 0.10 & clear water <= 0.32 so high-pitch views NEVER wash ponds white!
   let skyReflect = decodeColor(max(material.skyColor.rgb, vec3<f32>(0.0))) * 0.52;
@@ -884,7 +897,7 @@ fn waterWaveHeight(p: vec2<f32>, t: f32) -> f32 {
   // Subtle crisp sunlit sparkles capped cleanly below bloom threshold (zero blinding white snow-pond glare!)
   let steepFade = 1.0 - smoothstep(0.64, 0.92, V.y) * 0.74;
   let rawSpec = pow(max(dot(N, H), 0.0), 190.0) * 0.52 + pow(max(dot(N, H), 0.0), 64.0) * 0.04;
-  let spec = min(rawSpec * steepFade * (1.0 - murky * 0.85), 0.36);
+  let spec = min(rawSpec * steepFade * (1.0 - murky * 0.85) * (0.35 + 0.65 * detailMip), 0.36);
   waterCol += vec3<f32>(0.98, 0.95, 0.86) * spec;
   let foamWave = sin(dot(p, vec2<f32>(3.5, 2.6)) + t * 2.9) * 0.065;
   let shoreBand = smoothstep(0.68, 0.88, shore + foamWave) * (1.0 - smoothstep(0.93, 0.995, shore));
@@ -892,7 +905,7 @@ fn waterWaveHeight(p: vec2<f32>, t: f32) -> f32 {
   waterCol = mix(waterCol, mix(vec3<f32>(0.84, 0.94, 0.98), vec3<f32>(0.42, 0.58, 0.52), murky), foam);
   let shoreFade = 1.0 - smoothstep(0.86, 0.995, shore) * 0.32;
   albedo = waterCol;
-  alpha = mix(mix(0.85, 0.92, murky), 0.96, fresnel + foam * 0.32) * shoreFade;
+  alpha = mix(mix(0.85, 0.92, murky), 0.96, fresnel + foam * 0.32) * shoreFade * dhFade;
 }`,
     },
   },
@@ -921,16 +934,25 @@ float waterWaveHeight(vec2 p, float t) {
     },
     fragment: {
       material: /* glsl */ `{
+  float dhFade = 1.0;
+  if (material.dhFocus.z > 0.5) {
+    float dhDist = length(vPosition.xz - material.dhFocus.xy);
+    dhFade = 1.0 - smoothstep(76.0, 88.0, dhDist);
+    if (dhFade <= 0.01) { discard; }
+  }
   vec2 p = vPosition.xz;
   float t = material.elapsedTime;
+  vec3 camVec = uCameraPosition.xyz - vPosition;
+  float camDist = length(camVec);
+  vec3 V = camVec / max(camDist, 0.0001);
+  float detailMip = 1.0 - smoothstep(26.0, 74.0, camDist) * 0.84;
   float eps = 0.085;
   float hC = waterWaveHeight(p, t);
   float hX = waterWaveHeight(p + vec2(eps, 0.0), t);
   float hZ = waterWaveHeight(p + vec2(0.0, eps), t);
   float murky = vMurky;
-  float rippleStrength = mix(0.42, 0.24, murky);
+  float rippleStrength = mix(0.42, 0.24, murky) * detailMip;
   vec3 N = normalize(vec3((hC - hX) * rippleStrength, 1.0, (hC - hZ) * rippleStrength));
-  vec3 V = normalize(uCameraPosition.xyz - vPosition);
   vec3 L = normalize(material.sunDir.xyz);
   vec3 Lglint = normalize(vec3(-0.62, 0.44, -0.65));
   vec3 H = normalize(Lglint + V);
@@ -943,7 +965,7 @@ float waterWaveHeight(vec2 p, float t) {
   baseWater *= waveShade;
   float c1 = sin(dot(p, vec2(3.4, 2.15)) + t * 1.9 + hC * 1.5);
   float c2 = sin(dot(p, vec2(-2.55, 4.1)) - t * 1.55);
-  float caustic = pow(max(0.0, c1 * c2), 2.0);
+  float caustic = pow(max(0.0, c1 * c2), 2.0) * detailMip;
   baseWater += albedo * vec3(0.20, 0.34, 0.38) * caustic * (0.24 + shore * 0.30) * (1.0 - murky * 0.55);
   vec3 skyReflect = decodeColor(max(material.skyColor.rgb, vec3(0.0))) * 0.52;
   float maxReflect = mix(0.32, 0.10, murky);
@@ -951,7 +973,7 @@ float waterWaveHeight(vec2 p, float t) {
   vec3 waterCol = mix(baseWater, skyReflect, reflectAmt);
   float steepFade = 1.0 - smoothstep(0.64, 0.92, V.y) * 0.74;
   float rawSpec = pow(max(dot(N, H), 0.0), 190.0) * 0.52 + pow(max(dot(N, H), 0.0), 64.0) * 0.04;
-  float spec = min(rawSpec * steepFade * (1.0 - murky * 0.85), 0.36);
+  float spec = min(rawSpec * steepFade * (1.0 - murky * 0.85) * (0.35 + 0.65 * detailMip), 0.36);
   waterCol += vec3(0.98, 0.95, 0.86) * spec;
   float foamWave = sin(dot(p, vec2(3.5, 2.6)) + t * 2.9) * 0.065;
   float shoreBand = smoothstep(0.68, 0.88, shore + foamWave) * (1.0 - smoothstep(0.93, 0.995, shore));
@@ -959,7 +981,7 @@ float waterWaveHeight(vec2 p, float t) {
   waterCol = mix(waterCol, mix(vec3(0.84, 0.94, 0.98), vec3(0.42, 0.58, 0.52), murky), foam);
   float shoreFade = 1.0 - smoothstep(0.86, 0.995, shore) * 0.32;
   albedo = waterCol;
-  alpha = mix(mix(0.85, 0.92, murky), 0.96, fresnel + foam * 0.32) * shoreFade;
+  alpha = mix(mix(0.85, 0.92, murky), 0.96, fresnel + foam * 0.32) * shoreFade * dhFade;
 }`,
     },
   },
@@ -1047,6 +1069,7 @@ export const classicWaterBit: ShaderBit = {
 export interface HdosWaterShaderHandle {
   material: FlatMaterial;
   setAtmosphere: (skyRgb: readonly [number, number, number]) => void;
+  setDistantHorizonsFocus: (fx: number, fz: number, active: boolean) => void;
   setTime: (t: number) => void;
   dispose: () => void;
 }
@@ -1064,6 +1087,8 @@ export function createHdosWaterShaderMaterial(): HdosWaterShaderHandle {
   const sunLen = Math.hypot(-42, 68, -36);
   material.data.sunDir = [-42 / sunLen, 68 / sunLen, -36 / sunLen, 0];
   material.data.skyColor = [0.62, 0.816, 0.961, 1];
+  const dhFocusBuf = new Float32Array([450, 823, 0, 0]);
+  material.data.dhFocus = dhFocusBuf;
   material.data.elapsedTime = 0;
 
   const scratch = new Float32Array(4);
@@ -1075,6 +1100,12 @@ export function createHdosWaterShaderMaterial(): HdosWaterShaderHandle {
       scratch[2] = skyRgb[2];
       scratch[3] = 1;
       material.data.skyColor = scratch;
+    },
+    setDistantHorizonsFocus(fx, fz, active) {
+      dhFocusBuf[0] = fx;
+      dhFocusBuf[1] = fz;
+      dhFocusBuf[2] = active ? 1 : 0;
+      material.data.dhFocus = dhFocusBuf;
     },
     setTime(t: number) {
       material.data.elapsedTime = t;
@@ -1343,12 +1374,26 @@ function buildSubdividedXZGrid(
   return new Geometry3D({ positions, normals, uvs, colors, indices, quantizeNormals: false });
 }
 
+export interface HorizonSkirtCullEntry {
+  mesh: Mesh3D;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 export function createEndlessHorizonSkirt(
   worldSize: number,
   waterMaterial: BaseMaterial3D
-): { group: Container3D; oceanMeshes: Mesh3D[]; dispose: () => void } {
+): {
+  group: Container3D;
+  oceanMeshes: Mesh3D[];
+  cullEntries: HorizonSkirtCullEntry[];
+  dispose: () => void;
+} {
   const group = new Container3D({ label: 'HDOS_HorizonSkirt' });
   const oceanMeshes: Mesh3D[] = [];
+  const cullEntries: HorizonSkirtCullEntry[] = [];
 
   const pad = 340;
   const oceanY = -0.18;
@@ -1384,6 +1429,13 @@ export function createEndlessHorizonSkirt(
     m.position.set(sx + sw * 0.5, oceanY, sz + sd * 0.5);
     group.addChild(m);
     oceanMeshes.push(m);
+    cullEntries.push({
+      mesh: m,
+      minX: sx,
+      maxX: sx + sw,
+      minZ: sz,
+      maxZ: sz + sd,
+    });
   }
 
   // Rolling distant northern mountain silhouette ridge along z < 0
@@ -1421,10 +1473,18 @@ export function createEndlessHorizonSkirt(
   });
   ridgeMesh.position.set(worldSize * 0.5, 0, -24);
   group.addChild(ridgeMesh);
+  cullEntries.push({
+    mesh: ridgeMesh,
+    minX: -90,
+    maxX: worldSize + 90,
+    minZ: -48,
+    maxZ: 0,
+  });
 
   return {
     group,
     oceanMeshes,
+    cullEntries,
     dispose() {
       for (const m of oceanMeshes) m.destroy({ geometry: true });
       ridgeMesh.destroy({ geometry: true, material: true });

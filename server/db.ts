@@ -35,6 +35,7 @@ import type { PrayerId } from '../shared/prayers.js';
 import type { SpellId } from '../shared/spells.js';
 import {
   AccountRow,
+  AdminAuditLogRow,
   DEFAULT_PLAYER_SETTINGS,
   DirtyFlag,
   GameDatabase,
@@ -151,6 +152,7 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
       is_admin          INTEGER NOT NULL DEFAULT 0,
       banned            INTEGER NOT NULL DEFAULT 0,
       ban_reason        TEXT DEFAULT NULL,
+      banned_until      INTEGER NOT NULL DEFAULT 0,
       muted_until       INTEGER NOT NULL DEFAULT 0
     );
 
@@ -293,6 +295,16 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
       volume_24h   INTEGER NOT NULL DEFAULT 0,
       updated_at   INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at      INTEGER NOT NULL,
+      admin_username  TEXT NOT NULL,
+      action          TEXT NOT NULL,
+      target          TEXT NOT NULL DEFAULT '',
+      details         TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log(created_at DESC);
   `);
 
   // Safe idempotent migrations for existing SQLite DBs (preserves real accounts like vitu & italo 100% intact!)
@@ -320,6 +332,9 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
   }
   if (!accountCols.includes('ban_reason')) {
     sqlite.exec(`ALTER TABLE accounts ADD COLUMN ban_reason TEXT DEFAULT NULL`);
+  }
+  if (!accountCols.includes('banned_until')) {
+    sqlite.exec(`ALTER TABLE accounts ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0`);
   }
   if (!accountCols.includes('muted_until')) {
     sqlite.exec(`ALTER TABLE accounts ADD COLUMN muted_until INTEGER NOT NULL DEFAULT 0`);
@@ -368,7 +383,7 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
   seedGuidesTx();
 
   // Prepared statements
-  const ACCOUNT_SELECT_COLS = `id, username, display_name, password_hash, created_at, last_login_at, rights, email, totp_secret, totp_enabled, totp_backup_codes, is_admin, banned, ban_reason, muted_until`;
+  const ACCOUNT_SELECT_COLS = `id, username, display_name, password_hash, created_at, last_login_at, rights, email, totp_secret, totp_enabled, totp_backup_codes, is_admin, banned, ban_reason, banned_until, muted_until`;
   const stmtGetAccByName = sqlite.prepare<AccountRow, [string]>(
     `SELECT ${ACCOUNT_SELECT_COLS} FROM accounts WHERE username = ? COLLATE NOCASE`
   );
@@ -398,7 +413,10 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
     `UPDATE accounts SET is_admin = ?, rights = ? WHERE id = ?`
   );
   const stmtSetBan = sqlite.prepare(
-    `UPDATE accounts SET banned = ?, ban_reason = ? WHERE id = ?`
+    `UPDATE accounts SET banned = ?, ban_reason = ?, banned_until = 0 WHERE id = ?`
+  );
+  const stmtSetTempBan = sqlite.prepare(
+    `UPDATE accounts SET banned = 1, ban_reason = ?, banned_until = ? WHERE id = ?`
   );
   const stmtSetMutedUntil = sqlite.prepare(
     `UPDATE accounts SET muted_until = ? WHERE id = ?`
@@ -468,6 +486,47 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
   );
   const stmtPruneExpiredRefresh = sqlite.prepare(
     `DELETE FROM refresh_tokens WHERE expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at < ?)`
+  );
+  const stmtSearchAccountsAll = sqlite.prepare<AccountRow, [number]>(
+    `SELECT * FROM accounts ORDER BY is_admin DESC, id ASC LIMIT ?`
+  );
+  const stmtSearchAccountsLike = sqlite.prepare<AccountRow, [string, string, number]>(
+    `SELECT * FROM accounts
+     WHERE username LIKE ? COLLATE NOCASE OR display_name LIKE ? COLLATE NOCASE
+     ORDER BY is_admin DESC, id ASC
+     LIMIT ?`
+  );
+  const stmtUpdateBankMeta = sqlite.prepare(
+    `UPDATE player_state SET bank_settings_json = ? WHERE account_id = ?`
+  );
+  const stmtUpdateOfflineHpPrayer = sqlite.prepare(
+    `UPDATE player_state SET current_hp = ?, current_prayer = ? WHERE account_id = ?`
+  );
+  const stmtUpdateOfflineTutorial = sqlite.prepare(
+    `UPDATE player_state SET tutorial_step = ?, makeover_done = ? WHERE account_id = ?`
+  );
+  const stmtUpdateOfflineTutorialAndPos = sqlite.prepare(
+    `UPDATE player_state SET tutorial_step = ?, makeover_done = ?, plane = ?, x = ?, z = ? WHERE account_id = ?`
+  );
+  const stmtInsertAuditLog = sqlite.prepare(
+    `INSERT INTO admin_audit_log (created_at, admin_username, action, target, details)
+     VALUES (?, ?, ?, ?, ?)`
+  );
+  const stmtQueryAuditLogAll = sqlite.prepare<AdminAuditLogRow, [number]>(
+    `SELECT id, created_at, admin_username, action, target, details
+     FROM admin_audit_log
+     ORDER BY created_at DESC, id DESC
+     LIMIT ?`
+  );
+  const stmtQueryAuditLogFiltered = sqlite.prepare<AdminAuditLogRow, [string, string, string, string, number]>(
+    `SELECT id, created_at, admin_username, action, target, details
+     FROM admin_audit_log
+     WHERE admin_username LIKE ? COLLATE NOCASE
+        OR action LIKE ? COLLATE NOCASE
+        OR target LIKE ? COLLATE NOCASE
+        OR details LIKE ? COLLATE NOCASE
+     ORDER BY created_at DESC, id DESC
+     LIMIT ?`
   );
   const rotateRefreshTokenTx = sqlite.transaction(
     (
@@ -940,6 +999,14 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
       stmtSetBan.run(banned ? 1 : 0, banned ? (reason ?? 'Banned by an administrator.') : null, accountId);
     },
 
+    setAccountTempBan(accountId: number, bannedUntil: number, reason: string | null = null): void {
+      stmtSetTempBan.run(
+        reason ?? 'Temporarily banned by an administrator.',
+        Math.max(0, Math.floor(bannedUntil)),
+        accountId
+      );
+    },
+
     setAccountMutedUntil(accountId: number, mutedUntil: number): void {
       stmtSetMutedUntil.run(Math.max(0, Math.floor(mutedUntil)), accountId);
     },
@@ -1245,6 +1312,155 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
     savePlayersBatch(players: readonly ServerPlayer[], currentTick = 0): void {
       if (players.length === 0) return;
       savePlayersBatchTx(players, currentTick);
+    },
+
+    searchAccounts(query: string, limit = 50): AccountRow[] {
+      const clampedLimit = Math.max(1, Math.min(200, Math.floor(limit || 50)));
+      const q = (query ?? '').trim();
+      if (!q) {
+        return stmtSearchAccountsAll.all(clampedLimit);
+      }
+      const pat = `%${q}%`;
+      return stmtSearchAccountsLike.all(pat, pat, clampedLimit);
+    },
+
+    replaceOfflineInventory(accountId: number, inventory: (ItemStack | null)[]): void {
+      const tx = sqlite.transaction(() => {
+        stmtDeleteInv.run(accountId);
+        for (let slot = 0; slot < INVENTORY_SIZE; slot++) {
+          const stack = inventory[slot];
+          if (stack && Number.isFinite(stack.qty) && stack.qty >= 1) {
+            const safeQty = clampSafeInt(stack.qty, 1, MAX_INT32, 1);
+            stmtInsertInv.run(accountId, slot, stack.itemId, safeQty, stack.noted ? 1 : 0);
+          }
+        }
+      });
+      tx();
+    },
+
+    replaceOfflineBank(accountId: number, bank: BankTabState): void {
+      const tx = sqlite.transaction(() => {
+        stmtDeleteBank.run(accountId);
+        for (let slot = 0; slot < Math.min(BANK_SIZE, bank.items.length); slot++) {
+          const item = bank.items[slot];
+          if (item && Number.isFinite(item.qty) && item.qty >= 1) {
+            const safeQty = clampSafeInt(item.qty, 1, MAX_INT32, 1);
+            const safeTab = clampSafeInt(item.tab, 0, 8, 0);
+            stmtInsertBank.run(accountId, slot, item.itemId, safeQty, safeTab, item.noted ? 1 : 0);
+          }
+        }
+        const bankMeta = {
+          tabCount: bank.tabCount,
+          activeTab: bank.activeTab,
+          withdrawAsNote: bank.withdrawAsNote,
+          rearrangeMode: bank.rearrangeMode,
+          defaultQty: bank.defaultQty,
+          customX: bank.customX,
+        };
+        stmtUpdateBankMeta.run(JSON.stringify(bankMeta), accountId);
+      });
+      tx();
+    },
+
+    replaceOfflineEquipment(accountId: number, equipment: EquipmentMap): void {
+      const tx = sqlite.transaction(() => {
+        stmtDeleteEquip.run(accountId);
+        for (const [equipSlot, stack] of Object.entries(equipment)) {
+          if (stack && Number.isFinite(stack.qty) && stack.qty >= 1) {
+            const safeQty = clampSafeInt(stack.qty, 1, MAX_INT32, 1);
+            stmtInsertEquip.run(accountId, equipSlot, stack.itemId, safeQty);
+          }
+        }
+      });
+      tx();
+    },
+
+    replaceOfflineSkills(accountId: number, skills: PlayerSkills, hp: number, prayer: number): void {
+      const tx = sqlite.transaction(() => {
+        for (const skillId of SKILL_IDS) {
+          const st = skills[skillId];
+          if (!st) continue;
+          stmtUpsertSkill.run(
+            accountId,
+            skillId,
+            clampSafeInt(st.xpTenths, 0, 2_000_000_000, 0),
+            clampSafeInt(st.boostedLevel, 0, 255, 1)
+          );
+        }
+        stmtUpdateOfflineHpPrayer.run(
+          clampSafeInt(hp, 1, 255, 10),
+          clampSafeInt(prayer, 0, 255, 1),
+          accountId
+        );
+      });
+      tx();
+    },
+
+    replaceOfflineQuests(accountId: number, quests: Record<QuestId, number>): void {
+      const tx = sqlite.transaction(() => {
+        for (const quest of QUESTS) {
+          const stage = quests[quest.id] ?? 0;
+          stmtUpsertQuest.run(accountId, quest.id, stage);
+        }
+      });
+      tx();
+    },
+
+    updateOfflineTutorialAndPosition(
+      accountId: number,
+      tutorialStep: number,
+      makeoverDone: boolean,
+      pos?: { plane: Plane; x: number; z: number }
+    ): void {
+      const safeStep = clampSafeInt(tutorialStep, 0, 25, 25);
+      const mk = makeoverDone ? 1 : 0;
+      if (pos) {
+        stmtUpdateOfflineTutorialAndPos.run(
+          safeStep,
+          mk,
+          clampSafeInt(pos.plane, 0, 2, 0),
+          clampSafeInt(pos.x, 0, 1023, LUMBRIDGE_SPAWN.x),
+          clampSafeInt(pos.z, 0, 1023, LUMBRIDGE_SPAWN.z),
+          accountId
+        );
+      } else {
+        stmtUpdateOfflineTutorial.run(safeStep, mk, accountId);
+      }
+    },
+
+    insertAdminAuditLog(
+      adminUsername: string,
+      action: string,
+      target: string,
+      details: string,
+      createdAt = Date.now()
+    ): number {
+      const res = stmtInsertAuditLog.run(
+        createdAt,
+        adminUsername.slice(0, 32),
+        action.slice(0, 48),
+        target.slice(0, 32),
+        details.slice(0, 400)
+      );
+      return Number(res.lastInsertRowid);
+    },
+
+    queryAdminAuditLog(filter = '', limit = 100): AdminAuditLogRow[] {
+      const clampedLimit = Math.max(1, Math.min(300, Math.floor(limit || 100)));
+      const q = (filter ?? '').trim();
+      if (!q) {
+        return stmtQueryAuditLogAll.all(clampedLimit);
+      }
+      const pat = `%${q}%`;
+      return stmtQueryAuditLogFiltered.all(pat, pat, pat, pat, clampedLimit);
+    },
+
+    checkpointWal(): void {
+      try {
+        sqlite.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch {
+        // ignore if in-memory DB
+      }
     },
 
     loadGeOffersForAccount,

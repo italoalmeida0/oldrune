@@ -113,6 +113,8 @@ const EN_STRINGS = {
   'settings.splitPm': 'Split PM',
   'settings.showPerf': 'Show FPS',
   'settings.shiftDrop': 'Shift-Drop',
+  'settings.tapDrop': 'Tap-to-Drop',
+  'settings.oneTap': '1-Tap Context Menu',
   'settings.escClose': 'Esc Closes',
   'settings.acceptAid': 'Accept Aid',
   'settings.adminTools': 'Admin Tools',
@@ -330,8 +332,31 @@ const EN_STRINGS = {
   'music.manual': 'Manual',
 
   // Modals (Bank, Shop, Trade, GE, Make-X, World Map, Skill Guide, Dialogue, Makeover)
+  'common.none': 'None',
+  'common.itsItem': "It's {item}.",
   'bank.title': 'Bank of Gielinor',
+  'bank.shortTitle': 'Bank',
   'bank.search': 'Search bank...',
+  'bank.searchBtn': 'Search',
+  'bank.worn': 'Worn',
+  'bank.wornTitle': 'Show / Hide Worn Equipment inside Bank',
+  'bank.wornGear': 'Worn Gear',
+  'bank.empty': 'Your Bank is empty. Click items in your Inventory to deposit them!',
+  'bank.noMatch': 'No bank items match "{q}".',
+  'bank.rearrange': 'Rearrange',
+  'bank.swap': 'Swap',
+  'bank.insert': 'Insert',
+  'bank.withdraw': 'Withdraw',
+  'bank.depositGroup': 'Deposit',
+  'bank.btnInv': 'Inv.',
+  'bank.btnEquip': 'Equip.',
+  'bank.enterXPrompt': 'Enter Bank X quantity:',
+  'bank.withdrawPrompt': 'Withdraw how many {item}?',
+  'bank.tabNum': 'Tab {n}',
+  'bank.tabTip': 'Bank Tab {n} (Right-click to Collapse)',
+  'bank.newTabTip': 'Create / Drag item into new tab',
+  'bank.placeholderShort': 'placeholder',
+  'bank.placeholderTip': '{item} (Placeholder — Right-click to Release)',
   'bank.depositInv': 'Deposit Bag',
   'bank.depositGear': 'Deposit Gear',
   'bank.withdrawItem': 'Item',
@@ -341,6 +366,11 @@ const EN_STRINGS = {
   'shop.buy': 'Buy',
   'shop.sell': 'Sell',
   'shop.stock': 'Stock',
+  'shop.cantSell': "You can't sell {item} to this store.",
+  'shop.sellValue': '{item}: shop will buy for {price} coins.',
+  'shop.buyValue': '{item}: currently costs {price} coins.',
+  'shop.cellTip': '{item} — Buy: {price} gp | Stock: {stock} (Left-click: Value · Right-click: Buy)',
+  'shop.footerTip': 'Left-click any item to check Value · Right-click to Buy or Sell 1 / 5 / 10 / 50.',
   'trade.title': 'Trading with {name}',
   'trade.yourOffer': 'Your Offer',
   'trade.theirOffer': 'Their Offer',
@@ -348,6 +378,21 @@ const EN_STRINGS = {
   'trade.decline': 'Decline',
   'trade.confirmTitle': 'Confirm Trade',
   'trade.warningChanged': 'Offer modified — verify carefully!',
+  'trade.valueGp': 'Value: {gp} gp',
+  'trade.clickRemove': '{item} (Click to remove)',
+  'trade.removePrompt': 'Remove how many {item}?',
+  'trade.freeSlots': '{name} has {slots} free inv slots.',
+  'trade.wealthEven': 'Wealth: Even',
+  'trade.wealthNet': 'Net: {sign}{gp} gp',
+  'trade.waitingOther': 'Waiting for other player...',
+  'trade.otherAccepted': 'Other player has accepted.',
+  'trade.clickToOffer': 'Click Inventory items to offer.',
+  'trade.nothing': 'Absolutely nothing!',
+  'trade.aboutToGive': 'You are about to give:',
+  'trade.willReceive': 'In return you will receive:',
+  'trade.waitingConfirm': 'Waiting for other player to confirm...',
+  'trade.otherAcceptedConfirm': 'Other player has accepted. Are you sure you want to make this trade?',
+  'trade.confirmPrompt': 'Are you sure you want to make this trade?',
   'ge.title': 'Grand Exchange',
   'ge.buy': 'Buy',
   'ge.sell': 'Sell',
@@ -358,6 +403,122 @@ const EN_STRINGS = {
   'ge.priceEach': 'Price Each',
   'ge.confirmOffer': 'Confirm Offer',
   'ge.emptySlot': 'Empty Slot',
+  'ge.cantSell': 'You cannot sell that item on the Grand Exchange.',
+  'ge.slotsFull': 'All Grand Exchange offer slots are full.',
+  'ge.history': 'History',
+  'ge.collectAllTip': 'Collect all completed items & coins to Inventory',
+  'ge.slotsCount': '{count} Slots',
+  'ge.historyEmpty': 'No completed Grand Exchange trades yet this session.',
+  'ge.bought': 'Bought',
+  'ge.sold': 'Sold',
+  'ge.gpEach': '{price} gp ea',
+  'ge.itemsReady': 'Items ready — Click!',
+  'ge.statusActive': 'Active',
+  'ge.statusCompleted': 'Completed',
+  'ge.statusCancelled': 'Aborted',
+  'ge.buyOffer': 'BUY OFFER:',
+  'ge.sellOffer': 'SELL OFFER:',
+  'ge.searchPlaceholder': 'Search tradeable item...',
+  'ge.guideParen': '(Guide: {price} gp)',
+  'ge.tradeableFallback': 'A tradeable item.',
+  'ge.selectItemHint': 'Select an item above or click an item in your Inventory.',
+  'ge.customQtyTip': 'Enter custom quantity (supports k/m/b)',
+  'ge.customQtyPrompt': 'How many do you wish to trade?',
+  'ge.guideShort': 'Guide',
+  'ge.customPriceTip': 'Enter custom price in gp (supports k/m/b)',
+  'ge.customPricePrompt': 'Set a price for each item (gp):',
+  'ge.totalGp': 'Total: {gp} gp',
+  'ge.filledLine': 'Filled {filled} / {total} @ {price} gp each ({status})',
+  'ge.readyItems': 'Ready Items:',
+  'ge.readyCoins': 'Ready Coins:',
+  'ge.collectInv': 'Collect Inv',
+  'ge.toBank': 'To Bank',
+  'smith.promptMany': 'Smith how many items?',
+  'smith.promptItem': 'Smith how many {item}?',
+  'smith.barsSingle': '{n} bar',
+  'smith.barsPlural': '{n} bars',
+  'smith.catWeapons': 'Weapons',
+  'smith.catArmour': 'Armour',
+  'smith.catMisc': 'Nails & Misc',
+  'tan.title': "Ellis's Tannery",
+  'tan.hidesBadge': 'Hides: {count} · {gp} gp',
+  'tan.costPerHide': '{cost} gp per hide',
+  'equip.removeTip': 'Remove {item}',
+  'equip.atkBonus': 'Attack bonus',
+  'equip.defBonus': 'Defence bonus',
+  'equip.otherBonus': 'Other bonuses',
+  'equip.stab': 'Stab',
+  'equip.slash': 'Slash',
+  'equip.crush': 'Crush',
+  'equip.magic': 'Magic',
+  'equip.ranged': 'Range',
+  'equip.meleeStr': 'Melee strength:',
+  'equip.rangedStr': 'Ranged strength:',
+  'equip.magicDmg': 'Magic damage:',
+  'equip.prayer': 'Prayer:',
+  'equip.weaponInfo': 'Weapon Info',
+  'equip.weapon': 'Weapon:',
+  'equip.unarmed': 'Unarmed',
+  'equip.atkSpeed': 'Attack speed:',
+  'equip.ticksFmt': '{ticks} ticks ({sec}s)',
+  'equip.totalWeight': 'Total Weight:',
+  'death.title': 'Items Kept on Death',
+  'death.protectItem': 'Protect Item Prayer',
+  'death.skulled': 'PK Skulled',
+  'death.deepWildy': 'Deep Wilderness (>20)',
+  'death.keptHeading': 'Items Kept on Death',
+  'death.lostHeading': 'Items Lost on Death',
+  'death.riskValue': 'Guide Risk Value: {gp} gp',
+  'death.deepWildyShort': 'Deep Wildy (>20)',
+  'death.standardDeath': 'Standard Death',
+  'priceCheck.title': 'Grand Exchange Guide Prices',
+  'priceCheck.empty': 'Click items in your Inventory (or "Deposit All") to check GE & High Alch values.',
+  'priceCheck.cellTip': '{item} — GE: {ge} gp ea | High Alch: {ha} gp ea (Click to remove)',
+  'priceCheck.totalGe': 'Total GE Value: {gp} gp',
+  'priceCheck.totalHa': 'High Alch Total: {gp} gp',
+  'priceCheck.depositAll': 'Deposit All',
+  'priceCheck.clear': 'Clear',
+  'jewellery.barsCount': 'Gold Bar: {gold} · Silver Bar: {silver}',
+  'jewellery.catRings': 'Rings',
+  'jewellery.catNecklaces': 'Necklaces',
+  'jewellery.catAmulets': 'Amulets',
+  'jewellery.catSilver': 'Silver',
+  'jewellery.tip': '{item} — {skill} {lvl}',
+  'jewellery.tipGem': '{item} — {skill} {lvl} (requires cut {gem})',
+  'clue.defaultTitle': 'Clue Scroll (Beginner)',
+  'clue.stepOf': 'Clue Step {step} of {total}',
+  'canoe.title': 'River Lum Canoe Station',
+  'canoe.descLog': 'Travels 1 stop up or down River Lum',
+  'canoe.descDugout': 'Travels up to 2 stops along River Lum',
+  'canoe.descStable': 'Travels anywhere along safe River Lum',
+  'canoe.descWaka': 'Travels anywhere — including Wilderness Pond!',
+  'canoe.destHeader': 'River Lum Destinations from {from} ({tier})',
+  'canoe.paddleHere': 'Paddle Here',
+  'canoe.needsWaka': 'Needs Waka (57)',
+  'canoe.outOfRange': 'Out of range',
+  'stronghold.quizTitle': 'Stronghold of Security — Floor {floor}',
+  'stronghold.bootsTitle': 'Cradle of Life — Choose Your Boots',
+  'stronghold.fancyDesc': 'Vibrant rainbow-striped boots of style (+1 all melee/ranged Def).',
+  'stronghold.fightingDesc': 'Spiked warrior boots of battle (+1 all melee/ranged Def).',
+  'stronghold.claimBoot': 'Claim {item}',
+  'report.enterName': 'Enter player name:',
+  'report.namePh': 'Username...',
+  'report.addIgnore': 'Add to Ignore',
+  'report.unknownPlayer': 'Unknown player',
+  'report.logged': 'Thank you — your report for "{rule}" against {user} has been logged.',
+  'report.rule1': '1. Seriously offensive language',
+  'report.rule2': '2. Scamming / Item luring',
+  'report.rule3': '3. Bug abuse',
+  'report.rule4': '4. Staff impersonation',
+  'report.rule5': '5. Account sharing / buying',
+  'report.rule6': '6. Macroing or use of bots',
+  'report.rule7': '7. Encouraging rule breaking',
+  'report.rule8': '8. Misuse of customer support',
+  'report.rule9': '9. Advertising / website spam',
+  'report.rule10': '10. Real-world item trading',
+  'report.rule11': '11. Asking for personal details',
+  'report.rule12': '12. Disruptive behaviour',
+  'sailing.voyage': 'Sailing from {from} to {to}...',
   'makex.title': 'What would you like to make?',
   'makex.all': 'All',
   'worldmap.title': 'World Map of Gielinor',
@@ -370,6 +531,7 @@ const EN_STRINGS = {
   'skillguide.title': '{skill} Guide',
   'skillguide.level': 'Lvl',
   'skillguide.unlock': 'Unlock',
+  'skillguide.bonus': 'Bonus',
   'dialogue.continue': 'Click here to continue',
   'dialogue.selectOption': 'Select an Option',
   'makeover.title': 'Character Design',
@@ -902,6 +1064,8 @@ const PT_BR_STRINGS: Record<TranslationKey, string> = {
   'settings.splitPm': 'Dividir MP',
   'settings.showPerf': 'Mostrar FPS',
   'settings.shiftDrop': 'Shift-Soltar',
+  'settings.tapDrop': 'Toque para Soltar',
+  'settings.oneTap': 'Menu de 1 Toque',
   'settings.escClose': 'Esc Fecha',
   'settings.acceptAid': 'Aceitar Ajuda',
   'settings.adminTools': 'Painel Admin',
@@ -1066,7 +1230,7 @@ const PT_BR_STRINGS: Record<TranslationKey, string> = {
   'hud.prayer': 'Oração',
   'hud.run': 'Corrida',
   'hud.spec': 'Esp.',
-  'hud.worldMap': 'Mapa Mundi',
+  'hud.worldMap': 'Mapa-Múndi',
   'hud.homeTp': 'TP Casa',
   'hud.xpPerHr': '{xp}/h',
   'hud.totalLevel': 'Total: {lvl}',
@@ -1105,15 +1269,38 @@ const PT_BR_STRINGS: Record<TranslationKey, string> = {
   'friends.empty': 'Nenhum jogador adicionado.',
   'friends.addFriendPh': 'Adicionar amigo...',
   'friends.addIgnorePh': 'Ignorar jogador...',
-  'friends.addBtn': 'Add',
+  'friends.addBtn': 'Adicionar',
   'music.all': 'Todas',
   'music.unlocked': 'Liberadas',
   'music.locked': 'Bloq.',
   'music.auto': 'Auto',
   'music.manual': 'Manual',
 
+  'common.none': 'Nenhum',
+  'common.itsItem': 'É {item}.',
   'bank.title': 'Banco de Gielinor',
+  'bank.shortTitle': 'Banco',
   'bank.search': 'Buscar no banco...',
+  'bank.searchBtn': 'Buscar',
+  'bank.worn': 'Equipado',
+  'bank.wornTitle': 'Mostrar / Ocultar equipamento no Banco',
+  'bank.wornGear': 'Equipamento',
+  'bank.empty': 'Seu Banco está vazio. Clique em itens da Mochila para depositar!',
+  'bank.noMatch': 'Nenhum item no banco corresponde a "{q}".',
+  'bank.rearrange': 'Ordenar',
+  'bank.swap': 'Trocar',
+  'bank.insert': 'Inserir',
+  'bank.withdraw': 'Sacar',
+  'bank.depositGroup': 'Depositar',
+  'bank.btnInv': 'Inv.',
+  'bank.btnEquip': 'Equip.',
+  'bank.enterXPrompt': 'Digite a quantidade X do Banco:',
+  'bank.withdrawPrompt': 'Sacar quantos {item}?',
+  'bank.tabNum': 'Aba {n}',
+  'bank.tabTip': 'Aba {n} do Banco (Clique direito para recolher)',
+  'bank.newTabTip': 'Criar / Arrastar item para nova aba',
+  'bank.placeholderShort': 'espaço reservado',
+  'bank.placeholderTip': '{item} (Espaço reservado — Clique direito para liberar)',
   'bank.depositInv': 'Depos. Mochila',
   'bank.depositGear': 'Depos. Equip.',
   'bank.withdrawItem': 'Item',
@@ -1123,6 +1310,11 @@ const PT_BR_STRINGS: Record<TranslationKey, string> = {
   'shop.buy': 'Comprar',
   'shop.sell': 'Vender',
   'shop.stock': 'Estoque',
+  'shop.cantSell': 'Você não pode vender {item} nesta loja.',
+  'shop.sellValue': '{item}: a loja compra por {price} moedas.',
+  'shop.buyValue': '{item}: custa atualmente {price} moedas.',
+  'shop.cellTip': '{item} — Compra: {price} gp | Estoque: {stock} (Esq.: Avaliar · Dir.: Comprar)',
+  'shop.footerTip': 'Clique esquerdo para Avaliar · Clique direito para Comprar ou Vender 1 / 5 / 10 / 50.',
   'trade.title': 'Trocando com {name}',
   'trade.yourOffer': 'Sua Oferta',
   'trade.theirOffer': 'Oferta Dele',
@@ -1130,6 +1322,21 @@ const PT_BR_STRINGS: Record<TranslationKey, string> = {
   'trade.decline': 'Recusar',
   'trade.confirmTitle': 'Confirmar Troca',
   'trade.warningChanged': 'Oferta alterada — verifique!',
+  'trade.valueGp': 'Valor: {gp} gp',
+  'trade.clickRemove': '{item} (Clique para remover)',
+  'trade.removePrompt': 'Remover quantos {item}?',
+  'trade.freeSlots': '{name} tem {slots} espaços livres.',
+  'trade.wealthEven': 'Saldo: Igual',
+  'trade.wealthNet': 'Dif.: {sign}{gp} gp',
+  'trade.waitingOther': 'Aguardando o outro jogador...',
+  'trade.otherAccepted': 'O outro jogador aceitou.',
+  'trade.clickToOffer': 'Clique em itens da Mochila para ofertar.',
+  'trade.nothing': 'Absolutamente nada!',
+  'trade.aboutToGive': 'Você vai entregar:',
+  'trade.willReceive': 'Em troca você receberá:',
+  'trade.waitingConfirm': 'Aguardando o outro jogador confirmar...',
+  'trade.otherAcceptedConfirm': 'O outro jogador aceitou. Tem certeza que deseja concluir esta troca?',
+  'trade.confirmPrompt': 'Tem certeza que deseja fazer esta troca?',
   'ge.title': 'Grand Exchange',
   'ge.buy': 'Comprar',
   'ge.sell': 'Vender',
@@ -1140,9 +1347,125 @@ const PT_BR_STRINGS: Record<TranslationKey, string> = {
   'ge.priceEach': 'Preço Un.',
   'ge.confirmOffer': 'Confirmar',
   'ge.emptySlot': 'Slot Livre',
+  'ge.cantSell': 'Você não pode vender esse item na Grand Exchange.',
+  'ge.slotsFull': 'Todos os slots da Grand Exchange estão cheios.',
+  'ge.history': 'Histórico',
+  'ge.collectAllTip': 'Coletar todos os itens e moedas concluídos para a Mochila',
+  'ge.slotsCount': '{count} Slots',
+  'ge.historyEmpty': 'Nenhuma negociação concluída na Grand Exchange nesta sessão.',
+  'ge.bought': 'Comprou',
+  'ge.sold': 'Vendeu',
+  'ge.gpEach': '{price} gp/un',
+  'ge.itemsReady': 'Itens prontos — Clique!',
+  'ge.statusActive': 'Ativa',
+  'ge.statusCompleted': 'Concluída',
+  'ge.statusCancelled': 'Cancelada',
+  'ge.buyOffer': 'COMPRA:',
+  'ge.sellOffer': 'VENDA:',
+  'ge.searchPlaceholder': 'Buscar item negociável...',
+  'ge.guideParen': '(Guia: {price} gp)',
+  'ge.tradeableFallback': 'Um item negociável.',
+  'ge.selectItemHint': 'Selecione um item acima ou clique em um item na Mochila.',
+  'ge.customQtyTip': 'Inserir quantidade personalizada (suporta k/m/b)',
+  'ge.customQtyPrompt': 'Quantos você deseja negociar?',
+  'ge.guideShort': 'Guia',
+  'ge.customPriceTip': 'Inserir preço personalizado em gp (suporta k/m/b)',
+  'ge.customPricePrompt': 'Defina o preço por unidade (gp):',
+  'ge.totalGp': 'Total: {gp} gp',
+  'ge.filledLine': 'Preenchido {filled} / {total} a {price} gp/un ({status})',
+  'ge.readyItems': 'Itens Prontos:',
+  'ge.readyCoins': 'Moedas Prontas:',
+  'ge.collectInv': 'Para Mochila',
+  'ge.toBank': 'Para Banco',
+  'smith.promptMany': 'Forjar quantos itens?',
+  'smith.promptItem': 'Forjar quantos {item}?',
+  'smith.barsSingle': '{n} barra',
+  'smith.barsPlural': '{n} barras',
+  'smith.catWeapons': 'Armas',
+  'smith.catArmour': 'Armaduras',
+  'smith.catMisc': 'Pregos e Outros',
+  'tan.title': 'Curtume de Ellis',
+  'tan.hidesBadge': 'Couros: {count} · {gp} gp',
+  'tan.costPerHide': '{cost} gp por couro',
+  'equip.removeTip': 'Remover {item}',
+  'equip.atkBonus': 'Bônus de Ataque',
+  'equip.defBonus': 'Bônus de Defesa',
+  'equip.otherBonus': 'Outros Bônus',
+  'equip.stab': 'Perfuração',
+  'equip.slash': 'Corte',
+  'equip.crush': 'Esmagamento',
+  'equip.magic': 'Magia',
+  'equip.ranged': 'Distância',
+  'equip.meleeStr': 'Força corpo a corpo:',
+  'equip.rangedStr': 'Força à distância:',
+  'equip.magicDmg': 'Dano mágico:',
+  'equip.prayer': 'Oração:',
+  'equip.weaponInfo': 'Info da Arma',
+  'equip.weapon': 'Arma:',
+  'equip.unarmed': 'Desarmado',
+  'equip.atkSpeed': 'Vel. de ataque:',
+  'equip.ticksFmt': '{ticks} ticks ({sec}s)',
+  'equip.totalWeight': 'Peso Total:',
+  'death.title': 'Itens Mantidos ao Morrer',
+  'death.protectItem': 'Oração Protect Item',
+  'death.skulled': 'Caveira PK',
+  'death.deepWildy': 'Wilderness Profunda (>20)',
+  'death.keptHeading': 'Itens Mantidos ao Morrer',
+  'death.lostHeading': 'Itens Perdidos ao Morrer',
+  'death.riskValue': 'Valor em Risco: {gp} gp',
+  'death.deepWildyShort': 'Wildy Profunda (>20)',
+  'death.standardDeath': 'Morte Padrão',
+  'priceCheck.title': 'Avaliador de Preços (GE)',
+  'priceCheck.empty': 'Clique em itens da Mochila (ou "Depositar Tudo") para ver valores de GE e High Alch.',
+  'priceCheck.cellTip': '{item} — GE: {ge} gp/un | High Alch: {ha} gp/un (Clique para remover)',
+  'priceCheck.totalGe': 'Valor Total GE: {gp} gp',
+  'priceCheck.totalHa': 'Total High Alch: {gp} gp',
+  'priceCheck.depositAll': 'Depositar Tudo',
+  'priceCheck.clear': 'Limpar',
+  'jewellery.barsCount': 'Gold Bar: {gold} · Silver Bar: {silver}',
+  'jewellery.catRings': 'Anéis',
+  'jewellery.catNecklaces': 'Colares',
+  'jewellery.catAmulets': 'Amuletos',
+  'jewellery.catSilver': 'Prata',
+  'jewellery.tip': '{item} — {skill} {lvl}',
+  'jewellery.tipGem': '{item} — {skill} {lvl} (requer {gem} lapidada)',
+  'clue.defaultTitle': 'Pergaminho de Pista (Iniciante)',
+  'clue.stepOf': 'Pista {step} de {total}',
+  'canoe.title': 'Estação de Canoas — River Lum',
+  'canoe.descLog': 'Viaja 1 parada pelo River Lum',
+  'canoe.descDugout': 'Viaja até 2 paradas pelo River Lum',
+  'canoe.descStable': 'Viaja para qualquer parada segura no River Lum',
+  'canoe.descWaka': 'Viaja para qualquer lugar — inclui Wilderness Pond!',
+  'canoe.destHeader': 'Destinos no River Lum saindo de {from} ({tier})',
+  'canoe.paddleHere': 'Remar Aqui',
+  'canoe.needsWaka': 'Requer Waka (57)',
+  'canoe.outOfRange': 'Fora de alcance',
+  'stronghold.quizTitle': 'Stronghold of Security — Andar {floor}',
+  'stronghold.bootsTitle': 'Cradle of Life — Escolha Suas Botas',
+  'stronghold.fancyDesc': 'Botas coloridas vibrantes de estilo (+1 Def corpo a corpo/distância).',
+  'stronghold.fightingDesc': 'Botas de guerreiro com espinhos (+1 Def corpo a corpo/distância).',
+  'stronghold.claimBoot': 'Resgatar {item}',
+  'report.enterName': 'Nome do jogador:',
+  'report.namePh': 'Usuário...',
+  'report.addIgnore': 'Adicionar aos Ignorados',
+  'report.unknownPlayer': 'Jogador desconhecido',
+  'report.logged': 'Obrigado — sua denúncia por "{rule}" contra {user} foi registrada.',
+  'report.rule1': '1. Linguagem gravemente ofensiva',
+  'report.rule2': '2. Golpe / Atrair para perder itens',
+  'report.rule3': '3. Abuso de bugs',
+  'report.rule4': '4. Se passar por membro da equipe',
+  'report.rule5': '5. Compartilhamento / compra de conta',
+  'report.rule6': '6. Macro ou uso de bots',
+  'report.rule7': '7. Incentivar quebra de regras',
+  'report.rule8': '8. Uso indevido do suporte',
+  'report.rule9': '9. Publicidade / spam de sites',
+  'report.rule10': '10. Comércio de itens por dinheiro real',
+  'report.rule11': '11. Pedir dados pessoais',
+  'report.rule12': '12. Comportamento perturbador',
+  'sailing.voyage': 'Navegando de {from} para {to}...',
   'makex.title': 'O que você deseja fazer?',
   'makex.all': 'Tudo',
-  'worldmap.title': 'Mapa Mundi de Gielinor',
+  'worldmap.title': 'Mapa-Múndi de Gielinor',
   'worldmap.search': 'Buscar cidades e masmorras...',
   'worldmap.surface': 'Superfície',
   'worldmap.floor1': 'Andar 1',
@@ -1152,6 +1475,7 @@ const PT_BR_STRINGS: Record<TranslationKey, string> = {
   'skillguide.title': 'Guia de {skill}',
   'skillguide.level': 'Nv',
   'skillguide.unlock': 'Desbloqueio',
+  'skillguide.bonus': 'Bônus',
   'dialogue.continue': 'Clique aqui para continuar',
   'dialogue.selectOption': 'Escolha uma Opção',
   'makeover.title': 'Criar Personagem',
@@ -1678,6 +2002,8 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'settings.splitPm': 'Separar MP',
   'settings.showPerf': 'Mostrar FPS',
   'settings.shiftDrop': 'Shift-Soltar',
+  'settings.tapDrop': 'Tocar para Soltar',
+  'settings.oneTap': 'Menú de 1 Toque',
   'settings.escClose': 'Esc Cierra',
   'settings.acceptAid': 'Aceptar Ayuda',
   'settings.adminTools': 'Panel Admin',
@@ -1842,7 +2168,7 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'hud.prayer': 'Oración',
   'hud.run': 'Correr',
   'hud.spec': 'Esp.',
-  'hud.worldMap': 'Mapa Mundi',
+  'hud.worldMap': 'Mapa Mundial',
   'hud.homeTp': 'TP Casa',
   'hud.xpPerHr': '{xp}/h',
   'hud.totalLevel': 'Total: {lvl}',
@@ -1888,17 +2214,45 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'music.auto': 'Auto',
   'music.manual': 'Manual',
 
+  'common.none': 'Ninguno',
+  'common.itsItem': 'Es {item}.',
   'bank.title': 'Banco de Gielinor',
+  'bank.shortTitle': 'Banco',
   'bank.search': 'Buscar en banco...',
+  'bank.searchBtn': 'Buscar',
+  'bank.worn': 'Equipado',
+  'bank.wornTitle': 'Mostrar / Ocultar equipo en el Banco',
+  'bank.wornGear': 'Equipo',
+  'bank.empty': 'Tu Banco está vacío. ¡Haz clic en ítems del Inventario para depositar!',
+  'bank.noMatch': 'Ningún objeto del banco coincide con "{q}".',
+  'bank.rearrange': 'Ordenar',
+  'bank.swap': 'Cambiar',
+  'bank.insert': 'Insertar',
+  'bank.withdraw': 'Retirar',
+  'bank.depositGroup': 'Depositar',
+  'bank.btnInv': 'Inv.',
+  'bank.btnEquip': 'Equip.',
+  'bank.enterXPrompt': 'Ingresa la cantidad X del Banco:',
+  'bank.withdrawPrompt': '¿Retirar cuántos {item}?',
+  'bank.tabNum': 'Pestaña {n}',
+  'bank.tabTip': 'Pestaña {n} del Banco (Clic derecho para contraer)',
+  'bank.newTabTip': 'Crear / Arrastrar objeto a nueva pestaña',
+  'bank.placeholderShort': 'espacio reservado',
+  'bank.placeholderTip': '{item} (Espacio reservado — Clic derecho para liberar)',
   'bank.depositInv': 'Depos. Mochila',
   'bank.depositGear': 'Depos. Equipo',
-  'bank.withdrawItem': 'Objeto',
+  'bank.withdrawItem': 'Ítem',
   'bank.withdrawNote': 'Nota',
   'bank.placeholders': 'Espacios',
   'bank.allTab': 'Todo',
   'shop.buy': 'Comprar',
   'shop.sell': 'Vender',
   'shop.stock': 'Exist.',
+  'shop.cantSell': 'No puedes vender {item} en esta tienda.',
+  'shop.sellValue': '{item}: la tienda compra por {price} monedas.',
+  'shop.buyValue': '{item}: cuesta actualmente {price} monedas.',
+  'shop.cellTip': '{item} — Compra: {price} gp | Exist.: {stock} (Izq.: Tasar · Der.: Comprar)',
+  'shop.footerTip': 'Clic izquierdo para Tasar · Clic derecho para Comprar o Vender 1 / 5 / 10 / 50.',
   'trade.title': 'Intercambio con {name}',
   'trade.yourOffer': 'Tu Oferta',
   'trade.theirOffer': 'Su Oferta',
@@ -1906,6 +2260,21 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'trade.decline': 'Rechazar',
   'trade.confirmTitle': 'Confirmar Trato',
   'trade.warningChanged': '¡Oferta modificada — revísala!',
+  'trade.valueGp': 'Valor: {gp} gp',
+  'trade.clickRemove': '{item} (Clic para quitar)',
+  'trade.removePrompt': '¿Quitar cuántos {item}?',
+  'trade.freeSlots': '{name} tiene {slots} espacios libres.',
+  'trade.wealthEven': 'Valor: Igual',
+  'trade.wealthNet': 'Dif.: {sign}{gp} gp',
+  'trade.waitingOther': 'Esperando al otro jugador...',
+  'trade.otherAccepted': 'El otro jugador aceptó.',
+  'trade.clickToOffer': 'Haz clic en objetos del Inventario para ofertar.',
+  'trade.nothing': '¡Absolutamente nada!',
+  'trade.aboutToGive': 'Vas a entregar:',
+  'trade.willReceive': 'A cambio recibirás:',
+  'trade.waitingConfirm': 'Esperando confirmación del otro jugador...',
+  'trade.otherAcceptedConfirm': 'El otro jugador aceptó. ¿Seguro que quieres realizar este intercambio?',
+  'trade.confirmPrompt': '¿Seguro que quieres realizar este intercambio?',
   'ge.title': 'Grand Exchange',
   'ge.buy': 'Comprar',
   'ge.sell': 'Vender',
@@ -1916,9 +2285,125 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'ge.priceEach': 'Precio Ud.',
   'ge.confirmOffer': 'Confirmar',
   'ge.emptySlot': 'Ranura Libre',
+  'ge.cantSell': 'No puedes vender ese objeto en la Grand Exchange.',
+  'ge.slotsFull': 'Todas las ranuras de la Grand Exchange están llenas.',
+  'ge.history': 'Historial',
+  'ge.collectAllTip': 'Recoger todos los objetos y monedas completados al Inventario',
+  'ge.slotsCount': '{count} Ranuras',
+  'ge.historyEmpty': 'Aún no hay intercambios completados en la Grand Exchange en esta sesión.',
+  'ge.bought': 'Comprado',
+  'ge.sold': 'Vendido',
+  'ge.gpEach': '{price} gp c/u',
+  'ge.itemsReady': '¡Listo — Haz clic!',
+  'ge.statusActive': 'Activa',
+  'ge.statusCompleted': 'Completada',
+  'ge.statusCancelled': 'Cancelada',
+  'ge.buyOffer': 'COMPRA:',
+  'ge.sellOffer': 'VENTA:',
+  'ge.searchPlaceholder': 'Buscar objeto comerciable...',
+  'ge.guideParen': '(Guía: {price} gp)',
+  'ge.tradeableFallback': 'Un objeto comerciable.',
+  'ge.selectItemHint': 'Selecciona un objeto arriba o haz clic en uno de tu Inventario.',
+  'ge.customQtyTip': 'Ingresar cantidad personalizada (admite k/m/b)',
+  'ge.customQtyPrompt': '¿Cuántos deseas intercambiar?',
+  'ge.guideShort': 'Guía',
+  'ge.customPriceTip': 'Ingresar precio personalizado en gp (admite k/m/b)',
+  'ge.customPricePrompt': 'Define el precio por unidad (gp):',
+  'ge.totalGp': 'Total: {gp} gp',
+  'ge.filledLine': 'Completado {filled} / {total} a {price} gp c/u ({status})',
+  'ge.readyItems': 'Objetos Listos:',
+  'ge.readyCoins': 'Monedas Listas:',
+  'ge.collectInv': 'Al Inventario',
+  'ge.toBank': 'Al Banco',
+  'smith.promptMany': '¿Forjar cuántos objetos?',
+  'smith.promptItem': '¿Forjar cuántos {item}?',
+  'smith.barsSingle': '{n} barra',
+  'smith.barsPlural': '{n} barras',
+  'smith.catWeapons': 'Armas',
+  'smith.catArmour': 'Armaduras',
+  'smith.catMisc': 'Clavos y Otros',
+  'tan.title': 'Curtiduría de Ellis',
+  'tan.hidesBadge': 'Pieles: {count} · {gp} gp',
+  'tan.costPerHide': '{cost} gp por piel',
+  'equip.removeTip': 'Quitar {item}',
+  'equip.atkBonus': 'Bono de Ataque',
+  'equip.defBonus': 'Bono de Defensa',
+  'equip.otherBonus': 'Otros Bonos',
+  'equip.stab': 'Estocada',
+  'equip.slash': 'Tajo',
+  'equip.crush': 'Aplastar',
+  'equip.magic': 'Magia',
+  'equip.ranged': 'Distancia',
+  'equip.meleeStr': 'Fuerza cuerpo a cuerpo:',
+  'equip.rangedStr': 'Fuerza a distancia:',
+  'equip.magicDmg': 'Daño mágico:',
+  'equip.prayer': 'Oración:',
+  'equip.weaponInfo': 'Info del Arma',
+  'equip.weapon': 'Arma:',
+  'equip.unarmed': 'Desarmado',
+  'equip.atkSpeed': 'Vel. de ataque:',
+  'equip.ticksFmt': '{ticks} ticks ({sec}s)',
+  'equip.totalWeight': 'Peso Total:',
+  'death.title': 'Objetos Conservados al Morir',
+  'death.protectItem': 'Oración Protect Item',
+  'death.skulled': 'Calavera PK',
+  'death.deepWildy': 'Wilderness Profunda (>20)',
+  'death.keptHeading': 'Objetos Conservados al Morir',
+  'death.lostHeading': 'Objetos Perdidos al Morir',
+  'death.riskValue': 'Valor en Riesgo: {gp} gp',
+  'death.deepWildyShort': 'Wildy Profunda (>20)',
+  'death.standardDeath': 'Muerte Estándar',
+  'priceCheck.title': 'Tasador de Precios (GE)',
+  'priceCheck.empty': 'Haz clic en objetos del Inventario (o "Depositar Todo") para ver precios de GE y High Alch.',
+  'priceCheck.cellTip': '{item} — GE: {ge} gp c/u | High Alch: {ha} gp c/u (Clic para quitar)',
+  'priceCheck.totalGe': 'Valor Total GE: {gp} gp',
+  'priceCheck.totalHa': 'Total High Alch: {gp} gp',
+  'priceCheck.depositAll': 'Depositar Todo',
+  'priceCheck.clear': 'Limpiar',
+  'jewellery.barsCount': 'Gold Bar: {gold} · Silver Bar: {silver}',
+  'jewellery.catRings': 'Anillos',
+  'jewellery.catNecklaces': 'Collares',
+  'jewellery.catAmulets': 'Amuletos',
+  'jewellery.catSilver': 'Plata',
+  'jewellery.tip': '{item} — {skill} {lvl}',
+  'jewellery.tipGem': '{item} — {skill} {lvl} (requiere {gem} tallada)',
+  'clue.defaultTitle': 'Pergamino de Pista (Principiante)',
+  'clue.stepOf': 'Pista {step} de {total}',
+  'canoe.title': 'Estación de Canoas — River Lum',
+  'canoe.descLog': 'Viaja 1 parada por River Lum',
+  'canoe.descDugout': 'Viaja hasta 2 paradas por River Lum',
+  'canoe.descStable': 'Viaja a cualquier parada segura en River Lum',
+  'canoe.descWaka': 'Viaja a cualquier destino — ¡incluye Wilderness Pond!',
+  'canoe.destHeader': 'Destinos en River Lum desde {from} ({tier})',
+  'canoe.paddleHere': 'Remar Aquí',
+  'canoe.needsWaka': 'Requiere Waka (57)',
+  'canoe.outOfRange': 'Fuera de alcance',
+  'stronghold.quizTitle': 'Stronghold of Security — Piso {floor}',
+  'stronghold.bootsTitle': 'Cradle of Life — Elige Tus Botas',
+  'stronghold.fancyDesc': 'Botas vibrantes con rayas de colores (+1 Def cuerpo a cuerpo/distancia).',
+  'stronghold.fightingDesc': 'Botas de guerrero con púas (+1 Def cuerpo a cuerpo/distancia).',
+  'stronghold.claimBoot': 'Reclamar {item}',
+  'report.enterName': 'Nombre del jugador:',
+  'report.namePh': 'Usuario...',
+  'report.addIgnore': 'Añadir a Ignorados',
+  'report.unknownPlayer': 'Jugador desconocido',
+  'report.logged': 'Gracias — tu reporte por "{rule}" contra {user} ha sido registrado.',
+  'report.rule1': '1. Lenguaje gravemente ofensivo',
+  'report.rule2': '2. Estafa / Engaño de objetos',
+  'report.rule3': '3. Abuso de errores (bugs)',
+  'report.rule4': '4. Suplantación de personal',
+  'report.rule5': '5. Compartir / comprar cuentas',
+  'report.rule6': '6. Uso de macros o bots',
+  'report.rule7': '7. Fomentar incumplimiento de reglas',
+  'report.rule8': '8. Mal uso del soporte',
+  'report.rule9': '9. Publicidad / spam de sitios web',
+  'report.rule10': '10. Comercio por dinero real',
+  'report.rule11': '11. Pedir datos personales',
+  'report.rule12': '12. Conducta perjudicial',
+  'sailing.voyage': 'Navegando de {from} a {to}...',
   'makex.title': '¿Qué deseas fabricar?',
   'makex.all': 'Todo',
-  'worldmap.title': 'Mapa Mundi de Gielinor',
+  'worldmap.title': 'Mapa Mundial de Gielinor',
   'worldmap.search': 'Buscar ciudades y mazmorras...',
   'worldmap.surface': 'Superficie',
   'worldmap.floor1': 'Piso 1',
@@ -1928,6 +2413,7 @@ const ES_STRINGS: Record<TranslationKey, string> = {
   'skillguide.title': 'Guía de {skill}',
   'skillguide.level': 'Nv',
   'skillguide.unlock': 'Desbloqueo',
+  'skillguide.bonus': 'Bono',
   'dialogue.continue': 'Haz clic aquí para continuar',
   'dialogue.selectOption': 'Elige una Opción',
   'makeover.title': 'Crear Personaje',
@@ -2512,6 +2998,10 @@ const ACTION_VERBS: Record<string, Record<SupportedLang, string>> = {
   'shortest path here': { en: 'Shortest Path here', 'pt-BR': 'Rota até aqui', es: 'Ruta hasta aquí' },
   'set shortest path': { en: 'Set Shortest Path', 'pt-BR': 'Definir Rota', es: 'Fijar Ruta' },
   'clear shortest path': { en: 'Clear Shortest Path', 'pt-BR': 'Limpar Rota', es: 'Borrar Ruta' },
+  release: { en: 'Release', 'pt-BR': 'Liberar', es: 'Liberar' },
+  'collapse tab': { en: 'Collapse tab', 'pt-BR': 'Recolher aba', es: 'Contraer pestaña' },
+  offer: { en: 'Offer', 'pt-BR': 'Ofertar', es: 'Ofertar' },
+  make: { en: 'Make', 'pt-BR': 'Fazer', es: 'Fabricar' },
 };
 
 const SORTED_VERB_KEYS = Object.keys(ACTION_VERBS).sort((a, b) => b.length - a.length);
@@ -2532,23 +3022,45 @@ export function translateActionVerb(lang: SupportedLang, action: string): string
   if (castArrow) {
     return `${ACTION_VERBS.cast[lang]} ${castArrow[1]} ->`;
   }
-  const buyN = /^Buy\s+(\d+|X)$/i.exec(trimmed);
+  const fmtQty = (rawQty: string): string => {
+    const low = rawQty.toLowerCase();
+    if (low === 'all-but-1') return lang === 'pt-BR' ? 'Tudo-menos-1' : 'Todo-menos-1';
+    if (low === 'all') return lang === 'pt-BR' ? 'Tudo' : 'Todo';
+    return rawQty;
+  };
+  const buyN = /^Buy([\s-]+)(\d+|X|All)$/i.exec(trimmed);
   if (buyN) {
-    return `${ACTION_VERBS.buy[lang]} ${buyN[1]}`;
+    return `${ACTION_VERBS.buy[lang]}${buyN[1]}${fmtQty(buyN[2])}`;
   }
-  const sellN = /^Sell\s+(\d+|X)$/i.exec(trimmed);
+  const sellN = /^Sell([\s-]+)(\d+|X|All)$/i.exec(trimmed);
   if (sellN) {
-    return `${ACTION_VERBS.sell[lang]} ${sellN[1]}`;
+    return `${ACTION_VERBS.sell[lang]}${sellN[1]}${fmtQty(sellN[2])}`;
   }
-  const withdrawN = /^Withdraw-(\d+|X|All)$/i.exec(trimmed);
+  const withdrawN = /^Withdraw([\s-]+)(\d+|X|All-but-1|All)$/i.exec(trimmed);
   if (withdrawN) {
-    const qty = withdrawN[1].toLowerCase() === 'all' ? (lang === 'pt-BR' ? 'Tudo' : 'Todo') : withdrawN[1];
-    return `${lang === 'pt-BR' ? 'Sacar' : 'Retirar'}-${qty}`;
+    return `${lang === 'pt-BR' ? 'Sacar' : 'Retirar'}${withdrawN[1]}${fmtQty(withdrawN[2])}`;
   }
-  const depositN = /^Deposit-(\d+|X|All)$/i.exec(trimmed);
+  const depositN = /^Deposit([\s-]+)(\d+|X|All)$/i.exec(trimmed);
   if (depositN) {
-    const qty = depositN[1].toLowerCase() === 'all' ? (lang === 'pt-BR' ? 'Tudo' : 'Todo') : depositN[1];
-    return `Depositar-${qty}`;
+    return `Depositar${depositN[1]}${fmtQty(depositN[2])}`;
+  }
+  const removeN = /^Remove([\s-]+)(\d+|X|All)$/i.exec(trimmed);
+  if (removeN) {
+    return `${ACTION_VERBS.remove[lang]}${removeN[1]}${fmtQty(removeN[2])}`;
+  }
+  const offerN = /^Offer([\s-]+)(\d+|X|All)$/i.exec(trimmed);
+  if (offerN) {
+    return `${ACTION_VERBS.offer[lang]}${offerN[1]}${fmtQty(offerN[2])}`;
+  }
+  const smithN = /^Smith([\s-]+)(\d+|X|All)$/i.exec(trimmed);
+  if (smithN) {
+    return `${ACTION_VERBS.smith[lang]}${smithN[1]}${fmtQty(smithN[2])}`;
+  }
+  const makeN = /^(Make|Cook|Smelt|Craft)([\s-]+)(\d+|X|All)$/i.exec(trimmed);
+  if (makeN) {
+    const verbKey = makeN[1].toLowerCase();
+    const locVerb = ACTION_VERBS[verbKey]?.[lang] ?? makeN[1];
+    return `${locVerb}${makeN[2]}${fmtQty(makeN[3])}`;
   }
 
   return trimmed;
@@ -4089,4 +4601,918 @@ export function translateSystemMessage(lang: SupportedLang, text: string): strin
     }
   }
   return text;
+}
+
+// ============================================================================
+// 7. SKILL GUIDE DESCRIPTIONS & ROW LOCALIZER (EN | PT-BR | ES)
+//    HARD RULE: Preserves exact Item, NPC, Place, Spell & Prayer names in English!
+// ============================================================================
+
+const SKILL_GUIDE_EXACT: Record<string, { 'pt-BR': string; es: string }> = {
+  // Exact Sub-Descriptions (all 38 F2P_SKILL_GUIDES `sub` entries)
+  'Dagger, Sword, Scimitar, Mace, Axe, 2h': {
+    'pt-BR': 'Adaga, Espada, Cimitarra, Maça, Machado, 2M',
+    es: 'Daga, Espada, Cimitarra, Maza, Hacha, 2M',
+  },
+  'All melee weapon classes': {
+    'pt-BR': 'Todas as classes de armas corpo a corpo',
+    es: 'Todas las clases de armas cuerpo a cuerpo',
+  },
+  'Solid early-game upgrade': {
+    'pt-BR': 'Ótima evolução para o início do jogo',
+    es: 'Gran mejora para el inicio del juego',
+  },
+  'Dropped by monsters & Clue Scrolls': {
+    'pt-BR': 'Dropado por monstros e Clue Scrolls',
+    es: 'Soltado por monstruos y Clue Scrolls',
+  },
+  'Mid-tier metallic gear': {
+    'pt-BR': 'Equipamento metálico de nível intermediário',
+    es: 'Equipo metálico de nivel intermedio',
+  },
+  'High F2P accuracy & strength': {
+    'pt-BR': 'Alta precisão e força no F2P',
+    es: 'Alta precisión y fuerza en F2P',
+  },
+  'Best-in-slot F2P melee weapons': {
+    'pt-BR': 'Melhores armas corpo a corpo F2P',
+    es: 'Mejores armas cuerpo a cuerpo F2P',
+  },
+  'Demon Slayer quest blade (+60% vs Demons)': {
+    'pt-BR': 'Lâmina da missão Demon Slayer (+60% contra Demônios)',
+    es: 'Hoja de la misión Demon Slayer (+60% contra Demonios)',
+  },
+  'Classic F2P KO finisher': {
+    'pt-BR': 'Golpe finalizador clássico F2P',
+    es: 'Remate clásico de KO en F2P',
+  },
+  'High crush & slash max hit': {
+    'pt-BR': 'Alto dano máximo de esmagamento e corte',
+    es: 'Alto golpe máximo de aplastar y tajo',
+  },
+  'Each level raises max melee hit': {
+    'pt-BR': 'Cada nível aumenta o golpe máximo corpo a corpo',
+    es: 'Cada nivel aumenta el golpe máximo cuerpo a cuerpo',
+  },
+  '+10 Melee Strength bonus': {
+    'pt-BR': '+10 de bônus de Força corpo a corpo',
+    es: '+10 de bono de Fuerza cuerpo a cuerpo',
+  },
+  '+6 All Attack/Defence/Strength, +1 Prayer': {
+    'pt-BR': '+6 em Ataque/Defesa/Força, +1 Oração',
+    es: '+6 en Ataque/Defensa/Fuerza, +1 Oración',
+  },
+  'Boosts Strength by 3 + 10%': {
+    'pt-BR': 'Aumenta Força em 3 + 10%',
+    es: 'Aumenta Fuerza en 3 + 10%',
+  },
+  'Rare Obor boss 2h crush weapon (40 Atk)': {
+    'pt-BR': 'Arma rara 2M de esmagamento do chefe Obor (40 Atq)',
+    es: 'Arma rara 2M de aplastar del jefe Obor (40 Atq)',
+  },
+  'Basic protective gear': {
+    'pt-BR': 'Equipamento de proteção básico',
+    es: 'Equipo de protección básico',
+  },
+  'Full helm, platebody, platelegs, kiteshield': {
+    'pt-BR': 'Elmo fechado, peitoral, perneiras e escudo',
+    es: 'Yelmo completo, coraza, grebas y escudo',
+  },
+  'Hardleather body (10 Def)': {
+    'pt-BR': 'Hardleather body (10 Def)',
+    es: 'Hardleather body (10 Def)',
+  },
+  'Studded body (20 Def)': {
+    'pt-BR': 'Studded body (20 Def)',
+    es: 'Studded body (20 Def)',
+  },
+  'Strong mid-high tier defence': {
+    'pt-BR': 'Defesa forte de nível médio-alto',
+    es: 'Defensa fuerte de nivel medio-alto',
+  },
+  "Rune Platebody & Green D'hide Body require Dragon Slayer I": {
+    'pt-BR': "Rune Platebody e Green D'hide Body requerem Dragon Slayer I",
+    es: "Rune Platebody y Green D'hide Body requieren Dragon Slayer I",
+  },
+  "Protects against Elvarg's dragonfire breath": {
+    'pt-BR': 'Protege contra o sopro de fogo de Elvarg',
+    es: 'Protege contra el aliento de fuego de Elvarg',
+  },
+  'Best-in-slot F2P melee shield': {
+    'pt-BR': 'Melhor escudo corpo a corpo F2P',
+    es: 'Mejor escudo cuerpo a cuerpo F2P',
+  },
+  'Best-in-slot F2P bow & F2P arrows': {
+    'pt-BR': 'Melhor arco e flechas do F2P',
+    es: 'Mejor arco y flechas de F2P',
+  },
+  'Body also requires 20 Defence': {
+    'pt-BR': 'O peitoral também requer 20 de Defesa',
+    es: 'La coraza también requiere 20 de Defensa',
+  },
+  'Vambraces, Chaps & Body (Body: 40 Def + Dragon Slayer I)': {
+    'pt-BR': 'Vambraces, Chaps e Body (Body: 40 Def + Dragon Slayer I)',
+    es: 'Vambraces, Chaps y Body (Body: 40 Def + Dragon Slayer I)',
+  },
+  'Also bury Bones (4.5 XP) & Big Bones (15 XP)': {
+    'pt-BR': 'Também enterre Bones (4.5 XP) e Big Bones (15 XP)',
+    es: 'También entierra Bones (4.5 XP) y Big Bones (15 XP)',
+  },
+  'Keep 1 extra valuable item on death': {
+    'pt-BR': 'Mantém 1 item valioso extra ao morrer',
+    es: 'Conserva 1 objeto valioso extra al morir',
+  },
+  'Blocks 100% monster Magic damage': {
+    'pt-BR': 'Bloqueia 100% do dano mágico de monstros',
+    es: 'Bloquea 100% del daño mágico de monstruos',
+  },
+  'Blocks 100% monster Ranged damage': {
+    'pt-BR': 'Bloqueia 100% do dano à distância de monstros',
+    es: 'Bloquea 100% del daño a distancia de monstruos',
+  },
+  'Blocks 100% monster Melee damage': {
+    'pt-BR': 'Bloqueia 100% do dano corpo a corpo de monstros',
+    es: 'Bloquea 100% del daño cuerpo a cuerpo de monstruos',
+  },
+  'Free 30-min cooldown teleport': {
+    'pt-BR': 'Teleporte gratuito (ritual sem runas)',
+    es: 'Teletransporte gratuito (ritual sin runas)',
+  },
+  '5 XP/ess · 2x at 11, 3x at 22, 4x at 33': {
+    'pt-BR': '5 XP/essência · 2x nv 11, 3x nv 22, 4x nv 33',
+    es: '5 XP/esencia · 2x nv 11, 3x nv 22, 4x nv 33',
+  },
+  '5.5 XP/ess · 2x at 14, 3x at 28': {
+    'pt-BR': '5.5 XP/essência · 2x nv 14, 3x nv 28',
+    es: '5.5 XP/esencia · 2x nv 14, 3x nv 28',
+  },
+  '6 XP/ess · 2x at 19, 3x at 38': {
+    'pt-BR': '6 XP/essência · 2x nv 19, 3x nv 38',
+    es: '6 XP/esencia · 2x nv 19, 3x nv 38',
+  },
+  '6.5 XP/ess · 2x at 26, 3x at 52': {
+    'pt-BR': '6.5 XP/essência · 2x nv 26, 3x nv 52',
+    es: '6.5 XP/esencia · 2x nv 26, 3x nv 52',
+  },
+  '7 XP/ess · 2x at 35, 3x at 70': {
+    'pt-BR': '7 XP/essência · 2x nv 35, 3x nv 70',
+    es: '7 XP/esencia · 2x nv 35, 3x nv 70',
+  },
+  '7.5 XP/ess · 2x at 46, 3x at 92': {
+    'pt-BR': '7.5 XP/essência · 2x nv 46, 3x nv 92',
+    es: '7.5 XP/esencia · 2x nv 46, 3x nv 92',
+  },
+
+  // Descriptive Row Labels (keeping exact Item/NPC/Place/Spell/Prayer names in English!)
+  'Bronze weapons': { 'pt-BR': 'Armas Bronze', es: 'Armas Bronze' },
+  'Iron weapons': { 'pt-BR': 'Armas Iron', es: 'Armas Iron' },
+  'Steel weapons': { 'pt-BR': 'Armas Steel', es: 'Armas Steel' },
+  'Black weapons': { 'pt-BR': 'Armas Black', es: 'Armas Black' },
+  'Mithril weapons': { 'pt-BR': 'Armas Mithril', es: 'Armas Mithril' },
+  'Adamant weapons': { 'pt-BR': 'Armas Adamant', es: 'Armas Adamant' },
+  'Rune weapons': { 'pt-BR': 'Armas Rune', es: 'Armas Rune' },
+  'Bronze & Iron melee': { 'pt-BR': 'Corpo a corpo Bronze e Iron', es: 'Cuerpo a cuerpo Bronze y Iron' },
+  'Bronze, Iron & Leather armour': {
+    'pt-BR': 'Armaduras Bronze, Iron e Leather',
+    es: 'Armaduras Bronze, Iron y Leather',
+  },
+  'Steel armour': { 'pt-BR': 'Armadura Steel', es: 'Armadura Steel' },
+  'Black & Hard Leather armour': {
+    'pt-BR': 'Armaduras Black e Hard Leather',
+    es: 'Armaduras Black y Hard Leather',
+  },
+  'Mithril armour': { 'pt-BR': 'Armadura Mithril', es: 'Armadura Mithril' },
+  'Adamant armour': { 'pt-BR': 'Armadura Adamant', es: 'Armadura Adamant' },
+  "Rune armour & Green d'hide body": {
+    'pt-BR': "Armadura Rune e Green d'hide body",
+    es: "Armadura Rune y Green d'hide body",
+  },
+  'Green dragonhide armour': {
+    'pt-BR': 'Armadura Green dragonhide',
+    es: 'Armadura Green dragonhide',
+  },
+  'Leather cowl, body, chaps & vambraces': {
+    'pt-BR': 'Leather cowl, body, chaps e vambraces',
+    es: 'Leather cowl, body, chaps y vambraces',
+  },
+  'Studded leather body & chaps': {
+    'pt-BR': 'Studded leather body e chaps',
+    es: 'Studded leather body y chaps',
+  },
+  'Regular & Dead Trees (25 XP)': {
+    'pt-BR': 'Árvores Comuns e Secas (25 XP)',
+    es: 'Árboles Normales y Secos (25 XP)',
+  },
+  'Oak Trees (37.5 XP)': { 'pt-BR': 'Árvores Oak (37.5 XP)', es: 'Árboles Oak (37.5 XP)' },
+  'Willow Trees (67.5 XP — Draynor Village)': {
+    'pt-BR': 'Árvores Willow (67.5 XP — Draynor Village)',
+    es: 'Árboles Willow (67.5 XP — Draynor Village)',
+  },
+  'Maple Trees (100 XP — Corsair Cove)': {
+    'pt-BR': 'Árvores Maple (100 XP — Corsair Cove)',
+    es: 'Árboles Maple (100 XP — Corsair Cove)',
+  },
+  'Yew Trees (175 XP — Edgeville & Varrock)': {
+    'pt-BR': 'Árvores Yew (175 XP — Edgeville e Varrock)',
+    es: 'Árboles Yew (175 XP — Edgeville y Varrock)',
+  },
+  'Log Canoe (1 River Lum stop)': {
+    'pt-BR': 'Log Canoe (1 parada no River Lum)',
+    es: 'Log Canoe (1 parada en River Lum)',
+  },
+  'Dugout Canoe (2 River Lum stops)': {
+    'pt-BR': 'Dugout Canoe (2 paradas no River Lum)',
+    es: 'Dugout Canoe (2 paradas en River Lum)',
+  },
+  'Stable Dugout (3 stops)': {
+    'pt-BR': 'Stable Dugout (3 paradas)',
+    es: 'Stable Dugout (3 paradas)',
+  },
+  'Waka Canoe (Any River Lum stop + Wilderness Pond)': {
+    'pt-BR': 'Waka Canoe (Qualquer parada no River Lum + Wilderness Pond)',
+    es: 'Waka Canoe (Cualquier parada en River Lum + Wilderness Pond)',
+  },
+  'Spin Ball of Wool (2.5 XP) & Leather Gloves (13.8 XP)': {
+    'pt-BR': 'Fiar Ball of Wool (2.5 XP) e Leather Gloves (13.8 XP)',
+    es: 'Hilar Ball of Wool (2.5 XP) y Leather Gloves (13.8 XP)',
+  },
+  'Spin Flax -> Bow String (Spinning Wheel)': {
+    'pt-BR': 'Fiar Flax -> Bow String (Roda de Fiar)',
+    es: 'Hilar Flax -> Bow String (Rueca)',
+  },
+  'Vannaka (Edgeville Dungeon & Slayer Tower) — Click gem to check task!': {
+    'pt-BR': 'Vannaka (Edgeville Dungeon e Slayer Tower) — Clique na gema para ver tarefa!',
+    es: 'Vannaka (Edgeville Dungeon y Slayer Tower) — ¡Clic en la gema para ver tarea!',
+  },
+  'Black Mask (+15% Damage & Accuracy on Slayer task)': {
+    'pt-BR': 'Black Mask (+15% Dano e Precisão em tarefa de Extermínio)',
+    es: 'Black Mask (+15% Daño y Precisión en tarea de Exterminio)',
+  },
+  'Slayer Helmet (50 Slayer Points — +15% on task)': {
+    'pt-BR': 'Slayer Helmet (50 Pontos de Extermínio — +15% em tarefa)',
+    es: 'Slayer Helmet (50 Puntos de Exterminio — +15% en tarea)',
+  },
+  'Slayer Ring & Broad Arrows (Slayer Rewards Shop)': {
+    'pt-BR': 'Slayer Ring e Broad Arrows (Loja de Extermínio)',
+    es: 'Slayer Ring y Broad Arrows (Tienda de Exterminio)',
+  },
+  'Gargoyles (Drops Granite Maul, Rune Boots & Dark Bow)': {
+    'pt-BR': 'Gargoyles (Dropa Granite Maul, Rune Boots e Dark Bow)',
+    es: 'Gargoyles (Suelta Granite Maul, Rune Boots y Dark Bow)',
+  },
+  'Abyssal Demons (Drops Abyssal Whip, Dragon Claws & Whip Vine)': {
+    'pt-BR': 'Abyssal Demons (Dropa Abyssal Whip, Dragon Claws e Whip Vine)',
+    es: 'Abyssal Demons (Suelta Abyssal Whip, Dragon Claws y Whip Vine)',
+  },
+  'Lumbridge Agility Course — Log Balance (10 XP) & Low Wall (10 XP)': {
+    'pt-BR': 'Circuito de Lumbridge — Log Balance (10 XP) e Low Wall (10 XP)',
+    es: 'Circuito de Lumbridge — Log Balance (10 XP) y Low Wall (10 XP)',
+  },
+  'Lumbridge Agility Course — Stepping Stones (15 XP) & Cargo Net (30 XP)': {
+    'pt-BR': 'Circuito de Lumbridge — Stepping Stones (15 XP) e Cargo Net (30 XP)',
+    es: 'Circuito de Lumbridge — Stepping Stones (15 XP) y Cargo Net (30 XP)',
+  },
+  'Draynor Village Rooftop Course — 7 Obstacles (120 XP/lap)': {
+    'pt-BR': 'Telhados de Draynor Village — 7 Obstáculos (120 XP/volta)',
+    es: 'Tejados de Draynor Village — 7 Obstáculos (120 XP/vuelta)',
+  },
+  'Zero Fail Rate on Draynor Rooftop Course': {
+    'pt-BR': '0% de falha no Circuito dos Telhados de Draynor',
+    es: '0% de fallo en el Circuito de Tejados de Draynor',
+  },
+  'Higher Agility levels restore Run Energy significantly faster': {
+    'pt-BR': 'Níveis altos de Agilidade restauram Energia de Corrida muito mais rápido',
+    es: 'Niveles altos de Agilidad restauran Energía de Carrera mucho más rápido',
+  },
+  'Explore rooftops across Draynor Village for fast Agility XP': {
+    'pt-BR': 'Explore os telhados de Draynor Village para ganhar XP rápido de Agilidade',
+    es: 'Explora los tejados de Draynor Village para ganar XP rápido de Agilidad',
+  },
+  'Farmer (14.5 XP — Lumbridge & Draynor fields)': {
+    'pt-BR': 'Farmer (14.5 XP — Campos de Lumbridge e Draynor)',
+    es: 'Farmer (14.5 XP — Campos de Lumbridge y Draynor)',
+  },
+  'Bakery Stall (16 XP — Cake, Bread & Chocolate Slice)': {
+    'pt-BR': 'Barraca de Padaria (16 XP — Cake, Bread e Chocolate Slice)',
+    es: 'Puesto de Panadería (16 XP — Cake, Bread y Chocolate Slice)',
+  },
+  'Tea Stall (16 XP — Varrock East, Cup of Tea)': {
+    'pt-BR': 'Barraca de Chá (16 XP — Varrock Leste, Cup of Tea)',
+    es: 'Puesto de Té (16 XP — Varrock Este, Cup of Tea)',
+  },
+  'Silk Stall (24 XP — Al Kharid Bazaar, Silk)': {
+    'pt-BR': 'Barraca de Seda (24 XP — Al Kharid Bazaar, Silk)',
+    es: 'Puesto de Seda (24 XP — Al Kharid Bazaar, Silk)',
+  },
+  'Rune Pickaxe (Fastest F2P pickaxe)': {
+    'pt-BR': 'Rune Pickaxe (Picareta F2P mais rápida)',
+    es: 'Rune Pickaxe (Pico F2P más rápido)',
+  },
+  'Iron Bar (50% success, 12.5 XP)': {
+    'pt-BR': 'Iron Bar (50% de sucesso, 12.5 XP)',
+    es: 'Iron Bar (50% de éxito, 12.5 XP)',
+  },
+  'Anchovy Pizza (+18 HP across 2 bites)': {
+    'pt-BR': 'Anchovy Pizza (+18 Vida em 2 mordidas)',
+    es: 'Anchovy Pizza (+18 Salud en 2 bocados)',
+  },
+  'Anchovy Pizza (Heals 18 HP total)': {
+    'pt-BR': 'Anchovy Pizza (Cura 18 de Vida no total)',
+    es: 'Anchovy Pizza (Cura 18 de Salud en total)',
+  },
+  'Fire Blast (Max 16 — Top F2P spell)': {
+    'pt-BR': 'Fire Blast (Máx. 16 — Melhor magia F2P)',
+    es: 'Fire Blast (Máx. 16 — Mejor hechizo F2P)',
+  },
+  'Tele Block (Blocks Wilderness teleports 5 min)': {
+    'pt-BR': 'Tele Block (Bloqueia teleportes na Wilderness por 5 min)',
+    es: 'Tele Block (Bloquea teletransportes en Wilderness 5 min)',
+  },
+  'Low Level Alchemy (40% item value)': {
+    'pt-BR': 'Low Level Alchemy (40% do valor do item)',
+    es: 'Low Level Alchemy (40% del valor del objeto)',
+  },
+  'High Level Alchemy (60% item value)': {
+    'pt-BR': 'High Level Alchemy (60% do valor do item)',
+    es: 'High Level Alchemy (60% del valor del objeto)',
+  },
+  'Telekinetic Grab (Grab distant items)': {
+    'pt-BR': 'Telekinetic Grab (Pega itens à distância)',
+    es: 'Telekinetic Grab (Recoge objetos a distancia)',
+  },
+  'Superheat Item (Smelt ore anywhere, 100% Iron)': {
+    'pt-BR': 'Superheat Item (Funde minério em qualquer lugar, 100% Iron)',
+    es: 'Superheat Item (Funde mineral en cualquier lugar, 100% Iron)',
+  },
+  'Lvl-1 Enchant (Sapphire jewellery)': {
+    'pt-BR': 'Lvl-1 Enchant (Joias de Sapphire)',
+    es: 'Lvl-1 Enchant (Joyería de Sapphire)',
+  },
+  'Lvl-2 Enchant (Emerald jewellery)': {
+    'pt-BR': 'Lvl-2 Enchant (Joias de Emerald)',
+    es: 'Lvl-2 Enchant (Joyería de Emerald)',
+  },
+  'Lvl-3 Enchant (Ruby — Strength Amulet)': {
+    'pt-BR': 'Lvl-3 Enchant (Ruby — Amulet of Strength)',
+    es: 'Lvl-3 Enchant (Ruby — Amulet of Strength)',
+  },
+  'Lvl-4 Enchant (Diamond — Power Amulet)': {
+    'pt-BR': 'Lvl-4 Enchant (Diamond — Amulet of Power)',
+    es: 'Lvl-4 Enchant (Diamond — Amulet of Power)',
+  },
+  'Crumble Undead (Max 15 vs Undead)': {
+    'pt-BR': 'Crumble Undead (Máx. 15 contra Mortos-vivos)',
+    es: 'Crumble Undead (Máx. 15 contra No-muertos)',
+  },
+  'Air Altar (South of Falador)': {
+    'pt-BR': 'Air Altar (Sul de Falador)',
+    es: 'Air Altar (Sur de Falador)',
+  },
+  'Mind Altar (NW of Falador / Ice Mountain)': {
+    'pt-BR': 'Mind Altar (NO de Falador / Ice Mountain)',
+    es: 'Mind Altar (NO de Falador / Ice Mountain)',
+  },
+  'Earth Altar (NE of Varrock)': {
+    'pt-BR': 'Earth Altar (NE de Varrock)',
+    es: 'Earth Altar (NE de Varrock)',
+  },
+  'Fire Altar (North of Al Kharid)': {
+    'pt-BR': 'Fire Altar (Norte de Al Kharid)',
+    es: 'Fire Altar (Norte de Al Kharid)',
+  },
+  'Body Altar (West of Barbarian Village)': {
+    'pt-BR': 'Body Altar (Oeste de Barbarian Village)',
+    es: 'Body Altar (Oeste de Barbarian Village)',
+  },
+  'Runite Ore (125 XP — Deep Wilderness)': {
+    'pt-BR': 'Runite Ore (125 XP — Wilderness Profunda)',
+    es: 'Runite Ore (125 XP — Wilderness Profunda)',
+  },
+};
+
+export function localizeSkillGuideText(text: string, lang: SupportedLang): string {
+  if (lang === 'en' || !text) return text;
+  const exact = SKILL_GUIDE_EXACT[text];
+  if (exact) return exact[lang];
+
+  let out = text;
+  if (lang === 'pt-BR') {
+    out = out
+      .replace(/^Small Net:/, 'Rede Pequena:')
+      .replace(/^Bait Rod:/, 'Vara c/ Isca:')
+      .replace(/^Fly Fishing:/, 'Pesca c/ Mosca:')
+      .replace(/^Harpoon:/, 'Arpão:')
+      .replace(/^Lobster Pot:/, 'Armadilha:')
+      .replace(/\bGear \(Lvl /g, 'Equip. (Nv ')
+      .replace(/\bCutting & Jewellery\b/g, 'Lapidação e Joias')
+      .replace(/\bXP\/bar\b/g, 'XP/barra')
+      .replace(/\bMax (\d+)/g, 'Máx. $1')
+      .replace(/\bLvl (\d+)/g, 'Nv $1')
+      .replace(/\b(\d+)s Root\b/g, 'Imobiliza $1s')
+      .replace(/\bStr\)/g, 'For)')
+      .replace(/\bAtk\)/g, 'Atq)')
+      .replace(/\bRanged\)/g, 'Dist.)')
+      .replace(/\bMagic\)/g, 'Mag.)')
+      .replace(/\bSilver,/g, 'Prata,')
+      .replace(/\bHP\)/g, 'Vida)')
+      .replace(/ & /g, ' e ');
+  } else {
+    out = out
+      .replace(/^Small Net:/, 'Red Pequeña:')
+      .replace(/^Bait Rod:/, 'Caña c/ Cebo:')
+      .replace(/^Fly Fishing:/, 'Pesca c/ Mosca:')
+      .replace(/^Harpoon:/, 'Arpón:')
+      .replace(/^Lobster Pot:/, 'Jaula:')
+      .replace(/\bGear \(Lvl /g, 'Equipo (Nv ')
+      .replace(/\bCutting & Jewellery\b/g, 'Talla y Joyería')
+      .replace(/\bXP\/bar\b/g, 'XP/barra')
+      .replace(/\bMax (\d+)/g, 'Máx. $1')
+      .replace(/\bLvl (\d+)/g, 'Nv $1')
+      .replace(/\b(\d+)s Root\b/g, 'Inmoviliza $1s')
+      .replace(/\bStr\)/g, 'Fue)')
+      .replace(/\bAtk\)/g, 'Atq)')
+      .replace(/\bRanged\)/g, 'Dist.)')
+      .replace(/\bMagic\)/g, 'Mag.)')
+      .replace(/\bSilver,/g, 'Plata,')
+      .replace(/\bHP\)/g, 'Salud)')
+      .replace(/ & /g, ' y ');
+  }
+  return out;
+}
+
+const SKILL_GUIDE_CAT_LABELS: Record<string, { 'pt-BR': string; es: string }> = {
+  Overview: { 'pt-BR': 'Visão Geral', es: 'Resumen' },
+  Weapons: { 'pt-BR': 'Armas', es: 'Armas' },
+  Special: { 'pt-BR': 'Especiais', es: 'Especiales' },
+  'Weapons & Gear': { 'pt-BR': 'Armas e Equip.', es: 'Armas y Equipo' },
+  Armour: { 'pt-BR': 'Armaduras', es: 'Armaduras' },
+  Shields: { 'pt-BR': 'Escudos', es: 'Escudos' },
+  'Bows & Arrows': { 'pt-BR': 'Arcos e Flechas', es: 'Arcos y Flechas' },
+  Prayers: { 'pt-BR': 'Orações', es: 'Oraciones' },
+  Combat: { 'pt-BR': 'Combate', es: 'Combate' },
+  'Teleports & Utility': { 'pt-BR': 'Teleportes e Util.', es: 'Teletransp. y Util.' },
+  'F2P Altars': { 'pt-BR': 'Altares F2P', es: 'Altares F2P' },
+  'Health & Food': { 'pt-BR': 'Vida e Comida', es: 'Salud y Comida' },
+  Ores: { 'pt-BR': 'Minérios', es: 'Minerales' },
+  Pickaxes: { 'pt-BR': 'Picaretas', es: 'Picos' },
+  Smelting: { 'pt-BR': 'Fundição', es: 'Fundición' },
+  'Anvil Tiers': { 'pt-BR': 'Bigorna', es: 'Yunque' },
+  'Fishing Spots': { 'pt-BR': 'Pesca', es: 'Pesca' },
+  'Meats & Fish': { 'pt-BR': 'Carnes e Peixes', es: 'Carnes y Peces' },
+  'Baking & Pies': { 'pt-BR': 'Tortas e Pães', es: 'Tartas y Pan' },
+  Logs: { 'pt-BR': 'Toras', es: 'Troncos' },
+  Trees: { 'pt-BR': 'Árvores', es: 'Árboles' },
+  'Axes & Canoes': { 'pt-BR': 'Machados e Canoas', es: 'Hachas y Canoas' },
+  'Leather & Spinning': { 'pt-BR': 'Couro e Fiação', es: 'Cuero e Hilado' },
+  'Gems & Jewellery': { 'pt-BR': 'Gemas e Joias', es: 'Gemas y Joyería' },
+  'Slayer Masters & Gear': { 'pt-BR': 'Mestres e Equip.', es: 'Maestros y Equipo' },
+  'Slayer Monsters (Morytania Slayer Tower)': {
+    'pt-BR': 'Monstros (Slayer Tower)',
+    es: 'Monstruos (Slayer Tower)',
+  },
+  'Potions (Free Bonus Skill)': { 'pt-BR': 'Poções (Bônus)', es: 'Pociones (Bono)' },
+  'Bows & Stringing (Free Bonus Skill)': { 'pt-BR': 'Arcos e Cordas', es: 'Arcos y Cuerdas' },
+  'Agility Courses (Free Bonus Skill)': { 'pt-BR': 'Circuitos (Bônus)', es: 'Circuitos (Bono)' },
+  'Run Energy & Shortcuts': { 'pt-BR': 'Energia e Atalhos', es: 'Energía y Atajos' },
+  'Pickpocketing (Free Bonus Skill)': { 'pt-BR': 'Furto (Bônus)', es: 'Robo (Bono)' },
+  'Market Stalls': { 'pt-BR': 'Barracas', es: 'Puestos' },
+};
+
+export function localizeSkillGuideCategory(name: string, lang: SupportedLang): string {
+  if (lang === 'en' || !name) return name;
+  return SKILL_GUIDE_CAT_LABELS[name]?.[lang] ?? name;
+}
+
+// ============================================================================
+// 8. PRAYER, SPELL & MUSIC HINT TRANSLATORS (ALL 21 PRAYERS, 32 SPELLS, 38 TRACKS)
+//    HARD RULE: Preserves proper Place, Item, Spell, Prayer & NPC names in English!
+// ============================================================================
+
+const PRAYER_DESC_MAP: Record<string, { 'pt-BR': string; es: string }> = {
+  'Increases your Defence by 5%.': {
+    'pt-BR': 'Aumenta sua Defesa em 5%.',
+    es: 'Aumenta tu Defensa en un 5%.',
+  },
+  'Increases your Strength by 5%.': {
+    'pt-BR': 'Aumenta sua Força em 5%.',
+    es: 'Aumenta tu Fuerza en un 5%.',
+  },
+  'Increases your Attack by 5%.': {
+    'pt-BR': 'Aumenta seu Ataque em 5%.',
+    es: 'Aumenta tu Ataque en un 5%.',
+  },
+  'Increases your Ranged by 5%.': {
+    'pt-BR': 'Aumenta seu Combate à Distância em 5%.',
+    es: 'Aumenta tu Combate a Distancia en un 5%.',
+  },
+  'Increases your Magic by 5%.': {
+    'pt-BR': 'Aumenta sua Magia em 5%.',
+    es: 'Aumenta tu Magia en un 5%.',
+  },
+  'Increases your Defence by 10%.': {
+    'pt-BR': 'Aumenta sua Defesa em 10%.',
+    es: 'Aumenta tu Defensa en un 10%.',
+  },
+  'Increases your Strength by 10%.': {
+    'pt-BR': 'Aumenta sua Força em 10%.',
+    es: 'Aumenta tu Fuerza en un 10%.',
+  },
+  'Increases your Attack by 10%.': {
+    'pt-BR': 'Aumenta seu Ataque em 10%.',
+    es: 'Aumenta tu Ataque en un 10%.',
+  },
+  '2x restore rate for all stats except Hitpoints and Prayer.': {
+    'pt-BR': '2x velocidade de recuperação para todos os atributos, exceto Vida e Oração.',
+    es: '2x velocidad de recuperación en todos los atributos excepto Salud y Oración.',
+  },
+  '2x restore rate for Hitpoints.': {
+    'pt-BR': '2x velocidade de recuperação de Vida.',
+    es: '2x velocidad de recuperación de Salud.',
+  },
+  'Keep 1 extra item if you die.': {
+    'pt-BR': 'Mantém 1 item extra caso você morra.',
+    es: 'Conserva 1 objeto extra si mueres.',
+  },
+  'Increases your Ranged by 10%.': {
+    'pt-BR': 'Aumenta seu Combate à Distância em 10%.',
+    es: 'Aumenta tu Combate a Distancia en un 10%.',
+  },
+  'Increases your Magic by 10%.': {
+    'pt-BR': 'Aumenta sua Magia em 10%.',
+    es: 'Aumenta tu Magia en un 10%.',
+  },
+  'Increases your Defence by 15%.': {
+    'pt-BR': 'Aumenta sua Defesa em 15%.',
+    es: 'Aumenta tu Defensa en un 15%.',
+  },
+  'Increases your Strength by 15%.': {
+    'pt-BR': 'Aumenta sua Força em 15%.',
+    es: 'Aumenta tu Fuerza en un 15%.',
+  },
+  'Increases your Attack by 15%.': {
+    'pt-BR': 'Aumenta seu Ataque em 15%.',
+    es: 'Aumenta tu Ataque en un 15%.',
+  },
+  'Protection from magical attacks (100% vs monsters, 40% vs players).': {
+    'pt-BR': 'Proteção contra ataques mágicos (100% vs monstros, 40% vs jogadores).',
+    es: 'Protección contra ataques mágicos (100% vs monstruos, 40% vs jugadores).',
+  },
+  'Protection from ranged attacks (100% vs monsters, 40% vs players).': {
+    'pt-BR': 'Proteção contra ataques à distância (100% vs monstros, 40% vs jogadores).',
+    es: 'Protección contra ataques a distancia (100% vs monstruos, 40% vs jugadores).',
+  },
+  'Protection from close attacks (100% vs monsters, 40% vs players).': {
+    'pt-BR': 'Proteção contra ataques corpo a corpo (100% vs monstros, 40% vs jogadores).',
+    es: 'Protección contra ataques cuerpo a cuerpo (100% vs monstruos, 40% vs jugadores).',
+  },
+  'Increases your Ranged by 15%.': {
+    'pt-BR': 'Aumenta seu Combate à Distância em 15%.',
+    es: 'Aumenta tu Combate a Distancia en un 15%.',
+  },
+  'Increases your Magic attack and defence by 15%.': {
+    'pt-BR': 'Aumenta seu ataque e defesa mágica em 15%.',
+    es: 'Aumenta tu ataque y defensa mágica en un 15%.',
+  },
+  'Protects from melee attacks.': {
+    'pt-BR': 'Protege contra ataques corpo a corpo.',
+    es: 'Protege contra ataques cuerpo a cuerpo.',
+  },
+  'Protects from ranged attacks.': {
+    'pt-BR': 'Protege contra ataques à distância.',
+    es: 'Protege contra ataques a distancia.',
+  },
+  'Protects from magic attacks.': {
+    'pt-BR': 'Protege contra ataques mágicos.',
+    es: 'Protege contra ataques mágicos.',
+  },
+};
+
+export function localizePrayerDesc(desc: string, lang: SupportedLang): string {
+  if (lang === 'en' || !desc) return desc;
+  const exact = PRAYER_DESC_MAP[desc.trim()];
+  if (exact) return exact[lang];
+  const inc = /^Increases your (Defence|Strength|Attack|Ranged|Magic) by (\d+)%\.?$/i.exec(desc.trim());
+  if (inc) {
+    const stat = translateSkillName(lang, inc[1].toLowerCase());
+    return lang === 'pt-BR'
+      ? `Aumenta ${stat} em ${inc[2]}%.`
+      : `Aumenta ${stat} en un ${inc[2]}%.`;
+  }
+  return desc;
+}
+
+const SPELL_DESC_MAP: Record<string, { 'pt-BR': string; es: string }> = {
+  'Channels a free teleport back to Lumbridge Courtyard.': {
+    'pt-BR': 'Canaliza um teleporte gratuito de volta para Lumbridge Courtyard.',
+    es: 'Canaliza un teletransporte gratuito de vuelta a Lumbridge Courtyard.',
+  },
+  'A basic Air missile.': {
+    'pt-BR': 'Um projétil básico de Ar.',
+    es: 'Un proyectil básico de Aire.',
+  },
+  "Reduces your target's Attack by 5%.": {
+    'pt-BR': 'Reduz o Ataque do alvo em 5%.',
+    es: 'Reduce el Ataque del objetivo en un 5%.',
+  },
+  'A basic Water missile.': {
+    'pt-BR': 'Um projétil básico de Água.',
+    es: 'Un proyectil básico de Agua.',
+  },
+  'A basic Earth missile.': {
+    'pt-BR': 'Um projétil básico de Terra.',
+    es: 'Un proyectil básico de Tierra.',
+  },
+  "Reduces your target's Strength by 5%.": {
+    'pt-BR': 'Reduz a Força do alvo em 5%.',
+    es: 'Reduce la Fuerza del objetivo en un 5%.',
+  },
+  'A basic Fire missile.': {
+    'pt-BR': 'Um projétil básico de Fogo.',
+    es: 'Un proyectil básico de Fuego.',
+  },
+  'A low-level Air missile.': {
+    'pt-BR': 'Um projétil de Ar de nível baixo.',
+    es: 'Un proyectil de Aire de nivel bajo.',
+  },
+  'Holds your target in place for 5 seconds (8 ticks).': {
+    'pt-BR': 'Imobiliza seu alvo no lugar por 5 segundos (8 ticks).',
+    es: 'Inmoviliza a tu objetivo durante 5 segundos (8 ticks).',
+  },
+  'Converts an item into gold coins (40% value).': {
+    'pt-BR': 'Converte um item em moedas de ouro (40% do valor).',
+    es: 'Convierte un objeto en monedas de oro (40% del valor).',
+  },
+  'A low-level Water missile.': {
+    'pt-BR': 'Um projétil de Água de nível baixo.',
+    es: 'Un proyectil de Agua de nivel bajo.',
+  },
+  'Teleports you to Varrock Central Square.': {
+    'pt-BR': 'Teleporta você para Varrock Central Square.',
+    es: 'Te teletransporta a Varrock Central Square.',
+  },
+  'A low-level Earth missile.': {
+    'pt-BR': 'Um projétil de Terra de nível baixo.',
+    es: 'Un proyectil de Tierra de nivel bajo.',
+  },
+  'Teleports you to Lumbridge Castle Courtyard.': {
+    'pt-BR': 'Teleporta você para Lumbridge Castle Courtyard.',
+    es: 'Te teletransporta a Lumbridge Castle Courtyard.',
+  },
+  'A low-level Fire missile.': {
+    'pt-BR': 'Um projétil de Fogo de nível baixo.',
+    es: 'Un proyectil de Fuego de nivel bajo.',
+  },
+  "Teleports you to Falador Square outside White Knights' Castle.": {
+    'pt-BR': "Teleporta você para Falador Square em frente ao White Knights' Castle.",
+    es: "Te teletransporta a Falador Square frente a White Knights' Castle.",
+  },
+  'Hits skeletons, ghosts, zombies and vampyres hard.': {
+    'pt-BR': 'Causa alto dano contra esqueletos, fantasmas, zumbis e vampiros.',
+    es: 'Inflige gran daño a esqueletos, fantasmas, zombis y vampiros.',
+  },
+  'Smelts ore without a furnace (100% success on Iron).': {
+    'pt-BR': 'Funde minérios sem fornalha (100% de sucesso em Iron).',
+    es: 'Funde minerales sin horno (100% de éxito en Iron).',
+  },
+  'Converts an item into gold coins (60% value).': {
+    'pt-BR': 'Converte um item em moedas de ouro (60% do valor).',
+    es: 'Convierte un objeto en monedas de oro (60% del valor).',
+  },
+  'Enchants Sapphire jewellery (Ring of Recoil, Amulet of Magic).': {
+    'pt-BR': 'Encanta joias de Sapphire (Ring of Recoil, Amulet of Magic).',
+    es: 'Encanta joyería de Sapphire (Ring of Recoil, Amulet of Magic).',
+  },
+  'Changes all regular bones in your inventory into healing bananas.': {
+    'pt-BR': 'Transforma todos os ossos comuns na sua mochila em bananas curativas.',
+    es: 'Convierte todos los huesos normales de tu inventario en bananas curativas.',
+  },
+  "Reduces your target's Defence by 5%.": {
+    'pt-BR': 'Reduz a Defesa do alvo em 5%.',
+    es: 'Reduce la Defensa del objetivo en un 5%.',
+  },
+  'Enchants Emerald jewellery (Amulet of Defence).': {
+    'pt-BR': 'Encanta joias de Emerald (Amulet of Defence).',
+    es: 'Encanta joyería de Emerald (Amulet of Defence).',
+  },
+  'Picks up a ground item from a distance across fences, bars, or water.': {
+    'pt-BR': 'Pega um item do chão à distância através de cercas, grades ou água.',
+    es: 'Recoge un objeto del suelo a distancia a través de vallas, rejas o agua.',
+  },
+  'A medium-level Air missile.': {
+    'pt-BR': 'Um projétil de Ar de nível médio.',
+    es: 'Un proyectil de Aire de nivel medio.',
+  },
+  'A medium-level Water missile.': {
+    'pt-BR': 'Um projétil de Água de nível médio.',
+    es: 'Un proyectil de Agua de nivel medio.',
+  },
+  'Enchants Ruby jewellery (Amulet of Strength).': {
+    'pt-BR': 'Encanta joias de Ruby (Amulet of Strength).',
+    es: 'Encanta joyería de Ruby (Amulet of Strength).',
+  },
+  'Holds your target in place for 10 seconds (16 ticks).': {
+    'pt-BR': 'Imobiliza seu alvo no lugar por 10 segundos (16 ticks).',
+    es: 'Inmoviliza a tu objetivo durante 10 segundos (16 ticks).',
+  },
+  'A medium-level Earth missile.': {
+    'pt-BR': 'Um projétil de Terra de nível médio.',
+    es: 'Un proyectil de Tierra de nivel médio.',
+  },
+  'Enchants Diamond jewellery (Amulet of Power, Ring of Life).': {
+    'pt-BR': 'Encanta joias de Diamond (Amulet of Power, Ring of Life).',
+    es: 'Encanta joyería de Diamond (Amulet of Power, Ring of Life).',
+  },
+  'The strongest F2P Fire combat missile.': {
+    'pt-BR': 'O projétil de combate de Fogo mais forte do F2P.',
+    es: 'El proyectil de combate de Fuego más fuerte de F2P.',
+  },
+  'Prevents a Wilderness opponent from teleporting for 5 minutes (halved by Protect from Magic).': {
+    'pt-BR': 'Impede um oponente na Wilderness de teleportar por 5 minutos (metade com Protect from Magic).',
+    es: 'Impide a un oponente en Wilderness teletransportarse durante 5 minutos (la mitad con Protect from Magic).',
+  },
+};
+
+export function localizeSpellDesc(desc: string, lang: SupportedLang): string {
+  if (lang === 'en' || !desc) return desc;
+  const exact = SPELL_DESC_MAP[desc.trim()];
+  if (exact) return exact[lang];
+  return desc;
+}
+
+const MUSIC_HINT_MAP: Record<string, { 'pt-BR': string; es: string }> = {
+  'Unlocked by default (Login Screen)': {
+    'pt-BR': 'Desbloqueada por padrão (Tela de Login)',
+    es: 'Desbloqueada por defecto (Pantalla de inicio)',
+  },
+  'Unlocked on Tutorial Island': {
+    'pt-BR': 'Desbloqueada em Tutorial Island',
+    es: 'Desbloqueada en Tutorial Island',
+  },
+  'Unlocked in Lumbridge Courtyard & Castle': {
+    'pt-BR': 'Desbloqueada no Lumbridge Courtyard e Castelo',
+    es: 'Desbloqueada en Lumbridge Courtyard y Castillo',
+  },
+  'Unlocked along the Lumbridge Roads & Farms': {
+    'pt-BR': 'Desbloqueada nas estradas e fazendas de Lumbridge',
+    es: 'Desbloqueada en los caminos y granjas de Lumbridge',
+  },
+  'Unlocked in Lumbridge South, Windmill & Sheep Pasture': {
+    'pt-BR': 'Desbloqueada ao sul de Lumbridge, Moinho e Pasto de Ovelhas',
+    es: 'Desbloqueada al sur de Lumbridge, Molino y Pasto de Ovejas',
+  },
+  'Unlocked in Lumbridge Woods & Draynor Forest': {
+    'pt-BR': 'Desbloqueada nos bosques de Lumbridge e Draynor Forest',
+    es: 'Desbloqueada en los bosques de Lumbridge y Draynor Forest',
+  },
+  'Unlocked in Al Kharid Desert, Palace & Oasis': {
+    'pt-BR': 'Desbloqueada no Deserto, Palácio e Oásis de Al Kharid',
+    es: 'Desbloqueada en el Desierto, Palacio y Oasis de Al Kharid',
+  },
+  "Unlocked in Draynor Manor, Graveyard & Wizard's Tower": {
+    'pt-BR': "Desbloqueada em Draynor Manor, Cemitério e Wizards' Tower",
+    es: "Desbloqueada en Draynor Manor, Cementerio y Wizards' Tower",
+  },
+  'Unlocked in Varrock Square & Palace': {
+    'pt-BR': 'Desbloqueada em Varrock Square e Palácio',
+    es: 'Desbloqueada en Varrock Square y Palacio',
+  },
+  'Unlocked at the Grand Exchange Plaza': {
+    'pt-BR': 'Desbloqueada na praça da Grand Exchange',
+    es: 'Desbloqueada en la plaza de Grand Exchange',
+  },
+  'Unlocked in Barbarian Village (Gunnarsgrunn)': {
+    'pt-BR': 'Desbloqueada em Barbarian Village (Gunnarsgrunn)',
+    es: 'Desbloqueada en Barbarian Village (Gunnarsgrunn)',
+  },
+  'Unlocked along River Lum, Fishing Piers & Docks': {
+    'pt-BR': 'Desbloqueada ao longo do River Lum, Píeres e Docas',
+    es: 'Desbloqueada a lo largo de River Lum, Muelles y Puertos',
+  },
+  'Unlocked in Lumbridge Swamp & Bog': {
+    'pt-BR': 'Desbloqueada em Lumbridge Swamp',
+    es: 'Desbloqueada en Lumbridge Swamp',
+  },
+  'Unlocked during Combat, Boss Fights & Duels': {
+    'pt-BR': 'Desbloqueada durante Combates, Chefes e Duelos',
+    es: 'Desbloqueada durante Combates, Jefes y Duelos',
+  },
+  'Unlocked in Falador, Taverley & Burthorpe': {
+    'pt-BR': 'Desbloqueada em Falador, Taverley e Burthorpe',
+    es: 'Desbloqueada en Falador, Taverley y Burthorpe',
+  },
+  'Unlocked in Camelot, Catherby, Ardougne, Yanille & Prifddinas': {
+    'pt-BR': 'Desbloqueada em Camelot, Catherby, Ardougne, Yanille e Prifddinas',
+    es: 'Desbloqueada en Camelot, Catherby, Ardougne, Yanille y Prifddinas',
+  },
+  'Unlocked in Morytania, Canifis, Port Phasmatys & Barrows': {
+    'pt-BR': 'Desbloqueada em Morytania, Canifis, Port Phasmatys e Barrows',
+    es: 'Desbloqueada en Morytania, Canifis, Port Phasmatys y Barrows',
+  },
+  'Unlocked in The Wilderness, Lava Maze, Chaos Temple & Crandor': {
+    'pt-BR': 'Desbloqueada em The Wilderness, Lava Maze, Chaos Temple e Crandor',
+    es: 'Desbloqueada en The Wilderness, Lava Maze, Chaos Temple y Crandor',
+  },
+  "Unlocked in Burthorpe, Warriors' Guild & Taverley": {
+    'pt-BR': "Desbloqueada em Burthorpe, Warriors' Guild e Taverley",
+    es: "Desbloqueada en Burthorpe, Warriors' Guild y Taverley",
+  },
+  'Unlocked at Paterdomus Temple, Barrows Crypt & Slayer Tower': {
+    'pt-BR': 'Desbloqueada em Paterdomus Temple, Barrows Crypt e Slayer Tower',
+    es: 'Desbloqueada en Paterdomus Temple, Barrows Crypt y Slayer Tower',
+  },
+  'Unlocked west of Lumbridge Castle & along the Magic path': {
+    'pt-BR': 'Desbloqueada a oeste de Lumbridge Castle e no caminho mágico',
+    es: 'Desbloqueada al oeste de Lumbridge Castle y en el camino mágico',
+  },
+  "Unlocked at the Wizards' Tower & Causeway south of Draynor": {
+    'pt-BR': "Desbloqueada em Wizards' Tower e na ponte ao sul de Draynor",
+    es: "Desbloqueada en Wizards' Tower y la calzada al sur de Draynor",
+  },
+  'Unlocked in Varrock Central Square, Shops & West/East Banks': {
+    'pt-BR': 'Desbloqueada em Varrock Central Square, Lojas e Bancos Oeste/Leste',
+    es: 'Desbloqueada en Varrock Central Square, Tiendas y Bancos Oeste/Este',
+  },
+  "Unlocked at Varrock Palace, Museum & Champions' Guild": {
+    'pt-BR': "Desbloqueada em Varrock Palace, Museu e Champions' Guild",
+    es: "Desbloqueada en Varrock Palace, Museo y Champions' Guild",
+  },
+  'Unlocked in Edgeville Town, Bank & Edgeville Monastery': {
+    'pt-BR': 'Desbloqueada em Edgeville, Banco e Edgeville Monastery',
+    es: 'Desbloqueada en Edgeville, Banco y Edgeville Monastery',
+  },
+  'Unlocked in Rimmington, Crafting Guild & Falador South Farms': {
+    'pt-BR': 'Desbloqueada em Rimmington, Crafting Guild e fazendas ao sul de Falador',
+    es: 'Desbloqueada en Rimmington, Crafting Guild y granjas al sur de Falador',
+  },
+  'Unlocked on Karamja Island, Musa Point & Banana Plantation': {
+    'pt-BR': 'Desbloqueada em Karamja Island, Musa Point e Plantação de Bananas',
+    es: 'Desbloqueada en Karamja Island, Musa Point y Plantación de Bananas',
+  },
+  "Unlocked in Tutorial Cavern, Varrock Sewers, Edgeville Dungeon & Melzar's Maze": {
+    'pt-BR': "Desbloqueada em Tutorial Cavern, Varrock Sewers, Edgeville Dungeon e Melzar's Maze",
+    es: "Desbloqueada en Tutorial Cavern, Varrock Sewers, Edgeville Dungeon y Melzar's Maze",
+  },
+  'Unlocked at the Al Kharid Duel Arena & Grandstands': {
+    'pt-BR': 'Desbloqueada na Al Kharid Duel Arena e arquibancadas',
+    es: 'Desbloqueada en Al Kharid Duel Arena y gradas',
+  },
+  'Unlocked inside the Stronghold of Security beneath Barbarian Village': {
+    'pt-BR': 'Desbloqueada dentro da Stronghold of Security sob Barbarian Village',
+    es: 'Desbloqueada dentro de Stronghold of Security bajo Barbarian Village',
+  },
+  'Unlocked in the Rune Essence Mine & all 6 F2P Runecrafting Altars': {
+    'pt-BR': 'Desbloqueada na Rune Essence Mine e nos 6 Altares F2P de Runas',
+    es: 'Desbloqueada en Rune Essence Mine y los 6 Altares F2P de Runas',
+  },
+  'Unlocked in Draynor Village Market, Bank & Willow Pond': {
+    'pt-BR': 'Desbloqueada no mercado, banco e lago de Draynor Village',
+    es: 'Desbloqueada en el mercado, banco y estanque de Draynor Village',
+  },
+  'Unlocked in the Dwarven Mine, Mining Guild & Ice Mountain': {
+    'pt-BR': 'Desbloqueada em Dwarven Mine, Mining Guild e Ice Mountain',
+    es: 'Desbloqueada en Dwarven Mine, Mining Guild y Ice Mountain',
+  },
+  'Unlocked in Goblin Village north-west of Falador': {
+    'pt-BR': 'Desbloqueada em Goblin Village a noroeste de Falador',
+    es: 'Desbloqueada en Goblin Village al noroeste de Falador',
+  },
+  'Unlocked at Al Kharid Mining Chasm, Shantay Pass & Citharede Abbey': {
+    'pt-BR': 'Desbloqueada em Al Kharid Mining Chasm, Shantay Pass e Citharede Abbey',
+    es: 'Desbloqueada en Al Kharid Mining Chasm, Shantay Pass y Citharede Abbey',
+  },
+  'Unlocked in Ruins of Camdozaal, Asgarnian Ice Dungeon & Corsair Cove': {
+    'pt-BR': 'Desbloqueada em Ruins of Camdozaal, Asgarnian Ice Dungeon e Corsair Cove',
+    es: 'Desbloqueada en Ruins of Camdozaal, Asgarnian Ice Dungeon y Corsair Cove',
+  },
+  'Unlocked inside the Moonlit Zanaris Mushroom Glade (Lost City)': {
+    'pt-BR': 'Desbloqueada em Zanaris (Lost City)',
+    es: 'Desbloqueada en Zanaris (Lost City)',
+  },
+  "Unlocked inside the King Black Dragon's Lair & Taverley Dungeon": {
+    'pt-BR': 'Desbloqueada no covil do King Black Dragon e em Taverley Dungeon',
+    es: 'Desbloqueada en la guarida de King Black Dragon y en Taverley Dungeon',
+  },
+  'Unlocked inside the volcanic TzHaar Fight Cave beneath Karamja Volcano': {
+    'pt-BR': 'Desbloqueada dentro da vulcânica TzHaar Fight Cave sob Karamja Volcano',
+    es: 'Desbloqueada dentro de la volcánica TzHaar Fight Cave bajo Karamja Volcano',
+  },
+  'Unlocked inside the frozen God Wars Dungeon beneath Ice Mountain': {
+    'pt-BR': 'Desbloqueada dentro da congelada God Wars Dungeon sob Ice Mountain',
+    es: 'Desbloqueada dentro de la helada God Wars Dungeon bajo Ice Mountain',
+  },
+};
+
+export function localizeMusicHint(hint: string, lang: SupportedLang): string {
+  if (lang === 'en' || !hint) return hint;
+  const exact = MUSIC_HINT_MAP[hint.trim()];
+  if (exact) return exact[lang];
+  return hint
+    .replace(/^Unlocked inside /i, 'Desbloqueada dentro de ')
+    .replace(/^Unlocked along /i, lang === 'pt-BR' ? 'Desbloqueada em ' : 'Desbloqueada en ')
+    .replace(/^Unlocked at the /i, lang === 'pt-BR' ? 'Desbloqueada em ' : 'Desbloqueada en ')
+    .replace(/^Unlocked at /i, lang === 'pt-BR' ? 'Desbloqueada em ' : 'Desbloqueada en ')
+    .replace(/^Unlocked in the /i, lang === 'pt-BR' ? 'Desbloqueada em ' : 'Desbloqueada en ')
+    .replace(/^Unlocked in /i, lang === 'pt-BR' ? 'Desbloqueada em ' : 'Desbloqueada en ')
+    .replace(/^Unlocked on /i, lang === 'pt-BR' ? 'Desbloqueada em ' : 'Desbloqueada en ')
+    .replace(/^Unlocked /i, 'Desbloqueada ');
 }

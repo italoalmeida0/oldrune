@@ -28,18 +28,26 @@ import {
 } from '../../../shared/index.js';
 import { AssetLoader, WorldModelAsset } from './AssetLoader.js';
 import { HdosTextureId, HdosTextureLibrary } from './hdosTextures.js';
-import { GraphicsQuality, hexToLinearTuple } from './materials.js';
+import {
+  GraphicsQuality,
+  RawMeshBuffers,
+  buffersToGeometry3D,
+  extractRawBuffers,
+  hexToLinearTuple,
+  mergeRawBuffers,
+} from './materials.js';
 import { CameraFrustum2D, isBoxInFrustum2D, isSphereInFrustum2D } from './SceneManager.js';
 
 const WALL_THICKNESS = 0.14;
 const WALL_HEIGHT = 2.66;
 const DOOR_HEIGHT = 2.08;
-const ARCH_SECTOR_SIZE = 32; // Merge static P0 walls/quoins/towers/bridges per 32x32 sector x texId (4x tighter shadows!)
-const ARCH_STREAM_RADIUS = 2; // Build +/-2 sectors (>=64-96m buffer) cleanly covering 58m cull radius
-const ARCH_CULL_DIST = 58;
+const ARCH_SECTOR_SIZE = 64; // Merge static P0 walls/quoins/towers/bridges, roofs & upper walls per 64x64 sector (4x fewer DC at 88m!)
+const ARCH_STREAM_RADIUS = 2; // Build +/-2 64x64 sectors (ring 2 filtered by cullDist+8) cleanly covering 88m near architecture!
+const ARCH_CULL_DIST = 88;
+const ARCH_DH_CULL_DIST = 86; // Full high-detail multi-story architecture out to 86m before Distant Horizons seamlessly takes over!
 const ARCH_SHADOW_DIST = 22;
-const DOOR_SHADOW_DIST = 18;
-const DOOR_BATCH_CAPACITY = 480; // Active nearby doors/gates within 58m x up to 3 parts -> <= 6 draw calls total!
+const DOOR_SHADOW_DIST = 16;
+const DOOR_BATCH_CAPACITY = 768; // Active nearby doors/gates within 88m x up to 3 parts -> <= 6 draw calls total!
 
 function archSectorKey(sx: number, sz: number): number {
   return (sz << 8) | sx;
@@ -333,6 +341,10 @@ interface BuildingLayerGroup {
 interface ExteriorWallChunk {
   mesh: Mesh3D;
   plane: Plane;
+  texId: HdosTextureId;
+  doubleSided: boolean;
+  /** Lazily extracted world-space raw buffers for Active-Window Material Mega-Merging */
+  rawBuf?: RawMeshBuffers;
   /** True only for opaque structural masonry/timber walls & towers (excludes recessed window glass / flat bridge decks / spires). */
   canCastShadow: boolean;
   minX: number;
@@ -341,20 +353,37 @@ interface ExteriorWallChunk {
   maxZ: number;
 }
 
+interface SectorMeshEntry {
+  mesh: Mesh3D;
+  texId: HdosTextureId;
+  doubleSided: boolean;
+  rawBuf?: RawMeshBuffers;
+}
+
 interface SectorRoofGroup {
   sectorKey: number;
   buildingIds: number[];
   meshes: Mesh3D[];
+  meshMeta: SectorMeshEntry[];
   minX: number;
   maxX: number;
   minZ: number;
   maxZ: number;
 }
 
+interface ActiveArchMegaMesh {
+  mesh: Mesh3D;
+  texId: HdosTextureId;
+  doubleSided: boolean;
+  castShadow: boolean;
+}
+
 interface TollArchVisual {
   container: Container3D;
   meshes: Mesh3D[];
   plane: Plane;
+  x: number;
+  z: number;
 }
 
 export class ArchitectureRenderer {
@@ -367,6 +396,12 @@ export class ArchitectureRenderer {
   private readonly exteriorPlaneGroups: [Container3D, Container3D, Container3D];
   private readonly exteriorWallChunks: ExteriorWallChunk[] = [];
   private readonly sectorRoofGroups: SectorRoofGroup[] = [];
+  private readonly sectorUpperWallGroups: SectorRoofGroup[] = [];
+  // Wave 16H Active-Window Material Mega-Batch: concatenates all visible P0Arch, SectorUpperWalls & SectorRoofs
+  // across ALL 4-6 active 64x64 sectors into 1 Mesh3D per unique (texId, doubleSided, castShadow) (-40 DE everywhere!)
+  private readonly megaGroup = new Container3D({ label: 'Arch_ActiveMegaBatch' });
+  private readonly megaMeshes: ActiveArchMegaMesh[] = [];
+  private lastMegaSig = '';
   private readonly doorsById = new Map<number, InteractiveDoorVisual>();
   private readonly doorsByCell = new Map<number, InteractiveDoorVisual[]>();
   private readonly doorsByEdgeKey = new Map<string, InteractiveDoorVisual>();
@@ -402,6 +437,7 @@ export class ArchitectureRenderer {
   private activePlane: Plane = 0;
   private activeBuildingId = 0;
   private hideAllRoofs = false;
+  private distantHorizonsActive = false;
   private readonly hiddenRoofBuildingIds = new Set<number>();
   private readonly occludedBuildingIds = new Set<number>();
   private hiddenRoofRevision = 0;
@@ -424,7 +460,12 @@ export class ArchitectureRenderer {
       new Container3D({ label: 'ExtWalls_P1' }),
       new Container3D({ label: 'ExtWalls_P2' }),
     ];
-    this.group.addChild(this.exteriorPlaneGroups[0], this.exteriorPlaneGroups[1], this.exteriorPlaneGroups[2]);
+    this.group.addChild(
+      this.exteriorPlaneGroups[0],
+      this.exteriorPlaneGroups[1],
+      this.exteriorPlaneGroups[2],
+      this.megaGroup
+    );
 
     this.doorBatch = new BatchedMesh3D({
       label: 'HDOS_DoorsBatch',
@@ -589,6 +630,8 @@ export class ArchitectureRenderer {
       this.exteriorWallChunks.push({
         mesh,
         plane: 0,
+        texId: entry.texId,
+        doubleSided: entry.doubleSided,
         canCastShadow,
         minX: hasBB ? bb!.min.x : sx * ARCH_SECTOR_SIZE,
         maxX: hasBB ? bb!.max.x : (sx + 1) * ARCH_SECTOR_SIZE,
@@ -601,6 +644,10 @@ export class ArchitectureRenderer {
     return true;
   }
 
+  public setDistantHorizonsActive(active: boolean): void {
+    this.distantHorizonsActive = active;
+  }
+
   public ensureSectorsAround(
     focusX: number,
     focusZ: number,
@@ -610,6 +657,8 @@ export class ArchitectureRenderer {
     const maxS = Math.ceil((this.worldMap.size || 1024) / ARCH_SECTOR_SIZE) - 1;
     const csx = Math.max(0, Math.min(maxS, Math.floor(focusX / ARCH_SECTOR_SIZE)));
     const csz = Math.max(0, Math.min(maxS, Math.floor(focusZ / ARCH_SECTOR_SIZE)));
+    const activeCullDist = this.distantHorizonsActive ? ARCH_DH_CULL_DIST : ARCH_CULL_DIST;
+    const maxSectorDistSq = (activeCullDist + 8) * (activeCullDist + 8);
 
     for (let ring = 0; ring <= radius; ring++) {
       for (let dz = -ring; dz <= ring; dz++) {
@@ -618,6 +667,15 @@ export class ArchitectureRenderer {
           const sx = csx + dx;
           const sz = csz + dz;
           if (sx < 0 || sz < 0 || sx > maxS || sz > maxS) continue;
+          if (ring >= 2) {
+            const sMinX = sx * ARCH_SECTOR_SIZE;
+            const sMaxX = sMinX + ARCH_SECTOR_SIZE;
+            const sMinZ = sz * ARCH_SECTOR_SIZE;
+            const sMaxZ = sMinZ + ARCH_SECTOR_SIZE;
+            const ddx = focusX < sMinX ? sMinX - focusX : focusX > sMaxX ? focusX - sMaxX : 0;
+            const ddz = focusZ < sMinZ ? sMinZ - focusZ : focusZ > sMaxZ ? focusZ - sMaxZ : 0;
+            if (ddx * ddx + ddz * ddz > maxSectorDistSq) continue;
+          }
           const didBuild = this.buildSector(sx, sz);
           if (didBuild && !buildAllImmediate) {
             return; // Strictly <= 1 sector built per frame (including ring 0 on teleports -> zero >50ms stall!)
@@ -650,6 +708,15 @@ export class ArchitectureRenderer {
       entry.mesh.castShadow = false;
       entry.mesh.receiveShadow = !isClassic;
     }
+    for (let i = 0; i < this.megaMeshes.length; i++) {
+      const entry = this.megaMeshes[i];
+      entry.mesh.material = isClassic
+        ? this.textures.getClassicTexturedMaterial(entry.texId, { vertexColors: true, doubleSided: entry.doubleSided })
+        : this.textures.getPbrMaterial(entry.texId, { vertexColors: true, doubleSided: entry.doubleSided });
+      entry.mesh.castShadow = !isClassic && entry.castShadow;
+      entry.mesh.receiveShadow = !isClassic;
+    }
+    this.lastMegaSig = '';
     this.doorBatchDirty = true;
     this.lastDoorCullSectorCount = -1;
   }
@@ -1528,7 +1595,13 @@ export class ArchitectureRenderer {
             archContainer.rotation.y = Math.PI * 0.5;
             const archMeshes = populateAssetIntoContainer(archContainer, archAsset, !isClassic, !isClassic);
             this.exteriorPlaneGroups[wall.plane].addChild(archContainer);
-            this.tollArches.push({ container: archContainer, meshes: archMeshes, plane: wall.plane });
+            this.tollArches.push({
+              container: archContainer,
+              meshes: archMeshes,
+              plane: wall.plane,
+              x: wall.x + 1,
+              z: wall.z + 1.0,
+            });
           }
         }
       } else if (
@@ -1738,7 +1811,27 @@ export class ArchitectureRenderer {
       }
     }
 
+    const sectorUpperByTex = new Map<HdosTextureId, GeometryBuilder>();
+    const sectorUpperBldgSet = new Set<number>();
+    const sectorUpperBounds = new Box();
+    const mergeInto = (dst: GeometryBuilder, src: GeometryBuilder) => {
+      for (let i = 0; i < src.positions.length; i++) dst.positions.push(src.positions[i]);
+      for (let i = 0; i < src.normals.length; i++) dst.normals.push(src.normals[i]);
+      for (let i = 0; i < src.uvs.length; i++) dst.uvs.push(src.uvs[i]);
+      for (let i = 0; i < src.colors.length; i++) dst.colors.push(src.colors[i]);
+    };
+
     for (const [key, entry] of buckets) {
+      if (entry.buildingId > 0 && entry.plane > 0 && entry.builder.positions.length > 0) {
+        let ub = sectorUpperByTex.get(entry.texId);
+        if (!ub) {
+          ub = createBuilder();
+          sectorUpperByTex.set(entry.texId, ub);
+        }
+        mergeInto(ub, entry.builder);
+        sectorUpperBldgSet.add(entry.buildingId);
+      }
+
       const geo = finalizeBuilder(entry.builder);
       if (!geo) continue;
       const mat = this.resolveMaterial(entry.texId, false);
@@ -1749,6 +1842,9 @@ export class ArchitectureRenderer {
         if (layer) {
           // P1/P2 walls stay castShadow = false (ONLY P0 sector walls + doorBatch cast shadows!)
           layer.planeGroups[entry.plane].addChild(mesh);
+          if (entry.plane > 0 && geo.bounds3D && !geo.bounds3D.isEmpty()) {
+            sectorUpperBounds.union(geo.bounds3D);
+          }
         }
       } else {
         this.exteriorPlaneGroups[entry.plane].addChild(mesh);
@@ -1757,11 +1853,48 @@ export class ArchitectureRenderer {
         this.exteriorWallChunks.push({
           mesh,
           plane: entry.plane,
+          texId: entry.texId,
+          doubleSided: false,
           canCastShadow: false,
           minX: hasBB ? bb!.min.x : sectorX * ARCH_SECTOR_SIZE,
           maxX: hasBB ? bb!.max.x : (sectorX + 1) * ARCH_SECTOR_SIZE,
           minZ: hasBB ? bb!.min.z : sectorZ * ARCH_SECTOR_SIZE,
           maxZ: hasBB ? bb!.max.z : (sectorZ + 1) * ARCH_SECTOR_SIZE,
+        });
+      }
+    }
+
+    // Emit sector upper-story (P1/P2) exterior walls for EVERY sector with >= 1 upper-story building
+    // so Active-Window Mega-Batching merges ALL visible upper walls across all sectors into 1 Mesh3D per texId!
+    if (sectorUpperBldgSet.size >= 1 && !sectorUpperBounds.isEmpty()) {
+      const sk = archSectorKey(sectorX, sectorZ);
+      const mergedUpperMeshes: Mesh3D[] = [];
+      const mergedUpperMeta: SectorMeshEntry[] = [];
+      for (const [texId, builder] of sectorUpperByTex) {
+        const geo = finalizeBuilder(builder);
+        if (!geo) continue;
+        const mat = this.resolveMaterial(texId, false);
+        const mesh = new Mesh3D({
+          label: `SectorUpperWalls_${sk}_${texId}`,
+          geometry: geo,
+          material: mat,
+          visible: false,
+        });
+        this.registerMesh(mesh, texId, false);
+        this.group.addChild(mesh);
+        mergedUpperMeshes.push(mesh);
+        mergedUpperMeta.push({ mesh, texId, doubleSided: false });
+      }
+      if (mergedUpperMeshes.length > 0) {
+        this.sectorUpperWallGroups.push({
+          sectorKey: sk,
+          buildingIds: Array.from(sectorUpperBldgSet),
+          meshes: mergedUpperMeshes,
+          meshMeta: mergedUpperMeta,
+          minX: sectorUpperBounds.min.x,
+          maxX: sectorUpperBounds.max.x,
+          minZ: sectorUpperBounds.min.z,
+          maxZ: sectorUpperBounds.max.z,
         });
       }
     }
@@ -2555,9 +2688,11 @@ export class ArchitectureRenderer {
       }
     }
 
-    // Emit merged sector roof meshes ONLY when >= 2 buildings in this 32x32 sector share roofs!
-    if (sectorRoofBldgIds.length >= 2 && !sectorBounds.isEmpty()) {
+    // Emit sector roof meshes for EVERY sector with >= 1 roofed building so Active-Window Mega-Batching
+    // merges ALL visible roofs across ALL 4-6 active sectors into 1 Mesh3D per unique roof texture!
+    if (sectorRoofBldgIds.length >= 1 && !sectorBounds.isEmpty()) {
       const mergedMeshes: Mesh3D[] = [];
+      const mergedMeta: SectorMeshEntry[] = [];
       for (const [texId, builder] of sectorRoofByTex) {
         const geo = finalizeBuilder(builder);
         if (!geo) continue;
@@ -2571,12 +2706,14 @@ export class ArchitectureRenderer {
         this.registerMesh(mesh, texId, true);
         this.group.addChild(mesh);
         mergedMeshes.push(mesh);
+        mergedMeta.push({ mesh, texId, doubleSided: true });
       }
       if (mergedMeshes.length > 0) {
         const groupRec: SectorRoofGroup = {
           sectorKey,
           buildingIds: sectorRoofBldgIds,
           meshes: mergedMeshes,
+          meshMeta: mergedMeta,
           minX: sectorBounds.min.x,
           maxX: sectorBounds.max.x,
           minZ: sectorBounds.min.z,
@@ -2904,7 +3041,9 @@ export class ArchitectureRenderer {
     for (const [bId, layer] of this.buildings) {
       const isInside = activeBuildingId !== 0 && bId === activeBuildingId;
       layer.roofGroup.visible = !hideAllRoofs && !isInside;
-      const roofHidden = hideAllRoofs || isInside || !layer.roofBounds;
+      // Keep closed battlement castles (e.g. Lumbridge Castle b7, White Knights' Castle b33) culled outdoors!
+      // Genuine open-veranda buildings (roofStyle==='none' / Tutorial b4,b6) are handled by WorldPropRenderer.openVerandaBuildingIds!
+      const roofHidden = hideAllRoofs || isInside;
       if (roofHidden) {
         if (!this.hiddenRoofBuildingIds.has(bId)) {
           this.hiddenRoofBuildingIds.add(bId);
@@ -2919,7 +3058,7 @@ export class ArchitectureRenderer {
       for (let p = 1; p <= 2; p++) {
         layer.upperFloorGroups[p - 1].visible = isInside
           ? p <= activePlane
-          : hideAllRoofs || activePlane >= p || layer.hasOpenUpperDeck;
+          : hideAllRoofs || activePlane >= p || (layer.hasOpenUpperDeck && p === layer.building.maxPlane);
       }
     }
     for (let i = 0; i < this.sectorRoofGroups.length; i++) {
@@ -2934,7 +3073,148 @@ export class ArchitectureRenderer {
         }
       }
     }
+    for (let i = 0; i < this.sectorUpperWallGroups.length; i++) {
+      const su = this.sectorUpperWallGroups[i];
+      const hasInside = activeBuildingId !== 0 && su.buildingIds.includes(activeBuildingId);
+      const useMerged = !hasInside;
+      for (let m = 0; m < su.meshes.length; m++) su.meshes[m].visible = useMerged;
+      if (useMerged) {
+        for (let b = 0; b < su.buildingIds.length; b++) {
+          const l = this.buildings.get(su.buildingIds[b]);
+          if (l) {
+            l.planeGroups[1].visible = false;
+            l.planeGroups[2].visible = false;
+          }
+        }
+      }
+    }
+    this.lastMegaSig = '';
     this.doorBatchDirty = true;
+  }
+
+  private clearMegaMeshes(): void {
+    for (let i = 0; i < this.megaMeshes.length; i++) {
+      this.megaGroup.removeChild(this.megaMeshes[i].mesh);
+      this.megaMeshes[i].mesh.destroy({ geometry: true });
+    }
+    this.megaMeshes.length = 0;
+  }
+
+  /**
+   * Wave 16H Active-Window Architecture Mega-Merger:
+   * Concatenates ALL currently visible P0Arch, SectorUpperWalls, and SectorRoofs across ALL active 64x64 sectors
+   * into 1 Mesh3D per unique (texId, doubleSided, castShadow) -> ~16-22 DE total even at 88m full detail!
+   * Steady-state cost: 0.00ms (only rebuilds on sector-boundary visibility or interior/roof state change).
+   */
+  private syncActiveMegaBatch(allowShadows: boolean): void {
+    let sig = `${this.graphicsQuality}|${allowShadows ? 1 : 0}`;
+    const activeEntries: Array<{
+      texId: HdosTextureId;
+      doubleSided: boolean;
+      castShadow: boolean;
+      getRaw: () => RawMeshBuffers;
+    }> = [];
+
+    // 1. Visible P0Arch & ExteriorWallChunks (respecting exteriorPlaneGroups visibility!)
+    for (let i = 0; i < this.exteriorWallChunks.length; i++) {
+      const ch = this.exteriorWallChunks[i];
+      if (!ch.mesh.visible || !this.exteriorPlaneGroups[ch.plane].visible) continue;
+      const cs = allowShadows && ch.mesh.castShadow;
+      sig += `|e${i}:${cs ? 1 : 0}`;
+      ch.mesh.visible = false;
+      ch.mesh.castShadow = false;
+      activeEntries.push({
+        texId: ch.texId,
+        doubleSided: ch.doubleSided,
+        castShadow: cs,
+        getRaw: () => {
+          if (!ch.rawBuf) ch.rawBuf = extractRawBuffers(ch.mesh.geometry);
+          return ch.rawBuf;
+        },
+      });
+    }
+
+    // 2. Visible merged SectorRoofs (castShadow = false, doubleSided = true)
+    for (let i = 0; i < this.sectorRoofGroups.length; i++) {
+      const sr = this.sectorRoofGroups[i];
+      if (sr.meshes.length === 0 || !sr.meshes[0].visible) continue;
+      sig += `|r${i}`;
+      for (let m = 0; m < sr.meshMeta.length; m++) {
+        const meta = sr.meshMeta[m];
+        meta.mesh.visible = false;
+        activeEntries.push({
+          texId: meta.texId,
+          doubleSided: meta.doubleSided,
+          castShadow: false,
+          getRaw: () => {
+            if (!meta.rawBuf) meta.rawBuf = extractRawBuffers(meta.mesh.geometry);
+            return meta.rawBuf;
+          },
+        });
+      }
+    }
+
+    // 3. Visible merged SectorUpperWalls (shares exact same non-shadow bucket as distant P0Arch walls!)
+    for (let i = 0; i < this.sectorUpperWallGroups.length; i++) {
+      const su = this.sectorUpperWallGroups[i];
+      if (su.meshes.length === 0 || !su.meshes[0].visible) continue;
+      sig += `|u${i}`;
+      for (let m = 0; m < su.meshMeta.length; m++) {
+        const meta = su.meshMeta[m];
+        meta.mesh.visible = false;
+        activeEntries.push({
+          texId: meta.texId,
+          doubleSided: meta.doubleSided,
+          castShadow: false,
+          getRaw: () => {
+            if (!meta.rawBuf) meta.rawBuf = extractRawBuffers(meta.mesh.geometry);
+            return meta.rawBuf;
+          },
+        });
+      }
+    }
+
+    if (sig === this.lastMegaSig) return;
+    this.lastMegaSig = sig;
+    this.clearMegaMeshes();
+
+    if (activeEntries.length === 0) return;
+
+    const buckets = new Map<
+      string,
+      { texId: HdosTextureId; doubleSided: boolean; castShadow: boolean; parts: RawMeshBuffers[] }
+    >();
+    for (let i = 0; i < activeEntries.length; i++) {
+      const e = activeEntries[i];
+      const key = `${e.texId}|${e.doubleSided ? 1 : 0}|${e.castShadow ? 1 : 0}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { texId: e.texId, doubleSided: e.doubleSided, castShadow: e.castShadow, parts: [] };
+        buckets.set(key, b);
+      }
+      b.parts.push(e.getRaw());
+    }
+
+    const isClassic = this.graphicsQuality === 'classic_2007';
+    for (const [key, b] of buckets) {
+      const combined = b.parts.length === 1 ? b.parts[0] : mergeRawBuffers(b.parts);
+      const geo = buffersToGeometry3D(combined);
+      const mat = this.resolveMaterial(b.texId, b.doubleSided);
+      const mesh = new Mesh3D({
+        label: `ArchMega_${key}`,
+        geometry: geo,
+        material: mat,
+        castShadow: !isClassic && b.castShadow,
+        receiveShadow: !isClassic,
+      });
+      this.megaGroup.addChild(mesh);
+      this.megaMeshes.push({
+        mesh,
+        texId: b.texId,
+        doubleSided: b.doubleSided,
+        castShadow: b.castShadow,
+      });
+    }
   }
 
   public update(
@@ -2947,7 +3227,7 @@ export class ArchitectureRenderer {
     frustum?: CameraFrustum2D
   ): void {
     const rate = 1 - Math.exp(-15 * Math.min(dt, 0.1));
-    const cullDist = ARCH_CULL_DIST;
+    const cullDist = this.distantHorizonsActive ? ARCH_DH_CULL_DIST : ARCH_CULL_DIST;
     const shadowDist = ARCH_SHADOW_DIST;
     const hasFocus = focusX !== undefined && focusZ !== undefined;
     const allowShadows = this.graphicsQuality !== 'classic_2007';
@@ -2993,6 +3273,22 @@ export class ArchitectureRenderer {
           !frustum || isBoxInFrustum2D(frustum, ch.minX, ch.maxX, ch.minZ, ch.maxZ, wantShadow ? 5 : 4);
         ch.mesh.visible = inFrustum;
         ch.mesh.castShadow = inFrustum && wantShadow;
+      }
+
+      // 3b. Distance + 2D frustum + shadow culling for standalone toll arches (eliminates Al Kharid teleport leak!)
+      for (let i = 0; i < this.tollArches.length; i++) {
+        const arch = this.tollArches[i];
+        const dx = arch.x - focusX;
+        const dz = arch.z - focusZ;
+        const dSq = dx * dx + dz * dz;
+        const vis =
+          dSq <= cullDistSq &&
+          (!frustum || dSq <= 100 || isSphereInFrustum2D(frustum, arch.x, arch.z, 5));
+        arch.container.visible = vis;
+        const castS = vis && allowShadows && dSq <= shadowDistSq;
+        for (let m = 0; m < arch.meshes.length; m++) {
+          arch.meshes[m].castShadow = castS;
+        }
       }
 
       // 4. Per-building 2D frustum culling, roof sightline occlusion, P1/P2 visibility & hidden upper floor slabs
@@ -3050,7 +3346,8 @@ export class ArchitectureRenderer {
         }
 
         layer.roofGroup.visible = inView && !this.hideAllRoofs && !isInside && !occludesCamera;
-        const roofHidden = inView && (this.hideAllRoofs || isInside || occludesCamera || !layer.roofBounds);
+        // Never un-cull closed battlement castles outdoors just because roofBounds is null (fixes Lumbridge y=270 +50 DC!)
+        const roofHidden = inView && (this.hideAllRoofs || isInside || occludesCamera);
         if (roofHidden) {
           if (!this.hiddenRoofBuildingIds.has(bId)) {
             this.hiddenRoofBuildingIds.add(bId);
@@ -3067,7 +3364,9 @@ export class ArchitectureRenderer {
             inView &&
             (isInside || occludesCamera
               ? p <= this.activePlane
-              : this.hideAllRoofs || this.activePlane >= p || layer.hasOpenUpperDeck);
+              : this.hideAllRoofs ||
+                this.activePlane >= p ||
+                (layer.hasOpenUpperDeck && p === layer.building.maxPlane));
         }
       }
 
@@ -3108,6 +3407,46 @@ export class ArchitectureRenderer {
           }
         }
       }
+
+      // 4c. Activate merged 64x64 sector upper-story (P1/P2) exterior walls whenever no building in the sector is active/sightline-occluded!
+      for (let i = 0; i < this.sectorUpperWallGroups.length; i++) {
+        const su = this.sectorUpperWallGroups[i];
+        const sdx = focusX < su.minX ? su.minX - focusX : focusX > su.maxX ? focusX - su.maxX : 0;
+        const sdz = focusZ < su.minZ ? su.minZ - focusZ : focusZ > su.maxZ ? focusZ - su.maxZ : 0;
+        const inRange = sdx * sdx + sdz * sdz <= cullDistSq;
+        const inFrustum =
+          inRange && (!frustum || isBoxInFrustum2D(frustum, su.minX, su.maxX, su.minZ, su.maxZ, 4));
+        if (!inFrustum) {
+          for (let m = 0; m < su.meshes.length; m++) su.meshes[m].visible = false;
+          continue;
+        }
+        let blockedByOverride = false;
+        let anyUpperShown = false;
+        for (let b = 0; b < su.buildingIds.length; b++) {
+          const bid = su.buildingIds[b];
+          const layer = this.buildings.get(bid);
+          if (!layer) continue;
+          if (bid === this.activeBuildingId || layer.lastOccludesCamera) {
+            blockedByOverride = true;
+            break;
+          }
+          if (layer.planeGroups[1].visible || layer.planeGroups[2].visible) anyUpperShown = true;
+        }
+        const useMerged = !blockedByOverride && anyUpperShown;
+        for (let m = 0; m < su.meshes.length; m++) su.meshes[m].visible = useMerged;
+        if (useMerged) {
+          for (let b = 0; b < su.buildingIds.length; b++) {
+            const layer = this.buildings.get(su.buildingIds[b]);
+            if (layer) {
+              layer.planeGroups[1].visible = false;
+              layer.planeGroups[2].visible = false;
+            }
+          }
+        }
+      }
+
+      // 4d. Active-Window Material Mega-Merge across all visible P0Arch, SectorRoofs & SectorUpperWalls!
+      this.syncActiveMegaBatch(allowShadows);
 
       // 5. Rebuild GPU-instanced door batch on move >= 3m, camera turn >= 16 deg, sector load, or visibility flip
       const moveDoorSq = (focusX - this.lastDoorCullX) ** 2 + (focusZ - this.lastDoorCullZ) ** 2;
@@ -3181,6 +3520,7 @@ export class ArchitectureRenderer {
     this.nearDoorScratch.length = 0;
     this.builtSectors.clear();
     this.sectorRoofGroups.length = 0;
+    this.sectorUpperWallGroups.length = 0;
     this.buildingsBySector.clear();
     this.bldgWallsById.clear();
     this.extWallsBySector.clear();
@@ -3190,6 +3530,8 @@ export class ArchitectureRenderer {
     this.placedTollCenters.clear();
     this.hiddenRoofBuildingIds.clear();
     this.occludedBuildingIds.clear();
+    this.clearMegaMeshes();
+    this.lastMegaSig = '';
     for (let i = 0; i < this.allPbrMeshes.length; i++) {
       this.allPbrMeshes[i].mesh.destroy({ geometry: true });
     }

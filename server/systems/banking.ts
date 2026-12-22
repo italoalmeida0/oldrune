@@ -166,7 +166,7 @@ export function openBank(world: WorldHost, player: ServerPlayer): void {
     world.addChat(player, 'Finish your trade before opening the bank.');
     return;
   }
-  if (!isNearBank(world, player, DEFAULT_INTERACT_REACH)) {
+  if (!(player.isAdmin && player.remoteBankAccess) && !isNearBank(world, player, DEFAULT_INTERACT_REACH)) {
     world.addChat(player, 'You need to be closer to a bank to do that.');
     return;
   }
@@ -196,6 +196,7 @@ export function openBank(world: WorldHost, player: ServerPlayer): void {
 export function closeBank(world: WorldHost, player: ServerPlayer): void {
   if (!player.bankOpen) return;
   player.bankOpen = false;
+  player.remoteBankAccess = false;
   world.sendJson(player, { t: 'bank_close' });
   world.notifyTutorialEvent(player, { kind: 'bank_closed' });
 }
@@ -232,7 +233,7 @@ function ensureBankReady(world: WorldHost, player: ServerPlayer): boolean {
     world.addChat(player, 'You cannot use the bank while in a trade.');
     return false;
   }
-  if (!isNearBank(world, player, DEFAULT_INTERACT_REACH)) {
+  if (!(player.isAdmin && player.remoteBankAccess) && !isNearBank(world, player, DEFAULT_INTERACT_REACH)) {
     closeBank(world, player);
     world.addChat(player, 'You are too far away from the bank.');
     return false;

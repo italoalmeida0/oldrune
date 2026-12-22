@@ -944,10 +944,17 @@ export function handleNpcKilled(
     }
   }
 
+  // Active Timed Server Bonus Event multipliers (Wave 16E: Drop Rate & Gold Boost!)
+  const dropMult = Math.max(1, world.getActiveBonusMultiplier?.('drop_rate') ?? 1);
+  const goldMult = Math.max(1, world.getActiveBonusMultiplier?.('gold_boost') ?? 1);
+
   // Drop guaranteed items (Bones, Big Bones, Cowhide, Ashes, Feathers, etc.)
   if (npc.archetype.guaranteedDrops) {
     for (const drop of npc.archetype.guaranteedDrops) {
-      const qty = randInt(drop.minQty, drop.maxQty);
+      let qty = randInt(drop.minQty, drop.maxQty);
+      if (drop.itemId === 'coins' && goldMult > 1) {
+        qty = Math.max(1, Math.round(qty * goldMult));
+      }
       if (qty > 0) {
         world.addGroundItem(drop.itemId, qty, npc.plane, npc.x, npc.z, {
           ownerPlayerId: winner.id,
@@ -958,25 +965,33 @@ export function handleNpcKilled(
     }
   }
 
-  // Roll weighted rare/common drop table
+  // Roll weighted rare/common drop table (extra rolls when drop_rate bonus event is active!)
   const rareTable = npc.archetype.rareDrops;
   if (rareTable && rareTable.length > 0) {
     let totalWeight = 0;
     for (const entry of rareTable) totalWeight += entry.weight;
     if (totalWeight > 0) {
-      let roll = Math.random() * totalWeight;
-      for (const entry of rareTable) {
-        roll -= entry.weight;
-        if (roll <= 0) {
-          const qty = randInt(entry.minQty, entry.maxQty);
-          if (qty > 0) {
-            world.addGroundItem(entry.itemId, qty, npc.plane, npc.x, npc.z, {
-              ownerPlayerId: winner.id,
-              publicTicks: 100,
-              despawnTicks: 200,
-            });
+      const guaranteedRolls = Math.floor(dropMult);
+      const bonusRoll = Math.random() < dropMult - guaranteedRolls ? 1 : 0;
+      const totalRolls = Math.min(10, guaranteedRolls + bonusRoll);
+      for (let r = 0; r < totalRolls; r++) {
+        let roll = Math.random() * totalWeight;
+        for (const entry of rareTable) {
+          roll -= entry.weight;
+          if (roll <= 0) {
+            let qty = randInt(entry.minQty, entry.maxQty);
+            if (entry.itemId === 'coins' && goldMult > 1) {
+              qty = Math.max(1, Math.round(qty * goldMult));
+            }
+            if (qty > 0) {
+              world.addGroundItem(entry.itemId, qty, npc.plane, npc.x, npc.z, {
+                ownerPlayerId: winner.id,
+                publicTicks: 100,
+                despawnTicks: 200,
+              });
+            }
+            break;
           }
-          break;
         }
       }
     }

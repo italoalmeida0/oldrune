@@ -23,6 +23,7 @@ import {
   escapeHtml,
 } from './hudTypes.js';
 import { parseOsrsNumericInput, spriteAtlas } from './spriteAtlas.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 
 export type ChatFilterTab = 'all' | 'game' | 'public' | 'private' | 'channel' | 'clan' | 'trade';
 export type ChatFilterMode = 'On' | 'Friends' | 'Off' | 'Hide' | 'Filtered';
@@ -201,8 +202,8 @@ export class ChatboxHud {
 
     this.mobileSendBtn = document.createElement('button');
     this.mobileSendBtn.type = 'button';
-    this.mobileSendBtn.className = 'osrs-stone-btn osrs-mobile-chat-send';
-    this.mobileSendBtn.textContent = t('chat.send');
+    this.mobileSendBtn.className = 'osrs-stone-btn osrs-btn-with-icon osrs-mobile-chat-send';
+    this.mobileSendBtn.innerHTML = `${renderHudIcon('send', 11, 'osrs-hud-svg')}<span>${escapeHtml(t('chat.send'))}</span>`;
     this.mobileSendBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.cb.onSfx?.('ui_click');
@@ -329,8 +330,8 @@ export class ChatboxHud {
     this.unsubLang = onLangChange(() => {
       this.inputEl.setAttribute('aria-label', t('chat.placeholder'));
       this.inputEl.title = t('chat.placeholder');
-      this.mobileSendBtn.textContent = t('chat.send');
-      this.reportBtn.textContent = t('chat.report');
+      this.mobileSendBtn.innerHTML = `${renderHudIcon('send', 11, 'osrs-hud-svg')}<span>${escapeHtml(t('chat.send'))}</span>`;
+      this.reportBtn.innerHTML = `${renderHudIcon('report', 10, 'osrs-hud-svg')}<span class="osrs-btn-lbl">${escapeHtml(t('chat.report'))}</span>`;
       this.reportBtn.title = t('chat.reportTitle');
       this.updateFilterBarVisuals();
       this.setTutorialHint(this.lastTutorialHint);
@@ -408,7 +409,7 @@ export class ChatboxHud {
     const reportBtn = document.createElement('button');
     reportBtn.type = 'button';
     reportBtn.className = 'osrs-chat-filter-btn report';
-    reportBtn.textContent = t('chat.report');
+    reportBtn.innerHTML = `${renderHudIcon('report', 10, 'osrs-hud-svg')}<span class="osrs-btn-lbl">${escapeHtml(t('chat.report'))}</span>`;
     reportBtn.title = t('chat.reportTitle');
     reportBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
@@ -462,17 +463,18 @@ export class ChatboxHud {
   }
 
   private formatFilterMode(mode: ChatFilterMode): string {
+    const lang = getLang();
     switch (mode) {
       case 'On':
-        return t('chat.stateOn');
+        return lang === 'pt-BR' ? 'Lig.' : lang === 'es' ? 'Sí' : 'On';
       case 'Off':
-        return t('chat.stateOff');
+        return lang === 'pt-BR' ? 'Desl.' : lang === 'es' ? 'No' : 'Off';
       case 'Hide':
         return t('chat.stateHide');
       case 'Friends':
         return t('chat.stateFriends');
       case 'Filtered':
-        return getLang() === 'en' ? 'Filt.' : 'Filtr.';
+        return lang === 'en' ? 'Filt.' : 'Filtr.';
     }
   }
 
@@ -492,8 +494,10 @@ export class ChatboxHud {
   }
 
   private updatePromptLabel(): void {
+    const lang = getLang();
+    const toPrefix = lang === 'pt-BR' ? 'Para' : lang === 'es' ? 'Para' : 'To';
     if (this.pmTarget) {
-      this.promptNameEl.textContent = `To ${this.pmTarget}:`;
+      this.promptNameEl.textContent = `${toPrefix} ${this.pmTarget}:`;
       this.promptNameEl.style.color = '#006688';
     } else {
       this.promptNameEl.textContent = `${this.playerName}:`;
@@ -704,10 +708,21 @@ export class ChatboxHud {
       crownSpan.innerHTML = GOLD_CROWN_SVG;
       line.appendChild(crownSpan);
     }
-    const prefix = m.channel === 'private_in' ? `From ${m.from ?? '?'}: ` : `To ${m.from ?? '?'}: `;
+    const lang = getLang();
+    const fromPrefix = lang === 'pt-BR' ? 'De' : lang === 'es' ? 'De' : 'From';
+    const toPrefix = lang === 'pt-BR' ? 'Para' : lang === 'es' ? 'Para' : 'To';
+    const prefix =
+      m.channel === 'private_in'
+        ? `${fromPrefix} ${m.from ?? '?'}: `
+        : `${toPrefix} ${m.from ?? '?'}: `;
     line.appendChild(document.createTextNode(`${prefix}${m.text}`));
     if (m.from) {
-      line.title = `Click to reply to ${m.from}`;
+      line.title =
+        lang === 'pt-BR'
+          ? `Clique para responder a ${m.from}`
+          : lang === 'es'
+            ? `Haz clic para responder a ${m.from}`
+            : `Click to reply to ${m.from}`;
       line.addEventListener('click', () => this.openPmPrompt(m.from!));
     }
     this.splitPmEl.appendChild(line);
@@ -726,6 +741,42 @@ export class ChatboxHud {
       this.enqueueRingMessage(msgs[i]);
     }
     this.scheduleChatFlush();
+  }
+
+  /**
+   * Wave 16D Spigot ClearChat: sweeps all public chat entries from the ring buffer
+   * and appends a localized moderator notice.
+   */
+  clearPublicChat(notice?: string): void {
+    const kept: ChatMessageEvent[] = [];
+    const start = (this.msgWriteIdx - this.msgCount + MAX_CHAT_MESSAGES) % MAX_CHAT_MESSAGES;
+    for (let i = 0; i < this.msgCount; i++) {
+      const m = this.msgRing[(start + i) % MAX_CHAT_MESSAGES];
+      if (m && m.channel !== 'public') kept.push(m);
+    }
+    this.msgRing.fill(undefined);
+    this.msgWriteIdx = 0;
+    this.msgCount = 0;
+    this.pendingDomMsgs.length = 0;
+    this.fullRebuildPending = true;
+    for (let i = 0; i < kept.length; i++) {
+      this.msgRing[this.msgWriteIdx] = kept[i];
+      this.msgWriteIdx = (this.msgWriteIdx + 1) % MAX_CHAT_MESSAGES;
+      this.msgCount++;
+    }
+    const lang = getLang();
+    const fallbackNotice =
+      lang === 'pt-BR'
+        ? 'Chat público limpo por um administrador.'
+        : lang === 'es'
+          ? 'Chat público limpiado por un administrador.'
+          : 'Chat cleared by an administrator.';
+    this.enqueueRingMessage({
+      channel: 'game',
+      text: notice || fallbackNotice,
+      ts: Date.now(),
+    });
+    this.renderChatLog();
   }
 
   setQuestDialogueHints(hints: readonly string[] | null): void {
@@ -1211,12 +1262,25 @@ export class ChatboxHud {
         opts.appendChild(btn);
       };
 
-      mkOpt(`1. ${cp.upLabel || 'Climb up the stairs'}`, () => {
+      const lang = getLang();
+      const upFallback =
+        lang === 'pt-BR'
+          ? 'Subir as escadas'
+          : lang === 'es'
+            ? 'Subir las escaleras'
+            : 'Climb up the stairs';
+      const downFallback =
+        lang === 'pt-BR'
+          ? 'Descer as escadas'
+          : lang === 'es'
+            ? 'Bajar las escaleras'
+            : 'Climb down the stairs';
+      mkOpt(`1. ${cp.upLabel || upFallback}`, () => {
         this.climbPrompt = null;
         this.cb.onSend({ t: 'climb_choice', objectId: cp.objectId, direction: 'up' });
         this.renderActiveMode();
       });
-      mkOpt(`2. ${cp.downLabel || 'Climb down the stairs'}`, () => {
+      mkOpt(`2. ${cp.downLabel || downFallback}`, () => {
         this.climbPrompt = null;
         this.cb.onSend({ t: 'climb_choice', objectId: cp.objectId, direction: 'down' });
         this.renderActiveMode();
@@ -1284,7 +1348,10 @@ export class ChatboxHud {
           );
           btn.className = `osrs-dialogue-opt-btn${isQuestRec ? ' rl-quest-hl' : ''}`;
           if (isQuestRec) btn.dataset.questDialogueHint = 'true';
-          btn.textContent = isQuestRec ? `▶ ${i + 1}. ${opt.label}` : `${i + 1}. ${opt.label}`;
+          const qArrow = renderHudIcon('chevronRight', 10, 'osrs-hud-svg');
+          btn.innerHTML = isQuestRec
+            ? `${qArrow} <span>${i + 1}. ${escapeHtml(opt.label)}</span>`
+            : `${i + 1}. ${escapeHtml(opt.label)}`;
           btn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.cb.onSend({ t: 'dialogue_option', optionId: opt.id });

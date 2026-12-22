@@ -293,7 +293,7 @@ export class SceneManager {
   private isUnderground = false;
   private currentEnvPreset: EnvCubePreset = 'day';
   private distantHorizonsEnabled = true;
-  private distantHorizonsDistance = 240;
+  private distantHorizonsDistance = 640;
   private spectatorMode = false;
   private spectatorElevation = 0;
   private loginFlyoverActive = false;
@@ -363,7 +363,7 @@ export class SceneManager {
     this.camera = this.view.camera;
     this.camera.fov = OSRS_CAMERA_FOV;
     this.camera.near = 0.5;
-    this.camera.far = 520;
+    this.camera.far = 1450;
 
     // CRITICAL: NEVER clear or hide view.root (it owns view.camera). Put all level content under worldRoot!
     this.worldRoot = new Container3D({ label: 'OSRS_WorldRoot', parent: this.view.root });
@@ -736,6 +736,7 @@ export class SceneManager {
     if (partial.graphicsQuality && partial.graphicsQuality !== prevQuality) {
       this.applyGraphicsQuality(partial.graphicsQuality);
     } else if (partial.classicBlackSkybox !== undefined && partial.classicBlackSkybox !== prevBlack) {
+      this.applyAtmosphereForTile(this.baseFocusX, this.baseFocusZ, true);
       this.syncEnvironmentCube();
     }
   }
@@ -743,9 +744,8 @@ export class SceneManager {
   private syncEnvironmentCube(): void {
     if (this.canDrawFloat && this.hdrCubeTexture && this.flatEnvCubeTexture && this.undergroundEnvCubeTexture) {
       // Keep view.environment a CubeTexture across all presets & zones -> ZERO shader recompiles!
-      if (this.config.classicBlackSkybox) {
-        this.view.environment = this.undergroundEnvCubeTexture;
-      } else if (this.config.graphicsQuality === 'classic_2007') {
+      // Note: classicBlackSkybox only darkens the sky backdrop, NOT overworld daylight IBL!
+      if (this.config.graphicsQuality === 'classic_2007') {
         const biomeCube = this.biomeEnvCubeTextures.get(this.currentEnvPreset);
         this.view.environment =
           biomeCube ?? (this.isUnderground ? this.undergroundEnvCubeTexture : this.flatEnvCubeTexture);
@@ -908,26 +908,30 @@ export class SceneManager {
     return this.getCameraState();
   }
 
-  public setDistantHorizons(enabled: boolean, distance = 240): void {
+  public setDistantHorizons(enabled: boolean, distance = 640): void {
     this.distantHorizonsEnabled = enabled;
-    this.distantHorizonsDistance = Math.max(140, Math.min(260, Math.round(distance)));
+    this.distantHorizonsDistance = Math.max(240, Math.min(960, Math.round(distance)));
     this.applyAdaptiveFog();
   }
 
   private applyAdaptiveFog(): void {
-    if (this.isUnderground || this.config.classicBlackSkybox) {
+    if (this.isUnderground) {
       this.fog.near = Math.max(this.curFogStart, this.zoom + 4.0);
       this.fog.far = Math.max(this.curFogEnd, this.zoom + 28.0);
+    } else if (this.config.classicBlackSkybox) {
+      // Keep foreground terrain, water, castle & trees 100% warmly lit while smoothly dissolving the far edge into pitch-black sky!
+      const extraZoom = Math.max(0, this.zoom - OSRS_DEFAULT_ZOOM);
+      this.fog.near = Math.max(48, this.curFogStart + extraZoom * 0.8);
+      this.fog.far = Math.max(82, this.curFogEnd + extraZoom * 1.1);
     } else if (this.distantHorizonsEnabled) {
-      // Distant Horizons extended atmospheric aerial-perspective fog (95m -> 240-260m!)
-      // Preserves atmospheric moodiness in swamp/wilderness while revealing distant hills & castle silhouettes!
+      // Keep the entire 0..92m near world razor-crisp & vivid while distant 120..960m kingdoms melt into atmospheric perspective!
       const isMoody = this.curFogEnd < 125;
       const farCap = isMoody
-        ? Math.min(this.distantHorizonsDistance, Math.max(this.curFogEnd, this.distantHorizonsDistance * 0.84))
-        : Math.max(this.curFogEnd, this.distantHorizonsDistance);
+        ? Math.min(this.distantHorizonsDistance, Math.max(220, this.distantHorizonsDistance * 0.72))
+        : Math.max(320, this.distantHorizonsDistance);
       const nearBase = isMoody
-        ? Math.max(this.curFogStart, Math.round(farCap * 0.38))
-        : Math.max(this.curFogStart, Math.round(farCap * 0.42));
+        ? Math.max(96, Math.round(farCap * 0.34))
+        : Math.max(115, Math.round(farCap * 0.36));
       const extraZoom = Math.max(0, this.zoom - OSRS_DEFAULT_ZOOM);
       const altBoost = this.spectatorMode ? Math.max(0, this.spectatorElevation) * 0.45 : 0;
       this.fog.near = nearBase + extraZoom * 0.65 + altBoost * 0.6;
@@ -1364,7 +1368,7 @@ export class SceneManager {
   }
 
   public renderOffscreenView(previewView: View3D, target: RenderTexture): boolean {
-    if (!this.initialized || this.disposed) return false;
+    if (!this.initialized || this.disposed || !this.app?.renderer) return false;
     this.app.renderer.render({ container: previewView, target, clear: true });
     return true;
   }
@@ -1373,7 +1377,7 @@ export class SceneManager {
     target: RenderTexture,
     destCanvas: HTMLCanvasElement
   ): Promise<boolean> {
-    if (!this.initialized || this.disposed) return false;
+    if (!this.initialized || this.disposed || !this.app?.renderer) return false;
     const ctx2d = destCanvas.getContext('2d');
     if (!ctx2d) return false;
     const extracted = await this.app.renderer.extract.canvas({ target });
@@ -1384,18 +1388,17 @@ export class SceneManager {
   }
 
   public resize(width?: number, height?: number): void {
+    if (!this.initialized || this.disposed || !this.app?.renderer) return;
     const w = Math.max(1, Math.round(width ?? (this.canvas.clientWidth || window.innerWidth)));
     const h = Math.max(1, Math.round(height ?? (this.canvas.clientHeight || window.innerHeight)));
     const dpr = this.getTargetResolution();
-    if (this.initialized) {
-      this.app.renderer.resize(w, h, dpr);
-    }
+    this.app.renderer.resize(w, h, dpr);
     this.view.setSize(w, h);
     this.view.autoResize = true;
   }
 
   public render(): void {
-    if (!this.initialized || this.disposed) return;
+    if (!this.initialized || this.disposed || !this.app?.renderer) return;
     this.app.render();
   }
 

@@ -39,6 +39,11 @@ import {
 import { getZoneAt } from '../../../shared/worldMap.js';
 import { MUSIC_TRACK_LIST } from '../audio/musicTracks.js';
 import {
+  localizeMusicHint,
+  localizePrayerDesc,
+  localizeSpellDesc,
+} from '../../../shared/i18n.js';
+import {
   formatNumber,
   getLang,
   onLangChange,
@@ -47,7 +52,8 @@ import {
   tSkill,
   tTutorial,
 } from '../i18n/index.js';
-import { createLangSwitcher, escapeHtml, GOLD_CROWN_SVG } from './hudTypes.js';
+import { createLangSwitcher, escapeHtml } from './hudTypes.js';
+import { renderEmoteIcon, renderHudIcon, type HudIconName } from '../shared/hudSvgIcons.js';
 import type {
   ActiveUseTarget,
   ChatboxPromptRequest,
@@ -93,6 +99,18 @@ const TAB_FKEYS: Partial<Record<HudTabId, string>> = {
   music: 'F12',
 };
 
+function cpL(en: string, pt: string, es: string): string {
+  const lang = getLang();
+  return lang === 'pt-BR' ? pt : lang === 'es' ? es : en;
+}
+
+function cpOnOff(on: boolean): string {
+  const lang = getLang();
+  if (lang === 'pt-BR') return on ? 'Lig.' : 'Desl.';
+  if (lang === 'es') return on ? 'Sí' : 'No';
+  return on ? 'ON' : 'OFF';
+}
+
 function getLocalizedTabLabel(id: HudTabId): string {
   const base =
     id === 'clan'
@@ -131,29 +149,167 @@ function getWeaponCategoryLabel(weaponStyle: WeaponStyle | undefined): string {
   switch (weaponStyle) {
     case 'shortbow':
     case 'longbow':
-      return 'Bow';
+      return cpL('Bow', 'Arco', 'Arco');
     case 'staff':
-      return 'Staff';
+      return cpL('Staff', 'Cajado', 'Bastón');
     case 'scimitar':
-      return 'Slash Sword';
+      return cpL('Slash Sword', 'Espada Cortante', 'Espada Cortante');
     case 'longsword':
-      return 'Longsword';
+      return cpL('Longsword', 'Espada Longa', 'Espada Larga');
     case 'two_handed':
-      return '2h Sword';
+      return cpL('2h Sword', 'Espada 2 Mãos', 'Espada 2 Manos');
     case 'dagger':
     case 'sword':
-      return 'Stab Sword';
+      return cpL('Stab Sword', 'Espada Perfurante', 'Espada Punzante');
     case 'mace':
-      return 'Spiked / Mace';
+      return cpL('Spiked / Mace', 'Maça', 'Maza');
     case 'axe':
-      return 'Axe';
+      return cpL('Axe', 'Machado', 'Hacha');
     case 'battleaxe':
-      return 'Battleaxe';
+      return cpL('Battleaxe', 'Machado de Batalha', 'Hacha de Batalla');
     case 'pickaxe':
-      return 'Pickaxe';
+      return cpL('Pickaxe', 'Picareta', 'Pico');
     default:
-      return 'Unarmed';
+      return cpL('Unarmed', 'Desarmado', 'Desarmado');
   }
+}
+
+function localizeAttackType(raw: string): string {
+  switch (raw) {
+    case 'Stab':
+      return cpL('Stab', 'Perfurar', 'Estocada');
+    case 'Slash':
+      return cpL('Slash', 'Cortar', 'Corte');
+    case 'Crush':
+      return cpL('Crush', 'Esmagar', 'Aplastar');
+    case 'Ranged':
+      return cpL('Ranged', 'Distância', 'A distancia');
+    case 'Ranged (-1t)':
+      return cpL('Ranged (-1t)', 'Distância (-1t)', 'Distancia (-1t)');
+    case 'Ranged (+2r)':
+      return cpL('Ranged (+2r)', 'Distância (+2a)', 'Distancia (+2a)');
+    default:
+      return raw;
+  }
+}
+
+function localizeXpLabel(raw: string): string {
+  switch (raw) {
+    case 'Attack XP':
+      return cpL('Attack XP', 'XP de Ataque', 'XP de Ataque');
+    case 'Strength XP':
+      return cpL('Strength XP', 'XP de Força', 'XP de Fuerza');
+    case 'Defence XP':
+      return cpL('Defence XP', 'XP de Defesa', 'XP de Defensa');
+    case 'Shared XP':
+      return cpL('Shared XP', 'XP Compartilhado', 'XP Compartido');
+    case 'Ranged XP':
+      return cpL('Ranged XP', 'XP de Distância', 'XP de Distancia');
+    case 'Rng + Def':
+      return cpL('Rng + Def', 'Dist. + Def.', 'Dist. + Def.');
+    default:
+      return raw;
+  }
+}
+
+function localizeBonusDesc(raw: string): string {
+  if (getLang() === 'en') return raw;
+  if (raw.includes('Attack level')) return cpL(raw, '+3 nível invisível de Ataque', '+3 nivel invisible de Ataque');
+  if (raw.includes('Strength level')) return cpL(raw, '+3 nível invisível de Força', '+3 nivel invisible de Fuerza');
+  if (raw.includes('Defence level')) return cpL(raw, '+3 nível invisível de Defesa', '+3 nivel invisible de Defensa');
+  if (raw.includes('Ranged level')) return cpL(raw, '+3 nível invisível de Distância', '+3 nivel invisible de Distancia');
+  if (raw.includes('faster attack speed')) return cpL(raw, 'Velocidade de ataque 1 tick mais rápida', 'Velocidad de ataque 1 tick más rápida');
+  if (raw.includes('+2 tile range')) return cpL(raw, '+2 quadrados de alcance, +3 Defesa', '+2 casillas de alcance, +3 Defensa');
+  if (raw.includes('+1')) return cpL(raw, '+1 Ataque, Força e Defesa', '+1 Ataque, Fuerza y Defensa');
+  return raw;
+}
+
+const EQUIP_SLOT_I18N: Readonly<Record<EquipmentSlot, readonly [string, string]>> = {
+  head: ['Cabeça', 'Cabeza'],
+  cape: ['Capa', 'Capa'],
+  neck: ['Pescoço', 'Cuello'],
+  ammo: ['Munição', 'Munición'],
+  weapon: ['Arma', 'Arma'],
+  body: ['Corpo', 'Cuerpo'],
+  shield: ['Escudo', 'Escudo'],
+  legs: ['Pernas', 'Piernas'],
+  hands: ['Mãos', 'Manos'],
+  feet: ['Pés', 'Pies'],
+  ring: ['Anel', 'Anillo'],
+};
+
+const EMOTE_LABEL_I18N: Readonly<Record<string, readonly [string, string]>> = {
+  yes: ['Sim', 'Sí'],
+  no: ['Não', 'No'],
+  bow: ['Rever.', 'Rever.'],
+  angry: ['Raiva', 'Enojo'],
+  think: ['Pensar', 'Pensar'],
+  wave: ['Acenar', 'Saludar'],
+  shrug: ['Ombros', 'Hombros'],
+  cheer: ['Torcer', 'Animar'],
+  beckon: ['Chamar', 'Llamar'],
+  laugh: ['Rir', 'Reír'],
+  jump_for_joy: ['Pular', 'Saltar'],
+  yawn: ['Bocejo', 'Bostezo'],
+  dance: ['Dançar', 'Bailar'],
+  jig: ['Sapatear', 'Zapateo'],
+  spin: ['Girar', 'Girar'],
+  headbang: ['Balançar', 'Sacudir'],
+  cry: ['Chorar', 'Llorar'],
+  blow_kiss: ['Beijo', 'Beso'],
+  panic: ['Pânico', 'Pánico'],
+  raspberry: ['Língua', 'Burla'],
+  clap: ['Palmas', 'Aplaudir'],
+  salute: ['Saudar', 'Saludo'],
+  flap: ['Bater Asa', 'Aleteo'],
+  slap_head: ['Tapa', 'Palma'],
+  idea: ['Ideia', 'Idea'],
+  stomp: ['Pisar', 'Pisotón'],
+  flex: ['Força', 'Músculo'],
+};
+
+function localizeEmoteName(id: string, fallback: string): string {
+  const lang = getLang();
+  if (lang === 'en') return fallback;
+  const hit = EMOTE_LABEL_I18N[id];
+  if (!hit) return fallback;
+  return lang === 'pt-BR' ? hit[0] : hit[1];
+}
+
+const MUSIC_ZONE_PRETTY: Readonly<Record<string, string>> = {
+  login: 'Login',
+  tutorial_island: 'Tutorial Island',
+  lumbridge: 'Lumbridge',
+  lumbridge_road: 'Lumbridge Rd',
+  lumbridge_mill: 'Lumbridge Mill',
+  lumbridge_woods: 'Lumbridge Woods',
+  lumbridge_river: 'Lumbridge',
+  lumbridge_swamp: 'Lumbridge Swamp',
+  al_kharid: 'Al Kharid',
+  draynor_manor: 'Draynor Manor',
+  varrock: 'Varrock',
+  grand_exchange: 'Grand Exchange',
+  barbarian_village: 'Barbarian Vlg',
+  river_lum: 'River Lum',
+  combat: 'Combat',
+  falador: 'Falador',
+  camelot: 'Camelot',
+  morytania: 'Morytania',
+  wilderness: 'Wilderness',
+};
+
+function prettifyMusicZone(raw: string): string {
+  const first = raw.split(/[,/]/)[0].trim();
+  const key = first.toLowerCase();
+  if (MUSIC_ZONE_PRETTY[key]) return MUSIC_ZONE_PRETTY[key];
+  if (first.includes('_')) {
+    return first
+      .split('_')
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+  return first;
 }
 
 function getWeaponStyleOptions(weaponStyle: WeaponStyle | undefined): AttackStyleOption[] {
@@ -226,35 +382,16 @@ function getWeaponStyleOptions(weaponStyle: WeaponStyle | undefined): AttackStyl
   }
 }
 
-const EMOTE_GLYPHS: Record<string, string> = {
-  yes: '✓',
-  no: '✕',
-  bow: '⬇',
-  angry: '⚡',
-  think: '?',
-  wave: '◈',
-  shrug: '¯\\',
-  cheer: '★',
-  beckon: '→',
-  laugh: '☺',
-  jump_for_joy: '⬆',
-  yawn: '◯',
-  dance: '♪',
-  jig: '♫',
-  spin: '↻',
-  headbang: '✦',
-  cry: '▾',
-  blow_kiss: '♥',
-  panic: '!',
-  raspberry: '»',
-  clap: '❖',
-  salute: '⚔',
-  flap: '∧',
-  slap_head: '×',
-  idea: '☼',
-  stomp: '⬇',
-  flex: '▲',
-};
+function getCombatStyleIcon(style: CombatStyle, weaponStyle?: WeaponStyle): HudIconName {
+  if (style === 'autocast' || style === 'defensive_autocast') return 'magicCast';
+  if (style === 'rapid') return 'bowRapid';
+  if (style === 'longrange') return 'bowLongrange';
+  if (style === 'aggressive') return 'swordAggressive';
+  if (style === 'controlled') return 'swordControlled';
+  if (style === 'defensive') return 'swordDefensive';
+  if (weaponStyle === 'shortbow' || weaponStyle === 'longbow') return 'bowRapid';
+  return 'swordAccurate';
+}
 
 export interface ControlPanelCallbacks {
   onSend: (msg: C2SMessage) => void;
@@ -385,14 +522,24 @@ export class ControlPanel {
     this.mobileDropBtn.type = 'button';
     this.mobileDropBtn.dataset.mobileQuickBtn = 'tap_to_drop';
     this.mobileDropBtn.className = 'osrs-stone-tab osrs-mobile-fn-btn fn-drop';
-    this.mobileDropBtn.title = 'Tap-to-Drop: Tap any inventory item to drop it (auto-paused in Bank/Shop/Trade/GE)';
-    this.mobileDropBtn.innerHTML = `<span class="fn-glyph">⬇</span><span class="fn-lbl">Drop</span>`;
+    const tapDropLabel = t('settings.tapDrop');
+    this.mobileDropBtn.title =
+      tapDropLabel !== 'settings.tapDrop'
+        ? tapDropLabel
+        : cpL('Tap-to-Drop', 'Toque para Soltar', 'Tocar para Soltar');
+    this.mobileDropBtn.innerHTML = `<span class="fn-glyph">${renderHudIcon('landDown', 13, 'osrs-hud-svg')}</span><span class="fn-lbl">${escapeHtml(cpL('Drop', 'Soltar', 'Soltar'))}</span>`;
     this.mobileDropBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       const next = !isTapToDropEnabled();
       setTapToDropEnabled(next);
       this.cb.onGameMessage?.(
-        next ? 'Tap-to-Drop enabled: tap inventory items to drop them.' : 'Tap-to-Drop disabled.'
+        next
+          ? cpL(
+              'Tap-to-Drop enabled: tap inventory items to drop them.',
+              'Tocar para Soltar ativado: toque nos itens da mochila para soltar.',
+              'Tocar para Soltar activado: toca los objetos del inventario para soltar.'
+            )
+          : cpL('Tap-to-Drop disabled.', 'Tocar para Soltar desativado.', 'Tocar para Soltar desactivado.')
       );
     });
 
@@ -400,14 +547,24 @@ export class ControlPanel {
     this.mobileOneTapBtn.type = 'button';
     this.mobileOneTapBtn.dataset.mobileQuickBtn = 'single_tap_menu';
     this.mobileOneTapBtn.className = 'osrs-stone-tab osrs-mobile-fn-btn fn-menu';
-    this.mobileOneTapBtn.title = '1-Tap Menu: Single tap opens Choose Option menu';
-    this.mobileOneTapBtn.innerHTML = `<span class="fn-glyph">☰</span><span class="fn-lbl">1-Tap</span>`;
+    const oneTapLabel = t('settings.oneTap');
+    this.mobileOneTapBtn.title =
+      oneTapLabel !== 'settings.oneTap'
+        ? oneTapLabel
+        : cpL('1-Tap Context Menu', 'Menu de 1 Toque', 'Menú de 1 Toque');
+    this.mobileOneTapBtn.innerHTML = `<span class="fn-glyph">${renderHudIcon('controls', 13, 'osrs-hud-svg')}</span><span class="fn-lbl">1-Tap</span>`;
     this.mobileOneTapBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       const next = !isSingleTapMenuEnabled();
       setSingleTapMenuEnabled(next);
       this.cb.onGameMessage?.(
-        next ? '1-Tap Context Menu enabled.' : '1-Tap Context Menu disabled (long-press for options).'
+        next
+          ? cpL('1-Tap Context Menu enabled.', 'Menu 1-Toque ativado.', 'Menú 1-Toque activado.')
+          : cpL(
+              '1-Tap Context Menu disabled (long-press for options).',
+              'Menu 1-Toque desativado (segure para opções).',
+              'Menú 1-Toque desactivado (mantén pulsado para opciones).'
+            )
       );
     });
 
@@ -497,6 +654,16 @@ export class ControlPanel {
   private syncMobileQuickButtons(): void {
     this.mobileDropBtn.classList.toggle('active', isTapToDropEnabled());
     this.mobileOneTapBtn.classList.toggle('active', isSingleTapMenuEnabled());
+    const tapDropLabel = t('settings.tapDrop');
+    this.mobileDropBtn.title =
+      tapDropLabel !== 'settings.tapDrop'
+        ? tapDropLabel
+        : cpL('Tap-to-Drop', 'Toque para Soltar', 'Tocar para Soltar');
+    const oneTapLabel = t('settings.oneTap');
+    this.mobileOneTapBtn.title =
+      oneTapLabel !== 'settings.oneTap'
+        ? oneTapLabel
+        : cpL('1-Tap Context Menu', 'Menu de 1 Toque', 'Menú de 1 Toque');
     const dropLbl = this.mobileDropBtn.querySelector('.fn-lbl');
     if (dropLbl) dropLbl.textContent = t('hud.tapToDrop');
   }
@@ -703,9 +870,12 @@ export class ControlPanel {
     const weaponDef = weaponStack ? getItem(weaponStack.itemId) : undefined;
     const weaponStyle = weaponDef?.weaponStyle;
 
+    const lang = getLang();
     const head = document.createElement('div');
     head.className = 'osrs-combat-header';
-    head.textContent = weaponDef?.name ?? 'Unarmed';
+    head.textContent =
+      weaponDef?.name ??
+      (lang === 'pt-BR' ? 'Desarmado' : lang === 'es' ? 'Desarmado' : 'Unarmed');
     this.panelWell.appendChild(head);
 
     const sub = document.createElement('div');
@@ -718,7 +888,13 @@ export class ControlPanel {
       const magicLvl = s?.skills.magic.boostedLevel ?? 1;
       const pickWrap = document.createElement('div');
       pickWrap.className = 'osrs-autocast-picker';
-      pickWrap.innerHTML = `<div class="osrs-p11 osrs-shadow" style="color:#FF981F;text-align:center;font-weight:700;margin-bottom:4px">Choose Autocast Spell</div>`;
+      const pickTitle =
+        lang === 'pt-BR'
+          ? 'Escolher Feitiço Automático'
+          : lang === 'es'
+            ? 'Elegir Hechizo Automático'
+            : 'Choose Autocast Spell';
+      pickWrap.innerHTML = `<div class="osrs-p11 osrs-shadow" style="color:#FF981F;text-align:center;font-weight:700;margin-bottom:4px">${escapeHtml(pickTitle)}</div>`;
       const spGrid = document.createElement('div');
       spGrid.className = 'osrs-autocast-grid';
       for (const sp of SPELLS) {
@@ -774,22 +950,26 @@ export class ControlPanel {
         opt.style === 'longrange'
           ? t(`combat.${opt.style}`)
           : opt.name;
+      const locAttackType = localizeAttackType(opt.attackType);
+      const locXpLabel = localizeXpLabel(opt.xpLabel);
+      const locBonusDesc = localizeBonusDesc(opt.bonusDesc);
       const spellNote =
         opt.style === 'autocast' && s?.autocastSpell
           ? SPELLS.find((sp) => sp.id === s.autocastSpell)?.name ?? t('spellbook.autoCast')
           : opt.style === 'autocast'
             ? t('spellbook.autoCast')
-            : opt.attackType;
+            : locAttackType;
+      const styleIcon = getCombatStyleIcon(opt.style, weaponStyle);
       card.innerHTML = `
-        <div class="style-name" title="${escapeHtml(localizedStyleLabel)}">${escapeHtml(localizedStyleLabel)}</div>
+        <div class="style-hdr">${renderHudIcon(styleIcon, 14, 'osrs-hud-svg')}<span class="style-name" title="${escapeHtml(localizedStyleLabel)}">${escapeHtml(localizedStyleLabel)}</span></div>
         <div class="style-meta">${escapeHtml(spellNote)}</div>
-        <div class="style-meta" style="color:#FFFF90">${escapeHtml(opt.xpLabel)}</div>
+        <div class="style-meta" style="color:#FFFF90">${escapeHtml(locXpLabel)}</div>
       `;
       card.addEventListener('mousemove', (e) => {
         this.showTooltip(
           e.clientX,
           e.clientY,
-          `<strong>${escapeHtml(opt.name)}</strong> (${escapeHtml(opt.attackType)})<br/>${escapeHtml(opt.xpLabel)}<br/><span style="color:#4a3518">${escapeHtml(opt.bonusDesc)}</span>`
+          `<strong>${escapeHtml(localizedStyleLabel)}</strong> (${escapeHtml(locAttackType)})<br/>${escapeHtml(locXpLabel)}<br/><span style="color:#4a3518">${escapeHtml(locBonusDesc)}</span>`
         );
       });
       card.addEventListener('mouseleave', () => this.hideTooltip());
@@ -811,13 +991,18 @@ export class ControlPanel {
       const defCastBtn = document.createElement('button');
       defCastBtn.type = 'button';
       const isDefCast = activeStyle === 'defensive_autocast';
-      defCastBtn.className = `osrs-stone-btn${isDefCast ? ' active' : ''}`;
+      defCastBtn.className = `osrs-stone-btn osrs-btn-with-icon${isDefCast ? ' active' : ''}`;
       defCastBtn.style.width = '100%';
       defCastBtn.style.marginBottom = '4px';
       defCastBtn.style.fontSize = '10px';
-      defCastBtn.textContent = s?.autocastSpell
-        ? `Def. Autocast: ${SPELLS.find((sp) => sp.id === s.autocastSpell)?.name ?? 'Spell'}`
-        : 'Choose Spell (Magic + Def)';
+      const defCastLbl = s?.autocastSpell
+        ? `${lang === 'pt-BR' ? 'Autocast Def.' : lang === 'es' ? 'Autocast Def.' : 'Def. Autocast'}: ${SPELLS.find((sp) => sp.id === s.autocastSpell)?.name ?? 'Spell'}`
+        : lang === 'pt-BR'
+          ? 'Escolher Feitiço (Magia + Def)'
+          : lang === 'es'
+            ? 'Elegir Hechizo (Magia + Def)'
+            : 'Choose Spell (Magic + Def)';
+      defCastBtn.innerHTML = `${renderHudIcon('magicCast', 13, 'osrs-hud-svg')}<span>${escapeHtml(defCastLbl)}</span>`;
       defCastBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         if (!s?.autocastSpell) {
@@ -834,11 +1019,11 @@ export class ControlPanel {
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
     const autoOn = s?.autoRetaliate ?? true;
-    autoBtn.className = `osrs-stone-btn${autoOn ? ' active' : ''}`;
+    autoBtn.className = `osrs-stone-btn osrs-btn-with-icon${autoOn ? ' active' : ''}`;
     autoBtn.style.width = '100%';
     autoBtn.style.height = '28px';
     autoBtn.style.marginBottom = '6px';
-    autoBtn.textContent = `${t('combat.autoRetaliate')}: ${autoOn ? t('plugins.on') : t('plugins.off')}`;
+    autoBtn.innerHTML = `${renderHudIcon('autoRetaliate', 14, 'osrs-hud-svg')}<span>${escapeHtml(t('combat.autoRetaliate'))}: ${escapeHtml(cpOnOff(autoOn))}</span>`;
     autoBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.cb.onSend({ t: 'toggle_auto_retaliate', enabled: !autoOn });
@@ -903,7 +1088,7 @@ export class ControlPanel {
 
       specBar.innerHTML = `
         <div class="osrs-spec-fill" style="width:${specPct}%"></div>
-        <div class="osrs-spec-label">${escapeHtml(specDef.name)}: ${specPct}% (${specDef.energyCost}%)</div>
+        <div class="osrs-spec-label">${renderHudIcon('specialAttack', 13, 'osrs-hud-svg')}<span>${escapeHtml(specDef.name)}: ${specPct}% (${specDef.energyCost}%)</span></div>
       `;
       specBar.addEventListener('mouseenter', () => {
         this.cb.onHoverChange?.({
@@ -936,7 +1121,7 @@ export class ControlPanel {
     catFooter.style.marginTop = 'auto';
     catFooter.style.textAlign = 'center';
     catFooter.style.color = '#C9B992';
-    catFooter.textContent = `Category: ${getWeaponCategoryLabel(weaponStyle)}`;
+    catFooter.textContent = `${cpL('Category', 'Categoria', 'Categoría')}: ${getWeaponCategoryLabel(weaponStyle)}`;
     this.panelWell.appendChild(catFooter);
   }
 
@@ -998,7 +1183,7 @@ export class ControlPanel {
         const tag = meta.playable
           ? f2pSkillIds.has(id)
             ? t('wiki.skills.playable')
-            : 'Bonus'
+            : cpL('Bonus', 'Bônus', 'Bono')
           : t('wiki.skills.comingSoon');
         this.showTooltip(
           e.clientX,
@@ -1007,7 +1192,7 @@ export class ControlPanel {
             `XP: ${formatNumber(xp)}<br/>` +
             (curLvl < 99
               ? `${escapeHtml(t('skillguide.level'))} ${curLvl + 1}: ${formatNumber(nextXp)} (−${formatNumber(rem)})`
-              : `Level 99!`) +
+              : escapeHtml(cpL('Level 99!', 'Nível 99!', '¡Nivel 99!'))) +
             `<br/><em style="color:#444">${escapeHtml(t('skillguide.title', { skill: skName }))}</em>`
         );
       });
@@ -1070,9 +1255,15 @@ export class ControlPanel {
     if (!this.tutorialRawMode && this.skillCalcPluginEnabled && this.cb.onOpenSkillCalculator) {
       const calcBtn = document.createElement('button');
       calcBtn.type = 'button';
-      calcBtn.className = 'osrs-stone-btn osrs-skills-calc-btn';
+      calcBtn.className = 'osrs-stone-btn osrs-btn-with-icon osrs-skills-calc-btn';
       calcBtn.dataset.openSkillCalc = 'true';
-      calcBtn.textContent = getLang() === 'pt-BR' ? 'Calculadora de Perícias' : getLang() === 'es' ? 'Calculadora de Habilidades' : 'Skill Calculator';
+      const calcLbl =
+        getLang() === 'pt-BR'
+          ? 'Calculadora de Perícias'
+          : getLang() === 'es'
+            ? 'Calculadora de Habilidades'
+            : 'Skill Calculator';
+      calcBtn.innerHTML = `${renderHudIcon('calc', 13, 'osrs-hud-svg')}<span>${escapeHtml(calcLbl)}</span>`;
       calcBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.cb.onOpenSkillCalculator?.();
@@ -1148,7 +1339,9 @@ export class ControlPanel {
       row.dataset.questId = q.id;
       const nameSpan = document.createElement('span');
       nameSpan.className = 'osrs-quest-row-name';
-      nameSpan.textContent = isBonus ? `${qName} ★` : qName;
+      nameSpan.innerHTML = isBonus
+        ? `${escapeHtml(qName)} ${renderHudIcon('questStar', 11, 'osrs-hud-svg')}`
+        : escapeHtml(qName);
       row.appendChild(nameSpan);
       if (!this.tutorialRawMode && this.questHelperPluginEnabled && this.cb.onOpenQuestHelper) {
         const helpBtn = document.createElement('button');
@@ -1156,7 +1349,7 @@ export class ControlPanel {
         helpBtn.className = 'osrs-quest-helper-mini-btn';
         helpBtn.dataset.questHelperBtn = q.id;
         helpBtn.textContent = lang === 'pt-BR' ? 'Guia' : lang === 'es' ? 'Guía' : 'Helper';
-        helpBtn.title = `${qName} — Quest Helper`;
+        helpBtn.title = `${qName} — ${cpL('Quest Helper', 'Guia de Missões', 'Asistente de Misiones')}`;
         helpBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           this.cb.onSfx?.('ui_click');
@@ -1632,7 +1825,7 @@ export class ControlPanel {
       if (stack) {
         const def = getItem(stack.itemId);
         const itemName = def?.name ?? stack.itemId;
-        box.title = `${itemName} (Click to remove)`;
+        box.title = `${itemName} (${cpL('Click to remove', 'Clique para remover', 'Clic para quitar')})`;
         const img = document.createElement('img');
         img.className = 'osrs-item-icon osrs-crisp';
         img.src = spriteAtlas.getItemIconUrl(stack.itemId, { qty: stack.qty });
@@ -1688,7 +1881,13 @@ export class ControlPanel {
           openEquipCtx(e.clientX, e.clientY);
         });
       } else {
-        box.title = `Empty ${slot} slot`;
+        const slotName =
+          getLang() === 'en'
+            ? slot
+            : getLang() === 'pt-BR'
+              ? EQUIP_SLOT_I18N[slot][0]
+              : EQUIP_SLOT_I18N[slot][1];
+        box.title = cpL(`Empty ${slot} slot`, `Slot de ${slotName} vazio`, `Ranura de ${slotName} vacía`);
         const sil = document.createElement('img');
         sil.className = 'osrs-equip-silhouette osrs-crisp';
         sil.src = spriteAtlas.getUiIconUrl(`equip_slot_${slot}`);
@@ -1710,21 +1909,17 @@ export class ControlPanel {
     weightRow.textContent = t('hud.weight', { kg: (this.state?.weightKg ?? 0).toFixed(1) });
     this.panelWell.appendChild(weightRow);
 
-    // Authentic 3 Classic OSRS Equipment Footer Buttons: Equip Stats | Price Checker ($) | Items Kept on Death
+    // Authentic 3 Classic OSRS Equipment Footer Buttons: Equip Stats | Price Checker | Items Kept on Death
     const footer = document.createElement('div');
     footer.className = 'osrs-equip-footer-3';
 
-    const mkEquipBtn = (iconKey: string, title: string, onClick: () => void) => {
+    const mkEquipBtn = (iconName: HudIconName, title: string, onClick: () => void) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'osrs-stone-btn osrs-equip-icon-btn';
       btn.title = title;
-      const img = document.createElement('img');
-      img.className = 'osrs-crisp';
-      img.style.width = '24px';
-      img.style.height = '24px';
-      img.src = spriteAtlas.getUiIconUrl(iconKey);
-      btn.appendChild(img);
+      btn.setAttribute('aria-label', title);
+      btn.innerHTML = renderHudIcon(iconName, 22, 'osrs-hud-svg');
       btn.addEventListener('mouseenter', () =>
         this.cb.onHoverChange?.({ verb: 'View', targetName: title, targetKind: 'none' })
       );
@@ -1736,17 +1931,30 @@ export class ControlPanel {
       return btn;
     };
 
+    const eqLang = getLang();
     footer.appendChild(
-      mkEquipBtn('btn_equip_stats', 'Equipment Stats', () => this.cb.onOpenEquipmentStats())
+      mkEquipBtn(
+        'equipStats',
+        eqLang === 'pt-BR' ? 'Atributos do Equipamento' : eqLang === 'es' ? 'Estadísticas de Equipo' : 'Equipment Stats',
+        () => this.cb.onOpenEquipmentStats()
+      )
     );
     footer.appendChild(
-      mkEquipBtn('btn_price_checker', 'Guide Prices', () => this.cb.onOpenPriceChecker?.())
+      mkEquipBtn(
+        'priceCheck',
+        eqLang === 'pt-BR' ? 'Verificador de Preços' : eqLang === 'es' ? 'Verificador de Precios' : 'Guide Prices',
+        () => this.cb.onOpenPriceChecker?.()
+      )
     );
     footer.appendChild(
-      mkEquipBtn('btn_kept_on_death', 'Items Kept on Death', () => {
-        this.cb.onSend({ t: 'items_kept_on_death_req' });
-        this.cb.onOpenItemsKeptOnDeath?.();
-      })
+      mkEquipBtn(
+        'deathKeep',
+        eqLang === 'pt-BR' ? 'Itens Mantidos ao Morrer' : eqLang === 'es' ? 'Objetos al Morir' : 'Items Kept on Death',
+        () => {
+          this.cb.onSend({ t: 'items_kept_on_death_req' });
+          this.cb.onOpenItemsKeptOnDeath?.();
+        }
+      )
     );
     this.panelWell.appendChild(footer);
   }
@@ -1765,7 +1973,11 @@ export class ControlPanel {
       banner.style.color = '#66E8FF';
       banner.style.textAlign = 'center';
       banner.style.marginBottom = '3px';
-      banner.textContent = 'Select Quick-Prayers then click Done';
+      banner.textContent = cpL(
+        'Select Quick-Prayers then click Done',
+        'Selecione Orações Rápidas e clique em Salvar',
+        'Selecciona Oraciones Rápidas y pulsa Guardar'
+      );
       this.panelWell.appendChild(banner);
     }
 
@@ -1792,10 +2004,13 @@ export class ControlPanel {
 
       const drainPerMin = Math.round((p.drainEffect * 100) / 60);
       btn.addEventListener('mousemove', (e) => {
+        const lvlLbl = cpL('Lvl', 'Nv', 'Nv');
+        const drainLbl = cpL('Base drain', 'Dreno base', 'Drenaje base');
+        const prayerDesc = localizePrayerDesc(p.description, getLang());
         this.showTooltip(
           e.clientX,
           e.clientY,
-          `<strong>${p.name}</strong> (Lvl ${p.level})<br/>${p.description}<br/><span style="color:#4a3518">Base drain: ~${drainPerMin} pts/min</span>`
+          `<strong>${escapeHtml(p.name)}</strong> (${lvlLbl} ${p.level})<br/>${escapeHtml(prayerDesc)}<br/><span style="color:#4a3518">${drainLbl}: ~${drainPerMin} pts/min</span>`
         );
       });
       btn.addEventListener('mouseenter', () => {
@@ -1943,7 +2158,10 @@ export class ControlPanel {
         }
         runesHtml += '</div>';
       }
-      const descText = spell.id === 'home_teleport' ? t('spellbook.homeTpDesc') : spell.description;
+      const descText =
+        spell.id === 'home_teleport'
+          ? t('spellbook.homeTpDesc')
+          : localizeSpellDesc(spell.description, getLang());
 
       infoBox.innerHTML = `
         <div style="display:flex;justify-content:space-between">
@@ -2052,8 +2270,8 @@ export class ControlPanel {
     const filterBar = document.createElement('div');
     filterBar.className = 'osrs-spell-filter-bar';
     for (const [id, lbl] of [
-      ['all', 'All'],
-      ['combat', 'Cmb'],
+      ['all', cpL('All', 'Todos', 'Todos')],
+      ['combat', cpL('Cmb', 'Comb', 'Comb')],
       ['teleport', 'Tele'],
       ['utility', 'Util'],
     ] as const) {
@@ -2075,8 +2293,12 @@ export class ControlPanel {
     castBtn.className = `osrs-stone-btn${this.spellCastableOnly ? ' green' : ''}`;
     castBtn.style.padding = '1px 4px';
     castBtn.style.fontSize = '9px';
-    castBtn.title = 'Show only spells you have level & runes for';
-    castBtn.textContent = 'Ready';
+    castBtn.title = cpL(
+      'Show only spells you have level & runes for',
+      'Mostrar apenas feitiços com nível e runas disponíveis',
+      'Mostrar solo hechizos con nivel y runas disponibles'
+    );
+    castBtn.textContent = cpL('Ready', 'Prontas', 'Listos');
     castBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.spellCastableOnly = !this.spellCastableOnly;
@@ -2093,7 +2315,7 @@ export class ControlPanel {
     const s = this.state;
     const head = document.createElement('div');
     head.className = 'osrs-quest-header';
-    head.innerHTML = `<span>Gielinor Chat</span><span style="color:#00FF00">${(s?.onlineCount ?? 1).toLocaleString('en-US')} online</span>`;
+    head.innerHTML = `<span>${escapeHtml(cpL('Gielinor Chat', 'Chat de Gielinor', 'Chat de Gielinor'))}</span><span style="color:#00FF00">${(s?.onlineCount ?? 1).toLocaleString('en-US')} ${escapeHtml(cpL('online', 'online', 'en línea'))}</span>`;
     this.panelWell.appendChild(head);
 
     const body = document.createElement('div');
@@ -2101,11 +2323,20 @@ export class ControlPanel {
     body.style.color = '#E6D8B5';
     body.style.marginTop = '8px';
     body.style.lineHeight = '15px';
+    const worldHdr = cpL('World 1 — Standard', 'Mundo 1 — Padrão', 'Mundo 1 — Estándar');
+    const sharedDesc = cpL(
+      'All adventurers in Open OldRune share live regional public chat, Grand Exchange trading, and 2-screen player trades!',
+      'Todos os aventureiros em Open OldRune compartilham chat público regional, comércio no Grand Exchange e trocas em 2 telas!',
+      '¡Todos los aventureros en Open OldRune comparten chat público regional, comercio en Grand Exchange e intercambios de 2 pantallas!'
+    );
+    const fxHdr = cpL('Classic Overhead Effects:', 'Efeitos Clássicos de Texto:', 'Efectos Clásicos de Texto:');
+    const fxPrefix = cpL('Prefix chat with', 'Use antes da mensagem:', 'Anteponer al mensaje:');
+    const fxOr = cpL('or', 'ou', 'o');
     body.innerHTML = `
-      <div style="color:#FFFF00;font-weight:700;margin-bottom:4px">World 1 — Standard</div>
-      <div>All adventurers in Open OldRune share live regional public chat, Grand Exchange trading, and 2-screen player trades!</div>
-      <div style="margin-top:8px;color:#FF981F">Classic Overhead Effects:</div>
-      <div style="color:#C9B992">Prefix chat with <strong>red:</strong>, <strong>green:</strong>, <strong>cyan:</strong>, <strong>purple:</strong>, <strong>wave:</strong>, <strong>flash1:</strong>, or <strong>glow1:</strong>!</div>
+      <div style="color:#FFFF00;font-weight:700;margin-bottom:4px">${escapeHtml(worldHdr)}</div>
+      <div>${escapeHtml(sharedDesc)}</div>
+      <div style="margin-top:8px;color:#FF981F">${escapeHtml(fxHdr)}</div>
+      <div style="color:#C9B992">${escapeHtml(fxPrefix)} <strong>red:</strong>, <strong>green:</strong>, <strong>cyan:</strong>, <strong>purple:</strong>, <strong>wave:</strong>, <strong>flash1:</strong>, ${escapeHtml(fxOr)} <strong>glow1:</strong>!</div>
     `;
     this.panelWell.appendChild(body);
   }
@@ -2202,7 +2433,9 @@ export class ControlPanel {
           nameSpan.textContent = name;
           const xSpan = document.createElement('span');
           xSpan.style.color = '#C9B992';
-          xSpan.textContent = '✕';
+          xSpan.style.display = 'inline-flex';
+          xSpan.style.alignItems = 'center';
+          xSpan.innerHTML = renderHudIcon('close', 11, 'osrs-hud-svg');
           row.append(nameSpan, xSpan);
           row.addEventListener('click', () => this.cb.onSend({ t: 'ignore_remove', username: name }));
           list.appendChild(row);
@@ -2229,7 +2462,7 @@ export class ControlPanel {
     const addBtn = document.createElement('button');
     addBtn.type = 'submit';
     addBtn.className = 'osrs-stone-btn green';
-    addBtn.textContent = t('friends.addBtn');
+    addBtn.textContent = cpL('Add', 'Adicionar', 'Añadir');
 
     addRow.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2273,7 +2506,7 @@ export class ControlPanel {
     const head = document.createElement('div');
     head.className = 'osrs-quest-header';
     head.innerHTML = isAdmin
-      ? `<span>${escapeHtml(t('tab.account'))}</span><span style="color:#FFD848">${GOLD_CROWN_SVG} Admin</span>`
+      ? `<span>${escapeHtml(t('tab.account'))}</span><span class="osrs-inline-icon-lbl" style="color:#FFD848">${renderHudIcon('crown', 12, 'osrs-hud-svg')}<span>Admin</span></span>`
       : `<span>${escapeHtml(t('tab.account'))}</span>`;
     this.panelWell.appendChild(head);
 
@@ -2284,7 +2517,7 @@ export class ControlPanel {
       [t('site.hs.colTotalXp'), formatNumber(totXp), '#E6D8B5'],
       [t('wiki.quests.questPoints'), `${s?.questPoints ?? 0} / ${MAX_QUEST_POINTS}`, '#66CCFF'],
       ['Tutorial', (s?.tutorialStep ?? 0) >= 25 ? '25/25' : `${s?.tutorialStep ?? 0}/25`, '#00FF00'],
-      ['Zone', `${zone} (F${s?.plane ?? 0})`, '#E6D8B5'],
+      [cpL('Zone', 'Zona', 'Zona'), `${zone} (F${s?.plane ?? 0})`, '#E6D8B5'],
     ];
 
     const list = document.createElement('div');
@@ -2320,10 +2553,14 @@ export class ControlPanel {
     if (this.cb.onOpenAccountSecurity) {
       const secBtn = document.createElement('button');
       secBtn.type = 'button';
-      secBtn.className = 'osrs-stone-btn green';
+      secBtn.className = 'osrs-stone-btn osrs-btn-with-icon green';
       secBtn.style.width = '100%';
-      secBtn.textContent = t('settings.account');
-      secBtn.title = 'Manage your recovery email, password, and 2FA authenticator';
+      secBtn.innerHTML = `${renderHudIcon('shield', 13, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.account'))}</span>`;
+      secBtn.title = cpL(
+        'Manage your recovery email, password, and 2FA authenticator',
+        'Gerencie seu e-mail de recuperação, senha e autenticador 2FA',
+        'Gestiona tu correo de recuperación, contraseña y autenticador 2FA'
+      );
       secBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.cb.onOpenAccountSecurity?.();
@@ -2334,9 +2571,9 @@ export class ControlPanel {
     if (isAdmin && this.cb.onOpenAdminPanel) {
       const adminBtn = document.createElement('button');
       adminBtn.type = 'button';
-      adminBtn.className = 'osrs-stone-btn osrs-admin-panel-btn';
+      adminBtn.className = 'osrs-stone-btn osrs-btn-with-icon osrs-admin-panel-btn';
       adminBtn.style.width = '100%';
-      adminBtn.innerHTML = `${GOLD_CROWN_SVG}<span>${escapeHtml(t('admin.title'))}</span>`;
+      adminBtn.innerHTML = `${renderHudIcon('crown', 13, 'osrs-hud-svg')}<span>${escapeHtml(t('admin.title'))}</span>`;
       adminBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.cb.onOpenAdminPanel?.();
@@ -2362,20 +2599,33 @@ export class ControlPanel {
     wrap.style.gap = '12px';
     wrap.style.textAlign = 'center';
 
+    const loLang = getLang();
+    const worldTitle =
+      loLang === 'pt-BR'
+        ? 'Mundo 1 — Padrão'
+        : loLang === 'es'
+          ? 'Mundo 1 — Estándar'
+          : 'World 1 — Standard';
+    const logoutHint =
+      loLang === 'pt-BR'
+        ? 'Ao terminar de jogar Open OldRune, sempre use o botão abaixo para salvar e sair com segurança.'
+        : loLang === 'es'
+          ? 'Cuando termines de jugar Open OldRune, usa siempre el botón de abajo para guardar y salir con seguridad.'
+          : 'When you have finished playing Open OldRune, always use the button below to save and logout safely.';
     wrap.innerHTML = `
-      <div class="osrs-b12 osrs-shadow" style="color:#FF981F">World 1 — Standard</div>
+      <div class="osrs-b12 osrs-shadow" style="color:#FF981F">${escapeHtml(worldTitle)}</div>
       <div class="osrs-p11 osrs-shadow" style="color:#E6D8B5;line-height:15px">
-        When you have finished playing Open OldRune, always use the button below to save and logout safely.
+        ${escapeHtml(logoutHint)}
       </div>
     `;
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'osrs-stone-btn red';
+    btn.className = 'osrs-stone-btn osrs-btn-with-icon red';
     btn.style.width = '164px';
     btn.style.height = '34px';
     btn.style.fontSize = '12px';
-    btn.textContent = t('settings.logout');
+    btn.innerHTML = `${renderHudIcon('logout', 14, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.logout'))}</span>`;
     btn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.cb.onLogout();
@@ -2397,16 +2647,16 @@ export class ControlPanel {
     // Authentic 3-Sub-Tab Bar (Display | Audio | Controls)
     const subBar = document.createElement('div');
     subBar.className = 'osrs-settings-subtabs';
-    for (const [id, lbl] of [
-      ['display', t('settings.graphics')],
-      ['audio', t('settings.audio')],
-      ['controls', t('settings.controls')],
+    for (const [id, lbl, ico] of [
+      ['display', t('settings.graphics'), 'display' as HudIconName],
+      ['audio', t('settings.audio'), 'audio' as HudIconName],
+      ['controls', t('settings.controls'), 'controls' as HudIconName],
     ] as const) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `osrs-stone-btn${this.settingsSubTab === id ? ' active' : ''}`;
-      b.style.fontSize = '10px';
-      b.textContent = lbl;
+      b.className = `osrs-stone-btn osrs-btn-with-icon${this.settingsSubTab === id ? ' active' : ''}`;
+      b.style.fontSize = '9.5px';
+      b.innerHTML = `${renderHudIcon(ico, 11, 'osrs-hud-svg')}<span class="osrs-btn-lbl">${escapeHtml(lbl)}</span>`;
       b.title = lbl;
       b.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
@@ -2423,12 +2673,21 @@ export class ControlPanel {
     scroll.style.minHeight = '0';
     scroll.style.paddingRight = '3px';
 
-    const mkToggle = (label: string, on: boolean, onClick: () => void, title?: string) => {
+    const mkToggle = (
+      label: string,
+      on: boolean,
+      onClick: () => void,
+      title?: string,
+      icon?: HudIconName
+    ) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `osrs-stone-btn${on ? ' active' : ''}`;
+      b.className = `osrs-stone-btn osrs-btn-with-icon${on ? ' active' : ''}`;
       b.style.fontSize = '10px';
-      b.textContent = `${label}: ${on ? t('plugins.on') : t('plugins.off')}`;
+      const txt = `${label}: ${cpOnOff(on)}`;
+      b.innerHTML = icon
+        ? `${renderHudIcon(icon, 12, 'osrs-hud-svg')}<span class="osrs-btn-lbl">${escapeHtml(txt)}</span>`
+        : `<span class="osrs-btn-lbl">${escapeHtml(txt)}</span>`;
       b.title = title ?? label;
       b.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
@@ -2441,7 +2700,7 @@ export class ControlPanel {
       // Live Language Switcher (EN | PT | ES — zero reload!)
       const langGrp = document.createElement('div');
       langGrp.className = 'osrs-settings-group';
-      langGrp.innerHTML = `<div class="osrs-settings-title">${escapeHtml(t('settings.language'))}</div>`;
+      langGrp.innerHTML = `<div class="osrs-settings-title osrs-inline-icon-lbl">${renderHudIcon('globeLang', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.language'))}</span></div>`;
       const langSw = createLangSwitcher({ compact: true, onSfx: this.cb.onSfx });
       this.settingsLangCleanup = langSw.destroy;
       langGrp.appendChild(langSw.el);
@@ -2450,7 +2709,7 @@ export class ControlPanel {
       // Live Interface Mode Toggle: Desktop | Mobile (switches mid-game w/ zero reload!)
       const uiModeGrp = document.createElement('div');
       uiModeGrp.className = 'osrs-settings-group';
-      uiModeGrp.innerHTML = `<div class="osrs-settings-title">${escapeHtml(t('settings.uiMode'))}</div>`;
+      uiModeGrp.innerHTML = `<div class="osrs-settings-title osrs-inline-icon-lbl">${renderHudIcon('display', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.uiMode'))}</span></div>`;
 
       const uiModeRow = document.createElement('div');
       uiModeRow.className = 'osrs-settings-mode-row';
@@ -2458,22 +2717,30 @@ export class ControlPanel {
       const autoUiMode: UiMode = isAutoDetectedMobile() ? 'mobile' : 'desktop';
       const lang = getLang();
       for (const m of [
-        { id: 'desktop' as UiMode, label: t('login.desktopMode') },
-        { id: 'mobile' as UiMode, label: t('login.mobileMode') },
+        { id: 'desktop' as UiMode, label: t('login.desktopMode'), icon: 'desktop' as HudIconName },
+        { id: 'mobile' as UiMode, label: t('login.mobileMode'), icon: 'mobile' as HudIconName },
       ]) {
         const b = document.createElement('button');
         b.type = 'button';
         b.dataset.settingsUiMode = m.id;
-        b.className = `osrs-stone-btn${activeUiMode === m.id ? ' active' : ''}`;
+        b.className = `osrs-stone-btn osrs-btn-with-icon${activeUiMode === m.id ? ' active' : ''}`;
         if (m.id === 'desktop' && autoUiMode === 'desktop' && lang !== 'en') {
-          b.textContent = t('settings.desktopAuto');
+          b.innerHTML = `${renderHudIcon(m.icon, 11, 'osrs-hud-svg')}<span class="osrs-btn-lbl">${escapeHtml(t('settings.desktopAuto'))}</span>`;
         } else {
-          b.innerHTML = `<span>${escapeHtml(m.label)}</span>${autoUiMode === m.id ? '<span class="osrs-auto-badge">Auto</span>' : ''}`;
+          b.innerHTML = `${renderHudIcon(m.icon, 11, 'osrs-hud-svg')}<span class="osrs-btn-lbl">${escapeHtml(m.label)}</span>${autoUiMode === m.id ? '<span class="osrs-auto-badge">Auto</span>' : ''}`;
         }
         b.title =
           m.id === 'mobile'
-            ? 'Switch to Mobile layout & touch controls'
-            : 'Switch to classic Desktop layout';
+            ? cpL(
+                'Switch to Mobile layout & touch controls',
+                'Alternar para layout Mobile e controles de toque',
+                'Cambiar al diseño Móvil y controles táctiles'
+              )
+            : cpL(
+                'Switch to classic Desktop layout',
+                'Alternar para o layout clássico de Desktop',
+                'Cambiar al diseño clásico de Escritorio'
+              );
         b.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
           setUiMode(m.id, true);
@@ -2494,7 +2761,11 @@ export class ControlPanel {
         skipTutBtn.className = 'osrs-stone-btn green';
         skipTutBtn.style.width = '100%';
         skipTutBtn.textContent = `${t('settings.skipTutorialNow')} (Lumbridge)`;
-        skipTutBtn.title = 'Skip Tutorial Island and receive the standard starter adventurer kit in Lumbridge';
+        skipTutBtn.title = cpL(
+          'Skip Tutorial Island and receive the standard starter adventurer kit in Lumbridge',
+          'Pule a Tutorial Island e receba o kit inicial padrão em Lumbridge',
+          'Omite Tutorial Island y recibe el equipo inicial estándar en Lumbridge'
+        );
         skipTutBtn.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
           skipTutBtn.disabled = true;
@@ -2512,9 +2783,33 @@ export class ControlPanel {
       gfxRow.className = 'osrs-settings-gfx-row';
 
       const gfxPresets: { id: GraphicsQuality; label: string; title: string }[] = [
-        { id: 'hdos_ultra', label: t('settings.qualityHdos'), title: '1024px PCF Shadows, PBR Textures, Distant Horizons LOD' },
-        { id: 'hdos_high', label: t('settings.hdosHigh'), title: '1024px Shadows, PBR Textures & Reflective Water' },
-        { id: 'classic_2007', label: t('settings.classic2007'), title: 'Low-spec 2007 matte shading (shadows off)' },
+        {
+          id: 'hdos_ultra',
+          label: t('settings.qualityHdos'),
+          title: cpL(
+            '1024px PCF Shadows, PBR Textures, Distant Horizons LOD',
+            'Sombras PCF 1024px, Texturas PBR, Distant Horizons LOD',
+            'Sombras PCF 1024px, Texturas PBR, Distant Horizons LOD'
+          ),
+        },
+        {
+          id: 'hdos_high',
+          label: t('settings.hdosHigh'),
+          title: cpL(
+            '1024px Shadows, PBR Textures & Reflective Water',
+            'Sombras 1024px, Texturas PBR e Água Reflexiva',
+            'Sombras 1024px, Texturas PBR y Agua Reflectante'
+          ),
+        },
+        {
+          id: 'classic_2007',
+          label: t('settings.classic2007'),
+          title: cpL(
+            'Low-spec 2007 matte shading (shadows off)',
+            'Sombreamento fosco 2007 leve (sombras desligadas)',
+            'Sombreado mate 2007 ligero (sin sombras)'
+          ),
+        },
       ];
       for (const g of gfxPresets) {
         const b = document.createElement('button');
@@ -2533,15 +2828,15 @@ export class ControlPanel {
       const modeRow = document.createElement('div');
       modeRow.className = 'osrs-settings-mode-row';
 
-      const modes: { id: ScreenMode; label: string; title: string }[] = [
-        { id: 'resizable', label: t('settings.resizable'), title: t('settings.resizable') },
-        { id: 'fixed', label: t('settings.fixedMode'), title: `${t('settings.fixedMode')} (765×503)` },
+      const modes: { id: ScreenMode; label: string; title: string; icon: HudIconName }[] = [
+        { id: 'resizable', label: t('settings.resizable'), title: t('settings.resizable'), icon: 'resizableMode' },
+        { id: 'fixed', label: t('settings.fixedMode'), title: `${t('settings.fixedMode')} (765×503)`, icon: 'fixedMode' },
       ];
       for (const m of modes) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `osrs-stone-btn${this.settings.screenMode === m.id ? ' active' : ''}`;
-        b.textContent = m.label;
+        b.className = `osrs-stone-btn osrs-btn-with-icon${this.settings.screenMode === m.id ? ' active' : ''}`;
+        b.innerHTML = `${renderHudIcon(m.icon, 11, 'osrs-hud-svg')}<span class="osrs-btn-lbl">${escapeHtml(m.label)}</span>`;
         b.title = m.title;
         b.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
@@ -2579,7 +2874,8 @@ export class ControlPanel {
       const brightRow = document.createElement('div');
       brightRow.className = 'osrs-pip-row';
       const bLbl = document.createElement('span');
-      bLbl.textContent = t('settings.bright');
+      bLbl.className = 'osrs-inline-icon-lbl';
+      bLbl.innerHTML = `${renderHudIcon('sun', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.bright'))}</span>`;
       const bTrack = document.createElement('div');
       bTrack.className = 'osrs-pip-track';
       for (let lvl = 1; lvl <= 4; lvl++) {
@@ -2600,23 +2896,39 @@ export class ControlPanel {
       const toggleGrid = document.createElement('div');
       toggleGrid.className = 'osrs-settings-toggles-col';
       toggleGrid.appendChild(
-        mkToggle(t('settings.hideRoofs'), this.settings.hideRoofs, () =>
-          emitSettings({ hideRoofs: !this.settings.hideRoofs })
+        mkToggle(
+          t('settings.hideRoofs'),
+          this.settings.hideRoofs,
+          () => emitSettings({ hideRoofs: !this.settings.hideRoofs }),
+          undefined,
+          'roof'
         )
       );
       toggleGrid.appendChild(
-        mkToggle(t('settings.blackSky'), this.settings.classicBlackSkybox, () =>
-          emitSettings({ classicBlackSkybox: !this.settings.classicBlackSkybox })
+        mkToggle(
+          t('settings.blackSky'),
+          this.settings.classicBlackSkybox,
+          () => emitSettings({ classicBlackSkybox: !this.settings.classicBlackSkybox }),
+          undefined,
+          'sky'
         )
       );
       toggleGrid.appendChild(
-        mkToggle(t('settings.clearChat'), this.settings.translucentChatbox, () =>
-          emitSettings({ translucentChatbox: !this.settings.translucentChatbox })
+        mkToggle(
+          t('settings.clearChat'),
+          this.settings.translucentChatbox,
+          () => emitSettings({ translucentChatbox: !this.settings.translucentChatbox }),
+          undefined,
+          'display'
         )
       );
       toggleGrid.appendChild(
-        mkToggle(t('settings.splitPm'), this.settings.splitPrivateChat, () =>
-          emitSettings({ splitPrivateChat: !this.settings.splitPrivateChat })
+        mkToggle(
+          t('settings.splitPm'),
+          this.settings.splitPrivateChat,
+          () => emitSettings({ splitPrivateChat: !this.settings.splitPrivateChat }),
+          undefined,
+          'chatPrivate'
         )
       );
       toggleGrid.appendChild(
@@ -2624,7 +2936,12 @@ export class ControlPanel {
           t('settings.showPerf'),
           this.settings.showPerformanceStats,
           () => emitSettings({ showPerformanceStats: !this.settings.showPerformanceStats }),
-          'Show subtle FPS, server tick, and online count pill below the minimap'
+          cpL(
+            'Show subtle FPS, server tick, and online count pill below the minimap',
+            'Exibe FPS, tick do servidor e jogadores online abaixo do minimapa',
+            'Muestra FPS, tick del servidor y jugadores en línea debajo del minimapa'
+          ),
+          'info'
         )
       );
       disp.appendChild(toggleGrid);
@@ -2632,12 +2949,16 @@ export class ControlPanel {
       if (!this.tutorialRawMode && this.cb.onOpenPluginsHub) {
         const pluginsBtn = document.createElement('button');
         pluginsBtn.type = 'button';
-        pluginsBtn.className = 'osrs-stone-btn rl-settings-plugins-btn';
+        pluginsBtn.className = 'osrs-stone-btn osrs-btn-with-icon rl-settings-plugins-btn';
         pluginsBtn.dataset.settingsPluginsBtn = 'true';
         pluginsBtn.style.width = '100%';
         pluginsBtn.style.marginTop = '4px';
-        pluginsBtn.textContent = t('plugins.title');
-        pluginsBtn.title = 'Configure Tile Indicators, Ground Items, XP/Loot Trackers, Distant Horizons & more';
+        pluginsBtn.innerHTML = `${renderHudIcon('plugins', 13, 'osrs-hud-svg')}<span>${escapeHtml(t('plugins.title'))}</span>`;
+        pluginsBtn.title = cpL(
+          'Configure Tile Indicators, Ground Items, XP/Loot Trackers, Distant Horizons & more',
+          'Configure Indicadores, Itens no Chão, Rastreadores de XP/Loot, Distant Horizons e mais',
+          'Configura Indicadores, Objetos en el Suelo, Rastreadores de XP/Botín, Distant Horizons y más'
+        );
         pluginsBtn.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
           this.cb.onOpenPluginsHub?.();
@@ -2649,12 +2970,12 @@ export class ControlPanel {
       if (this.cb.onOpenAccountSecurity) {
         const secGrp = document.createElement('div');
         secGrp.className = 'osrs-settings-group';
-        secGrp.innerHTML = `<div class="osrs-settings-title">${escapeHtml(t('tab.account'))}</div>`;
+        secGrp.innerHTML = `<div class="osrs-settings-title osrs-inline-icon-lbl">${renderHudIcon('account', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('tab.account'))}</span></div>`;
         const secBtn = document.createElement('button');
         secBtn.type = 'button';
-        secBtn.className = 'osrs-stone-btn green';
+        secBtn.className = 'osrs-stone-btn osrs-btn-with-icon green';
         secBtn.style.width = '100%';
-        secBtn.textContent = t('settings.account');
+        secBtn.innerHTML = `${renderHudIcon('shield', 13, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.account'))}</span>`;
         secBtn.addEventListener('click', () => {
           this.cb.onSfx?.('ui_click');
           this.cb.onOpenAccountSecurity?.();
@@ -2665,14 +2986,20 @@ export class ControlPanel {
     } else if (this.settingsSubTab === 'audio') {
       const audioGrp = document.createElement('div');
       audioGrp.className = 'osrs-settings-group';
-      audioGrp.innerHTML = `<div class="osrs-settings-title">${escapeHtml(t('settings.audio'))}</div>`;
+      audioGrp.innerHTML = `<div class="osrs-settings-title osrs-inline-icon-lbl">${renderHudIcon('audio', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.audio'))}</span></div>`;
 
       // Authentic 5-pip OSRS Volume Controls (0%, 25%, 50%, 75%, 100%)
-      const mkAudioPips = (label: string, val: number, onSet: (v: number) => void) => {
+      const mkAudioPips = (
+        label: string,
+        val: number,
+        onSet: (v: number) => void,
+        icon: HudIconName
+      ) => {
         const row = document.createElement('div');
         row.className = 'osrs-pip-row';
         const lbl = document.createElement('span');
-        lbl.textContent = label;
+        lbl.className = 'osrs-inline-icon-lbl';
+        lbl.innerHTML = `${renderHudIcon(icon, 12, 'osrs-hud-svg')}<span>${escapeHtml(label)}</span>`;
         const track = document.createElement('div');
         track.className = 'osrs-pip-track';
         const activeIdx = Math.round(Math.max(0, Math.min(1, val)) * 4);
@@ -2682,7 +3009,9 @@ export class ControlPanel {
           const isMutePip = step === 0;
           const isOn = isMutePip ? activeIdx === 0 : activeIdx >= step;
           pip.className = `osrs-pip-btn${isMutePip ? ' mute' : ''}${isOn ? ' on' : ''}`;
-          pip.textContent = isMutePip ? '✕' : '';
+          if (isMutePip) {
+            pip.innerHTML = renderHudIcon('volumeMute', 10, 'osrs-hud-svg');
+          }
           pip.title = `${label}: ${step * 25}%`;
           pip.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
@@ -2695,36 +3024,57 @@ export class ControlPanel {
       };
 
       audioGrp.appendChild(
-        mkAudioPips(t('settings.music'), this.audioState.musicVolume, (v) => {
-          this.audioState.musicVolume = v;
-          this.settings.musicVolume = v;
-          this.cb.onAudioVolumeChange('music', v);
-          this.renderActivePanel();
-        })
+        mkAudioPips(
+          t('settings.music'),
+          this.audioState.musicVolume,
+          (v) => {
+            this.audioState.musicVolume = v;
+            this.settings.musicVolume = v;
+            this.cb.onAudioVolumeChange('music', v);
+            this.renderActivePanel();
+          },
+          'musicNote'
+        )
       );
       audioGrp.appendChild(
-        mkAudioPips(t('settings.sfx'), this.audioState.sfxVolume, (v) => {
-          this.audioState.sfxVolume = v;
-          this.settings.sfxVolume = v;
-          this.cb.onAudioVolumeChange('sfx', v);
-          this.renderActivePanel();
-        })
+        mkAudioPips(
+          t('settings.sfx'),
+          this.audioState.sfxVolume,
+          (v) => {
+            this.audioState.sfxVolume = v;
+            this.settings.sfxVolume = v;
+            this.cb.onAudioVolumeChange('sfx', v);
+            this.renderActivePanel();
+          },
+          'volumeHigh'
+        )
       );
       audioGrp.appendChild(
-        mkAudioPips(t('settings.ambience'), this.audioState.ambienceVolume, (v) => {
-          this.audioState.ambienceVolume = v;
-          this.settings.ambienceVolume = v;
-          this.cb.onAudioVolumeChange('ambience', v);
-          this.renderActivePanel();
-        })
+        mkAudioPips(
+          t('settings.ambience'),
+          this.audioState.ambienceVolume,
+          (v) => {
+            this.audioState.ambienceVolume = v;
+            this.settings.ambienceVolume = v;
+            this.cb.onAudioVolumeChange('ambience', v);
+            this.renderActivePanel();
+          },
+          'volumeLow'
+        )
       );
 
-      const muteBtn = mkToggle(t('settings.mute'), this.audioState.muted, () => {
-        const next = !this.audioState.muted;
-        this.audioState.muted = next;
-        this.cb.onAudioMuteToggle(next);
-        emitSettings({ muted: next });
-      });
+      const muteBtn = mkToggle(
+        t('settings.mute'),
+        this.audioState.muted,
+        () => {
+          const next = !this.audioState.muted;
+          this.audioState.muted = next;
+          this.cb.onAudioMuteToggle(next);
+          emitSettings({ muted: next });
+        },
+        undefined,
+        this.audioState.muted ? 'volumeMute' : 'volumeHigh'
+      );
       muteBtn.style.width = '100%';
       muteBtn.style.marginTop = '8px';
       audioGrp.appendChild(muteBtn);
@@ -2733,7 +3083,7 @@ export class ControlPanel {
       // Controls Sub-Tab
       const ctrlGrp = document.createElement('div');
       ctrlGrp.className = 'osrs-settings-group';
-      ctrlGrp.innerHTML = `<div class="osrs-settings-title">${escapeHtml(t('settings.controls'))}</div>`;
+      ctrlGrp.innerHTML = `<div class="osrs-settings-title osrs-inline-icon-lbl">${renderHudIcon('controls', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.controls'))}</span></div>`;
 
       const ctrlGrid = document.createElement('div');
       ctrlGrid.style.display = 'grid';
@@ -2744,7 +3094,8 @@ export class ControlPanel {
           t('settings.shiftDrop'),
           this.settings.shiftClickDrop,
           () => emitSettings({ shiftClickDrop: !this.settings.shiftClickDrop }),
-          'Hold Shift + Left-Click items in Inventory to drop instantly'
+          'Hold Shift + Left-Click items in Inventory to drop instantly',
+          'shiftDrop'
         )
       );
       ctrlGrid.appendChild(
@@ -2752,12 +3103,17 @@ export class ControlPanel {
           t('settings.escClose'),
           this.settings.escClosesInterface,
           () => emitSettings({ escClosesInterface: !this.settings.escClosesInterface }),
-          'Press Escape to close modals or return to Inventory'
+          'Press Escape to close modals or return to Inventory',
+          'escKey'
         )
       );
       ctrlGrid.appendChild(
-        mkToggle(t('settings.acceptAid'), this.settings.acceptAid, () =>
-          emitSettings({ acceptAid: !this.settings.acceptAid })
+        mkToggle(
+          t('settings.acceptAid'),
+          this.settings.acceptAid,
+          () => emitSettings({ acceptAid: !this.settings.acceptAid }),
+          undefined,
+          'aidHeart'
         )
       );
       if (isMobileMode()) {
@@ -2766,7 +3122,8 @@ export class ControlPanel {
             'Tap-to-Drop',
             isTapToDropEnabled(),
             () => setTapToDropEnabled(!isTapToDropEnabled()),
-            'Single-tap inventory items to drop them (paused while modals are open)'
+            'Single-tap inventory items to drop them (paused while modals are open)',
+            'shiftDrop'
           )
         );
         ctrlGrid.appendChild(
@@ -2774,7 +3131,8 @@ export class ControlPanel {
             '1-Tap Menu',
             isSingleTapMenuEnabled(),
             () => setSingleTapMenuEnabled(!isSingleTapMenuEnabled()),
-            'Single-tap opens Choose Option context menu'
+            'Single-tap opens Choose Option context menu',
+            'controls'
           )
         );
       }
@@ -2803,14 +3161,14 @@ export class ControlPanel {
       if (this.isSelfAdmin()) {
         const botGrp = document.createElement('div');
         botGrp.className = 'osrs-settings-group';
-        botGrp.innerHTML = `<div class="osrs-settings-title">${escapeHtml(t('settings.adminTools'))}</div>`;
+        botGrp.innerHTML = `<div class="osrs-settings-title osrs-inline-icon-lbl">${renderHudIcon('crown', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.adminTools'))}</span></div>`;
         if (this.cb.onOpenAdminPanel) {
           const openAdminBtn = document.createElement('button');
           openAdminBtn.type = 'button';
-          openAdminBtn.className = 'osrs-stone-btn osrs-admin-panel-btn';
+          openAdminBtn.className = 'osrs-stone-btn osrs-btn-with-icon osrs-admin-panel-btn';
           openAdminBtn.style.width = '100%';
           openAdminBtn.style.marginBottom = '6px';
-          openAdminBtn.innerHTML = `${GOLD_CROWN_SVG}<span>${escapeHtml(t('admin.title'))}</span>`;
+          openAdminBtn.innerHTML = `${renderHudIcon('crown', 13, 'osrs-hud-svg')}<span>${escapeHtml(t('admin.title'))}</span>`;
           openAdminBtn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
             this.cb.onOpenAdminPanel?.();
@@ -2876,21 +3234,31 @@ export class ControlPanel {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `osrs-emote-btn${locked ? ' locked' : ''}`;
-      const glyph = EMOTE_GLYPHS[em.id] ?? '★';
-      btn.innerHTML = `<span class="emote-glyph">${glyph}</span><span class="emote-lbl">${escapeHtml(em.name)}</span>`;
+      btn.dataset.emoteId = em.id;
+      const locEmName = localizeEmoteName(em.id, em.name);
+      btn.innerHTML =
+        `<span class="emote-icon-slot">` +
+        `${renderEmoteIcon(em.id, 28, 'emote-svg')}` +
+        (locked ? `<span class="emote-lock-badge">${renderHudIcon('lock', 11, 'osrs-hud-svg')}</span>` : '') +
+        `</span>` +
+        `<span class="emote-lbl">${escapeHtml(locEmName)}</span>`;
       btn.title = locked
-        ? `${em.name} (Unlock via Below Ice Mountain)`
-        : em.unlockSource && em.unlockSource !== 'starter'
-          ? `${em.name} (${em.unlockSource.replace('_', ' ')})`
-          : em.name;
+        ? `${locEmName} (${cpL('Unlock via Below Ice Mountain', 'Desbloqueie em Below Ice Mountain', 'Desbloquea en Below Ice Mountain')})`
+        : locEmName;
       btn.addEventListener('mouseenter', () =>
-        this.cb.onHoverChange?.({ verb: 'Perform', targetName: em.name, targetKind: 'none' })
+        this.cb.onHoverChange?.({ verb: 'Perform', targetName: locEmName, targetKind: 'none' })
       );
       btn.addEventListener('mouseleave', () => this.cb.onHoverChange?.(null));
       btn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         if (locked) {
-          this.cb.onGameMessage?.(`You must complete Below Ice Mountain to unlock the ${em.name} emote.`);
+          this.cb.onGameMessage?.(
+            cpL(
+              `You must complete Below Ice Mountain to unlock the ${em.name} emote.`,
+              `Conclua Below Ice Mountain para desbloquear o emote ${locEmName}.`,
+              `Completa Below Ice Mountain para desbloquear el gesto ${locEmName}.`
+            )
+          );
           return;
         }
         this.cb.onSend({ t: 'emote', animId: em.animId, emoteId: em.id });
@@ -2923,15 +3291,15 @@ export class ControlPanel {
     ctrlRow.style.gap = '3px';
 
     const playing = document.createElement('div');
-    playing.className = 'osrs-p11 osrs-shadow';
+    playing.className = 'osrs-p11 osrs-shadow osrs-inline-icon-lbl';
     playing.style.color = '#00FFFF';
     playing.style.flex = '1';
     playing.style.minWidth = '0';
     playing.style.overflow = 'hidden';
-    playing.style.textOverflow = 'ellipsis';
-    playing.style.whiteSpace = 'nowrap';
     const curTrack = MUSIC_TRACK_LIST.find((t) => t.id === this.audioState.currentTrackId);
-    playing.textContent = curTrack ? `♪ ${curTrack.name}` : '♪ Silence';
+    const mLang = getLang();
+    const silenceLbl = mLang === 'pt-BR' ? 'Silêncio' : mLang === 'es' ? 'Silencio' : 'Silence';
+    playing.innerHTML = `${renderHudIcon('musicNote', 12, 'osrs-hud-svg')}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(curTrack ? curTrack.name : silenceLbl)}</span>`;
 
     const modeBtns = document.createElement('div');
     modeBtns.style.display = 'flex';
@@ -2940,10 +3308,10 @@ export class ControlPanel {
 
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
-    autoBtn.className = `osrs-stone-btn${this.audioState.autoMode ? ' active' : ''}`;
+    autoBtn.className = `osrs-stone-btn osrs-btn-with-icon${this.audioState.autoMode ? ' active' : ''}`;
     autoBtn.style.padding = '1px 4px';
     autoBtn.style.fontSize = '9px';
-    autoBtn.textContent = t('music.auto');
+    autoBtn.innerHTML = `${renderHudIcon('autoMode', 10, 'osrs-hud-svg')}<span>${escapeHtml(t('music.auto'))}</span>`;
     autoBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.audioState.autoMode = true;
@@ -2953,10 +3321,10 @@ export class ControlPanel {
 
     const manBtn = document.createElement('button');
     manBtn.type = 'button';
-    manBtn.className = `osrs-stone-btn${!this.audioState.autoMode ? ' active' : ''}`;
+    manBtn.className = `osrs-stone-btn osrs-btn-with-icon${!this.audioState.autoMode ? ' active' : ''}`;
     manBtn.style.padding = '1px 4px';
     manBtn.style.fontSize = '9px';
-    manBtn.textContent = t('music.manual');
+    manBtn.innerHTML = `${renderHudIcon('manualMode', 10, 'osrs-hud-svg')}<span>${escapeHtml(t('music.manual'))}</span>`;
     manBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.audioState.autoMode = false;
@@ -2966,11 +3334,17 @@ export class ControlPanel {
 
     const loopBtn = document.createElement('button');
     loopBtn.type = 'button';
-    loopBtn.className = `osrs-stone-btn${this.musicLoop ? ' active' : ''}`;
+    loopBtn.className = `osrs-stone-btn osrs-icon-only-btn${this.musicLoop ? ' active' : ''}`;
     loopBtn.style.padding = '1px 4px';
-    loopBtn.style.fontSize = '9px';
-    loopBtn.title = 'Loop current track';
-    loopBtn.textContent = '↻';
+    const loopTip =
+      mLang === 'pt-BR'
+        ? 'Repetir faixa atual'
+        : mLang === 'es'
+          ? 'Repetir pista actual'
+          : 'Loop current track';
+    loopBtn.title = loopTip;
+    loopBtn.setAttribute('aria-label', loopTip);
+    loopBtn.innerHTML = renderHudIcon('loop', 11, 'osrs-hud-svg');
     loopBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.musicLoop = !this.musicLoop;
@@ -2979,11 +3353,17 @@ export class ControlPanel {
 
     const shufBtn = document.createElement('button');
     shufBtn.type = 'button';
-    shufBtn.className = 'osrs-stone-btn';
+    shufBtn.className = 'osrs-stone-btn osrs-icon-only-btn';
     shufBtn.style.padding = '1px 4px';
-    shufBtn.style.fontSize = '9px';
-    shufBtn.title = 'Play random unlocked track';
-    shufBtn.textContent = '⇄';
+    const shufTip =
+      mLang === 'pt-BR'
+        ? 'Tocar faixa desbloqueada aleatória'
+        : mLang === 'es'
+          ? 'Reproducir pista desbloqueada aleatoria'
+          : 'Play random unlocked track';
+    shufBtn.title = shufTip;
+    shufBtn.setAttribute('aria-label', shufTip);
+    shufBtn.innerHTML = renderHudIcon('shuffle', 11, 'osrs-hud-svg');
     shufBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       const unlockedList = MUSIC_TRACK_LIST.filter((t) => unlockedSet.has(t.id));
@@ -3036,17 +3416,27 @@ export class ControlPanel {
       // Authentic OSRS colors: Cyan = playing, Green = unlocked, Red = locked!
       row.style.color = isPlaying ? '#00FFFF' : unlocked ? '#00FF00' : '#FF3838';
       row.style.fontWeight = isPlaying ? '700' : '400';
+      const prettyZone = prettifyMusicZone(track.zone);
+      const locHint = localizeMusicHint(track.unlockHint, getLang());
       row.title = unlocked
-        ? `${track.name} — ${track.zone} (${Math.round(track.durationSec)}s)`
-        : `${track.name} (Locked) — ${track.unlockHint}`;
-      const shortZone = track.zone.split(/[,/]/)[0].trim().slice(0, 11);
-      row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${isPlaying ? '▶ ' : ''}${escapeHtml(track.name)}</span><span style="font-size:9px;color:#C9B992;flex-shrink:0;margin-left:4px">${escapeHtml(shortZone)}</span>`;
+        ? `${track.name} — ${prettyZone} (${Math.round(track.durationSec)}s)`
+        : `${track.name} (${cpL('Locked', 'Bloqueada', 'Bloqueada')}) — ${locHint}`;
+      const statusSvg = isPlaying
+        ? renderHudIcon('musicNote', 11, 'osrs-hud-svg')
+        : unlocked
+          ? renderHudIcon('unlock', 10, 'osrs-hud-svg')
+          : renderHudIcon('lock', 10, 'osrs-hud-svg');
+      row.innerHTML = `<span class="osrs-inline-icon-lbl" style="min-width:0;overflow:hidden">${statusSvg}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(track.name)}</span></span><span class="osrs-music-zone-lbl">${escapeHtml(prettyZone)}</span>`;
       row.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         // FIX: Never play or fake-switch to a locked track! Show unlock hint in chatbox instead!
         if (!unlocked) {
           this.cb.onGameMessage?.(
-            `You have not unlocked "${track.name}" yet. Unlock hint: ${track.unlockHint}`
+            cpL(
+              `You have not unlocked "${track.name}" yet. Unlock hint: ${locHint}`,
+              `Você ainda não desbloqueou "${track.name}". Dica: ${locHint}`,
+              `Aún no has desbloqueado "${track.name}". Pista: ${locHint}`
+            )
           );
           return;
         }

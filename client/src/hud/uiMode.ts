@@ -22,17 +22,17 @@ let singleTapMenuEnabled = false;
 
 export function isAutoDetectedMobile(): boolean {
   if (typeof window === 'undefined') return false;
+  const minSide = Math.min(window.innerWidth, window.innerHeight);
   const coarse =
     typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  const touchSmall =
-    typeof navigator !== 'undefined' &&
-    (navigator.maxTouchPoints ?? 0) > 0 &&
-    window.innerWidth <= 1024;
+  const hasTouch =
+    coarse || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0);
   const mobileUa =
     typeof navigator !== 'undefined' &&
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-  const narrow = window.innerWidth <= 820;
-  return coarse || touchSmall || mobileUa || narrow;
+  // Classic OSRS 765x503 non-touch desktop windows stay in Desktop mode;
+  // only real touch devices (<= 900 short edge), mobile UAs, or narrow phone widths (< 700px) auto-switch to Mobile.
+  return (hasTouch && minSide <= 900) || mobileUa || window.innerWidth < 700;
 }
 
 export function getPersistedUiMode(): UiMode | null {

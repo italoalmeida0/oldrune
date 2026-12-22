@@ -13,6 +13,7 @@ import {
   Box,
   Container3D,
   Geometry3D,
+  Material3D,
   Matrix4,
   Mesh3D,
   Quaternion,
@@ -35,16 +36,23 @@ import {
 } from '../../../shared/index.js';
 import { AssetLoader, ExtractedMeshPart, WorldModelAsset } from './AssetLoader.js';
 import { DynamicLightPool } from './SkyAndWater.js';
-import { getBlobShadowResources, getSoftParticleTexture } from './materials.js';
+import {
+  RawMeshBuffers,
+  extractRawBuffers,
+  getBlobShadowResources,
+  getSoftParticleTexture,
+  hexToLinearTuple,
+} from './materials.js';
 
-const PROP_VIS_RADIUS = 52; // Tight 52m prop cull ring (clean 2m handoff into Distant Horizons canopies at 50m!)
+const PROP_VIS_RADIUS = 86; // Full high-detail GLB trees, fences, lamps, flora & scenery out to 86m (clean handoff to DH at 82m!)
 const PROP_VIS_RADIUS_SQ = PROP_VIS_RADIUS * PROP_VIS_RADIUS;
-const PROP_MICRO_VIS_RADIUS = 22; // Crisp 22m micro-clutter ring (shaves ~15-20 Lumbridge Courtyard DC -> <= 225 WebGL2 DC!)
+const PROP_MICRO_VIS_RADIUS = 46; // Rich outdoor micro-props (crates, barrels, benches, carts, signposts) visible out to 46m!
 const PROP_MICRO_VIS_RADIUS_SQ = PROP_MICRO_VIS_RADIUS * PROP_MICRO_VIS_RADIUS;
-const PROP_OPEN_INTERIOR_RADIUS_SQ = 28 * 28; // Open-veranda & roof-faded interiors stay richly furnished up to 28m!
-const PROP_SHADOW_RADIUS = 20; // Tight 20m iconic-only outdoor prop shadow ring!
+const PROP_OPEN_INTERIOR_RADIUS_SQ = 30 * 30; // Open-veranda interiors stay richly furnished up to 30m!
+const PROP_SIGHTLINE_OCCLUDE_RADIUS_SQ = 16 * 16; // Outdoor sightline-occluded single-story cottages only reveal interiors within 16m!
+const PROP_SHADOW_RADIUS = 22; // Crisp 22m iconic-only foreground prop shadow ring (zero wasted shadow passes 30..86m away!)
 const PROP_SHADOW_RADIUS_SQ = PROP_SHADOW_RADIUS * PROP_SHADOW_RADIUS;
-const PROP_RIPPLE_VIS_RADIUS_SQ = 24 * 24;
+const PROP_RIPPLE_VIS_RADIUS_SQ = 36 * 36;
 const PROP_FRUSTUM_LARGE_PAD = 10; // Generous +10m side/back pad for large trees & shadow-casting landmarks
 const PROP_FRUSTUM_SMALL_PAD = 4.5; // Tight +4.5m side pad for non-shadow small props (cuts off-edge unique DC!)
 const PROP_FRUSTUM_SMALL_BACK_PAD = 2.5; // Non-shadow clutter never casts shadows from behind camera
@@ -55,11 +63,11 @@ const WINDOW_REBUILD_MOVE_DIST = 6; // Refresh frustum window whenever player mo
 const WINDOW_REBUILD_MOVE_SQ = WINDOW_REBUILD_MOVE_DIST * WINDOW_REBUILD_MOVE_DIST;
 const WINDOW_REBUILD_YAW_RAD = 0.22; // Refresh WebGL2 frustum window whenever camera yaw rotates >= 0.22 rad
 const WINDOW_TELEPORT_CLEAR_SQ = 48 * 48;
-const PROP_REBUILD_BUDGET_MS = 2.5; // Strict <= 2.5ms/frame budget for hitch-free city/chunk prop streaming!
-const MAX_MODEL_REGISTRATIONS_PER_FRAME = 2; // Strictly <= 2 newly-loaded GLBs admitted into propBatch/GeometryAtlas per frame!
+const PROP_REBUILD_BUDGET_MS = 3.0; // Strict <= 3.0ms/frame budget for hitch-free 86m prop streaming!
+const MAX_MODEL_REGISTRATIONS_PER_FRAME = 3; // Pace brand-new GLB registrations cleanly
 const GLB_REFRESH_COALESCE_MS = 90; // Coalesce async GLB asset completions into smooth budgeted passes
-// Global worst-case prop sub-parts within 64m across dense cities & forests: 4,096
-const PROP_POOL_SIZE = 4096;
+// Global worst-case coalesced prop sub-parts within 86m across dense cities & forests: 8,192
+const PROP_POOL_SIZE = 8192;
 
 export interface CameraFrustum2DLike {
   camX: number;
@@ -164,6 +172,99 @@ interface RippleNodeEntry {
   z: number;
   basePhase: number;
   attached: boolean;
+}
+
+interface StaticPartMeta {
+  hasOrganicTint: boolean;
+  useVertexColors: boolean;
+  rLin: number;
+  gLin: number;
+  bLin: number;
+  isMetal: number;
+  isGloss: number;
+  doubleSided: number;
+}
+
+interface StagedStaticPropPart {
+  geometry: Geometry3D;
+  meta: StaticPartMeta;
+  matOffset: number;
+  tintR: number;
+  tintG: number;
+  tintB: number;
+  tintA: number;
+  castShadow: boolean;
+}
+
+const _staticPartMetaCache = new WeakMap<BaseMaterial3D, StaticPartMeta | null>();
+const _staticRawBufCache = new WeakMap<Geometry3D, RawMeshBuffers>();
+const _linTmpProp: [number, number, number] = [1, 1, 1];
+
+function classifyStaticMergePart(mat: BaseMaterial3D): StaticPartMeta | null {
+  const cached = _staticPartMetaCache.get(mat);
+  if (cached !== undefined) return cached;
+  if (!(mat instanceof Material3D)) {
+    _staticPartMetaCache.set(mat, null);
+    return null;
+  }
+  const matLabel = (mat.label || '').toLowerCase();
+  if (matLabel.includes('emit_') || Boolean(mat.emissive)) {
+    _staticPartMetaCache.set(mat, null);
+    return null;
+  }
+  const isOpaque = (!mat.alphaMode || mat.alphaMode === 'opaque') && (mat.alpha ?? 1) >= 0.99;
+  if (!isOpaque) {
+    _staticPartMetaCache.set(mat, null);
+    return null;
+  }
+  const texSlots = mat.textures as unknown as Record<string, { width?: number; height?: number; label?: string } | undefined> | undefined;
+  if (texSlots) {
+    const tKeys = ['baseColor', 'normal', 'metallicRoughness', 'occlusion', 'emissive'] as const;
+    for (let i = 0; i < tKeys.length; i++) {
+      const tex = texSlots[tKeys[i]];
+      if (!tex || tex.label === 'WHITE' || tex.label === 'NORMAL' || tex.label === 'BLACK') continue;
+      if ((tex.width ?? 0) > 1 || (tex.height ?? 0) > 1) {
+        _staticPartMetaCache.set(mat, null);
+        return null;
+      }
+    }
+  }
+  let hasOrganicTint = false;
+  const bits = mat.extraBits ?? [];
+  for (let i = 0; i < bits.length; i++) {
+    const bName = bits[i]?.name ?? '';
+    if (bName === 'osrsPropInstanceTint') {
+      hasOrganicTint = true;
+    } else {
+      // Keep sway/banner/flame animated ShaderBit parts inside BatchedMesh3D so GPU vertex animation stays alive!
+      _staticPartMetaCache.set(mat, null);
+      return null;
+    }
+  }
+  hexToLinearTuple(mat.baseColor, _linTmpProp);
+  const isMetal = (mat.metallic ?? 0) >= 0.35 ? 1 : 0;
+  const isGloss = !isMetal && (mat.roughness ?? 0.9) < 0.45 ? 1 : 0;
+  const res: StaticPartMeta = {
+    hasOrganicTint,
+    useVertexColors: Boolean(mat.vertexColors),
+    rLin: _linTmpProp[0],
+    gLin: _linTmpProp[1],
+    bLin: _linTmpProp[2],
+    isMetal,
+    isGloss,
+    doubleSided: mat.doubleSided ? 1 : 0,
+  };
+  _staticPartMetaCache.set(mat, res);
+  return res;
+}
+
+function getCachedPropRawBuffers(geo: Geometry3D): RawMeshBuffers {
+  let raw = _staticRawBufCache.get(geo);
+  if (!raw) {
+    raw = extractRawBuffers(geo);
+    _staticRawBufCache.set(geo, raw);
+  }
+  return raw;
 }
 
 const _pos = new Vector3();
@@ -462,7 +563,26 @@ function isExteriorVisibleProp(modelId: string): boolean {
   return (
     isShadowCasterProp(modelId) ||
     isBuildingExteriorMount(modelId) ||
-    modelId.startsWith('banner_')
+    modelId.startsWith('banner_') ||
+    modelId.startsWith('fence_') ||
+    modelId === 'fern_clump' ||
+    modelId === 'jungle_fern_giant' ||
+    modelId === 'flowers' ||
+    modelId === 'wildflower_patch' ||
+    modelId === 'flowerbed_ring' ||
+    modelId === 'reeds' ||
+    modelId === 'river_cattails' ||
+    modelId === 'bush' ||
+    modelId === 'bush_berry' ||
+    modelId === 'hedge' ||
+    modelId === 'wheat' ||
+    modelId === 'lily_pad' ||
+    modelId === 'mushroom' ||
+    modelId === 'mossy_boulder_fern' ||
+    modelId === 'stone_wall_low' ||
+    modelId === 'wooden_cart' ||
+    modelId === 'lamp_post' ||
+    modelId === 'signpost'
   );
 }
 
@@ -626,6 +746,15 @@ export class WorldPropRenderer {
   // Classic-mode-only tree blob shadows (lazy-built ONLY when shadowsEnabled === false -> zero HDOS boot cost!)
   private treeShadowBatch: BatchedMesh3D | null = null;
 
+  // Wave 16H Static World-Prop Active-Window Mega-Batch: merges 40+ static non-swaying scenery GLB models
+  // (fences, stalls, benches, crates, fountains, statues, tombstones, boulders, altars, etc.) out to 86m
+  // into <= 6 shader-bucketed Mesh3Ds (-85 to -110 DE/DEI draw calls across all 5 cities w/ ZERO visual loss!)
+  private readonly staticMegaGroup = new Container3D({ label: 'HDOS_StaticProps_MegaBatch' });
+  private readonly staticMegaMeshes: Array<{ mesh: Mesh3D; castShadow: boolean }> = [];
+  private readonly staticMegaMaterials = new Map<number, Material3D>();
+  private readonly stagingStaticItems: StagedStaticPropPart[] = [];
+  private readonly stagingStaticMats: number[] = [];
+
   // 1 shared GPU ParticleSystem3D for rising fire/furnace/torch/volcano embers (1 draw call, zero CPU physics!)
   private readonly emberSystem: ParticleSystem3D;
   private readonly emberTicker = new Ticker();
@@ -634,6 +763,7 @@ export class WorldPropRenderer {
   private activeBuildingId = 0;
   private hideRoofs = false;
   private readonly openVerandaBuildingIds = new Set<number>();
+  private readonly multiStoryWalledBuildingIds = new Set<number>();
   private hiddenRoofBuildingIds: ReadonlySet<number> = new Set<number>();
   private occludedBuildingIds: ReadonlySet<number> = new Set<number>();
   private lastHiddenRoofRev = -1;
@@ -666,6 +796,8 @@ export class WorldPropRenderer {
       this.propBatch.setVisibleAt(i, false);
       this.slotRecvShadow[i] = 1; // BatchedMesh3D slots default to receiveShadow = true
     }
+
+    this.group.addChild(this.staticMegaGroup);
 
     this.emberSystem = new ParticleSystem3D({
       label: 'HDOS_FireEmbers',
@@ -706,6 +838,9 @@ export class WorldPropRenderer {
       const b = worldMap.buildings[i];
       if (b.roofStyle !== 'none') {
         this.walledBuildingIds.add(b.id);
+        if (b.maxPlane >= 1) {
+          this.multiStoryWalledBuildingIds.add(b.id);
+        }
       } else {
         this.openVerandaBuildingIds.add(b.id);
       }
@@ -816,6 +951,11 @@ export class WorldPropRenderer {
     this.shadowsEnabled = enabled;
     this.windowDirty = true;
     this.emberSystem.visible = enabled;
+    for (let i = 0; i < this.staticMegaMeshes.length; i++) {
+      const m = this.staticMegaMeshes[i];
+      m.mesh.castShadow = enabled && m.castShadow;
+      m.mesh.receiveShadow = enabled;
+    }
 
     for (let i = 0; i < this.animatedProps.length; i++) {
       const slot = this.animatedProps[i];
@@ -1362,9 +1502,13 @@ export class WorldPropRenderer {
    * Synchronously flushes pending GLB registrations & rebuilds the full 360-degree sliding-window BatchedMesh3D pool
    * around (focusX, focusZ) (used by QA camera overrides & immediate teleports).
    */
-  public forceRebuildWindow(focusX: number, focusZ: number): void {
+  public forceRebuildWindow(
+    focusX: number,
+    focusZ: number,
+    frustum: CameraFrustum2DLike | null = null
+  ): void {
     this.drainPendingModelRegistrations(Infinity, Infinity);
-    this.startIncrementalRebuild(focusX, focusZ, true, null);
+    this.startIncrementalRebuild(focusX, focusZ, true, frustum);
     this.stepIncrementalRebuild(Infinity, Infinity);
   }
 
@@ -1468,7 +1612,12 @@ export class WorldPropRenderer {
     }
     this.activeWindowSlots.length = 0;
     this.activeModelIds.clear();
+    this.stagingStaticItems.length = 0;
+    this.stagingStaticMats.length = 0;
 
+    if (clearOldImmediately) {
+      this.clearStaticMegaMeshes();
+    }
     if (clearOldImmediately && this.rebuildPrevActive > 0) {
       const batch = this.propBatch;
       for (let idx = 0; idx < this.rebuildPrevActive; idx++) {
@@ -1585,11 +1734,15 @@ export class WorldPropRenderer {
           ) {
             continue;
           }
+          const sightlineRevealAllowed =
+            this.hiddenRoofBuildingIds.has(bId) &&
+            (!this.occludedBuildingIds.has(bId) ||
+              (!this.multiStoryWalledBuildingIds.has(bId) && dSq <= PROP_SIGHTLINE_OCCLUDE_RADIUS_SQ));
           const isInteriorRevealed =
             bId > 0 &&
             (this.hideRoofs ||
               bId === this.activeBuildingId ||
-              this.hiddenRoofBuildingIds.has(bId) ||
+              sightlineRevealAllowed ||
               (dSq <= PROP_OPEN_INTERIOR_RADIUS_SQ && this.openVerandaBuildingIds.has(bId)));
 
           if (
@@ -1637,14 +1790,17 @@ export class WorldPropRenderer {
           if (pCount === 0 || cursor + pCount > PROP_POOL_SIZE) continue;
 
           this.activeModelIds.add(modelId);
-          slot.poolStart = cursor;
-          slot.poolParts = pCount;
-          slot.batchIndex = cursor;
           this.activeWindowSlots.push(slot);
 
           const castShadow =
             this.shadowsEnabled && slot.obj.buildingId === 0 && dSq <= PROP_SHADOW_RADIUS_SQ && isIconicShadowCaster;
           const showSlot = !slot.occludedByCamera;
+          const canStaticSlot =
+            showSlot &&
+            slot.obj.category !== 'tree' &&
+            slot.obj.category !== 'rock' &&
+            slot.obj.category !== 'trapdoor' &&
+            !TALL_OCCLUDER_MODELS.has(slot.baseModelId);
 
           _pos.set(slot.x, slot.y, slot.z);
           _quat.setFromAxisAngle(_upAxis, slot.rotY);
@@ -1656,9 +1812,36 @@ export class WorldPropRenderer {
           _scale.set(slot.scaleXZ, slot.scaleY, slot.scaleXZ);
           _propMat.compose(_pos, _quat, _scale);
 
+          let dynStart = -1;
+          let dynParts = 0;
+
           for (let p = 0; p < pCount; p++) {
-            const idx = cursor++;
             const part = asset.parts[p];
+            _propMat.multiply(part.localMatrix, _slotMat);
+
+            if (canStaticSlot) {
+              const staticMeta = classifyStaticMergePart(part.material);
+              if (staticMeta) {
+                const matOff = this.stagingStaticMats.length;
+                const el = _slotMat.elements;
+                for (let k = 0; k < 16; k++) this.stagingStaticMats.push(el[k]);
+                this.stagingStaticItems.push({
+                  geometry: part.geometry,
+                  meta: staticMeta,
+                  matOffset: matOff,
+                  tintR: slot.tintR,
+                  tintG: slot.tintG,
+                  tintB: slot.tintB,
+                  tintA: slot.tintA,
+                  castShadow,
+                });
+                continue;
+              }
+            }
+
+            const idx = cursor++;
+            if (dynStart < 0) dynStart = idx;
+            dynParts++;
             const passBits = resolvePartPassBits(part, castShadow);
 
             if (this.slotGeo[idx] !== part.geometry) {
@@ -1684,7 +1867,6 @@ export class WorldPropRenderer {
             instData[io + 2] = slot.tintB;
             instData[io + 3] = slot.tintA;
 
-            _propMat.multiply(part.localMatrix, _slotMat);
             const m = _slotMat.elements;
             const o = matOffset + idx * matStride;
             matData[o] = m[0];
@@ -1706,6 +1888,10 @@ export class WorldPropRenderer {
 
             batch.setVisibleAt(idx, showSlot);
           }
+
+          slot.poolStart = dynStart;
+          slot.poolParts = dynParts;
+          slot.batchIndex = dynStart;
 
           // Check mid-cell time budget every 8 props so dense city cells stay strictly <= 2.5ms/frame!
           if (
@@ -1748,6 +1934,7 @@ export class WorldPropRenderer {
       }
       this.activePartCount = cursor;
       batch.visible = cursor > 0;
+      this.commitStaticMegaBatch();
       this.rebuilding = false;
       if (this.pendingWindowRefresh) {
         this.pendingWindowRefresh = false;
@@ -1756,6 +1943,206 @@ export class WorldPropRenderer {
     } else {
       this.activePartCount = Math.max(this.activePartCount, cursor);
     }
+  }
+
+  private clearStaticMegaMeshes(): void {
+    for (let i = 0; i < this.staticMegaMeshes.length; i++) {
+      this.staticMegaGroup.removeChild(this.staticMegaMeshes[i].mesh);
+      this.staticMegaMeshes[i].mesh.destroy({ geometry: true });
+    }
+    this.staticMegaMeshes.length = 0;
+  }
+
+  private getStaticMegaMaterial(matKey: number, isMetal: number, isGloss: number, doubleSided: number): Material3D {
+    let mat = this.staticMegaMaterials.get(matKey);
+    if (!mat) {
+      mat = new Material3D({
+        label: `HDOS_StaticPropMega_${matKey}`,
+        baseColor: 0xffffff,
+        vertexColors: true,
+        roughness: isMetal ? 0.38 : isGloss ? 0.28 : 0.92,
+        metallic: isMetal ? 0.72 : 0.0,
+        specular: { factor: isMetal || isGloss ? 0.28 : 0.04 },
+        doubleSided: doubleSided !== 0,
+      });
+      this.staticMegaMaterials.set(matKey, mat);
+    }
+    return mat;
+  }
+
+  private commitStaticMegaBatch(): void {
+    this.clearStaticMegaMeshes();
+    const items = this.stagingStaticItems;
+    const mats = this.stagingStaticMats;
+    if (items.length === 0) return;
+
+    const buckets = new Map<
+      number,
+      {
+        isMetal: number;
+        isGloss: number;
+        doubleSided: number;
+        castShadow: boolean;
+        totalVerts: number;
+        totalIdx: number;
+        entries: StagedStaticPropPart[];
+      }
+    >();
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const raw = getCachedPropRawBuffers(it.geometry);
+      const vCount = raw.positions.length / 3;
+      if (vCount === 0 || raw.indices.length === 0) continue;
+      const bKey =
+        (it.meta.isMetal ? 1 : 0) |
+        (it.meta.isGloss ? 2 : 0) |
+        (it.meta.doubleSided ? 4 : 0) |
+        (it.castShadow ? 8 : 0);
+      let b = buckets.get(bKey);
+      if (!b) {
+        b = {
+          isMetal: it.meta.isMetal,
+          isGloss: it.meta.isGloss,
+          doubleSided: it.meta.doubleSided,
+          castShadow: it.castShadow,
+          totalVerts: 0,
+          totalIdx: 0,
+          entries: [],
+        };
+        buckets.set(bKey, b);
+      }
+      b.totalVerts += vCount;
+      b.totalIdx += raw.indices.length;
+      b.entries.push(it);
+    }
+
+    for (const [bKey, b] of buckets) {
+      if (b.totalVerts === 0 || b.totalIdx === 0) continue;
+      const positions = new Float32Array(b.totalVerts * 3);
+      const normals = new Float32Array(b.totalVerts * 3);
+      const uvs = new Float32Array(b.totalVerts * 2);
+      const colors = new Float32Array(b.totalVerts * 4);
+      const indices = b.totalVerts > 65535 ? new Uint32Array(b.totalIdx) : new Uint16Array(b.totalIdx);
+
+      let vOff = 0;
+      let iOff = 0;
+      for (let eIdx = 0; eIdx < b.entries.length; eIdx++) {
+        const it = b.entries[eIdx];
+        const raw = getCachedPropRawBuffers(it.geometry);
+        const sPos = raw.positions;
+        const sNorm = raw.normals;
+        const sUv = raw.uvs;
+        const sCol = raw.colors;
+        const sIdx = raw.indices;
+        const vCount = sPos.length / 3;
+
+        const mo = it.matOffset;
+        const a00 = mats[mo], a01 = mats[mo + 4], a02 = mats[mo + 8];
+        const a10 = mats[mo + 1], a11 = mats[mo + 5], a12 = mats[mo + 9];
+        const a20 = mats[mo + 2], a21 = mats[mo + 6], a22 = mats[mo + 10];
+        const m12 = mats[mo + 12], m13 = mats[mo + 13], m14 = mats[mo + 14];
+
+        // Exact inverse-transpose upper-3x3 cofactor matrix (matching materials.ts:transformRawBuffers)
+        const c00 = a11 * a22 - a12 * a21;
+        const c01 = -(a10 * a22 - a12 * a20);
+        const c02 = a10 * a21 - a11 * a20;
+        const c10 = -(a01 * a22 - a02 * a21);
+        const c11 = a00 * a22 - a02 * a20;
+        const c12 = -(a00 * a21 - a01 * a20);
+        const c20 = a01 * a12 - a02 * a11;
+        const c21 = -(a00 * a12 - a02 * a10);
+        const c22 = a00 * a11 - a01 * a10;
+        const det = a00 * c00 + a01 * c01 + a02 * c02;
+        const useInv = Math.abs(det) > 1e-8;
+        const invDet = useInv ? 1 / det : 1;
+
+        const { rLin, gLin, bLin, useVertexColors, hasOrganicTint } = it.meta;
+        const tR = it.tintR;
+        const tG = it.tintG;
+        const tB = it.tintB;
+        const tA = it.tintA;
+
+        for (let v = 0; v < vCount; v++) {
+          const s3 = v * 3;
+          const d3 = (vOff + v) * 3;
+          const px = sPos[s3];
+          const py = sPos[s3 + 1];
+          const pz = sPos[s3 + 2];
+          positions[d3] = a00 * px + a01 * py + a02 * pz + m12;
+          positions[d3 + 1] = a10 * px + a11 * py + a12 * pz + m13;
+          positions[d3 + 2] = a20 * px + a21 * py + a22 * pz + m14;
+
+          const nx = sNorm[s3];
+          const ny = sNorm[s3 + 1];
+          const nz = sNorm[s3 + 2];
+          let tnx: number;
+          let tny: number;
+          let tnz: number;
+          if (useInv) {
+            tnx = (c00 * nx + c01 * ny + c02 * nz) * invDet;
+            tny = (c10 * nx + c11 * ny + c12 * nz) * invDet;
+            tnz = (c20 * nx + c21 * ny + c22 * nz) * invDet;
+          } else {
+            tnx = a00 * nx + a01 * ny + a02 * nz;
+            tny = a10 * nx + a11 * ny + a12 * nz;
+            tnz = a20 * nx + a21 * ny + a22 * nz;
+          }
+          const nLen = Math.hypot(tnx, tny, tnz) || 1;
+          normals[d3] = tnx / nLen;
+          normals[d3 + 1] = tny / nLen;
+          normals[d3 + 2] = tnz / nLen;
+
+          const s2 = v * 2;
+          const d2 = (vOff + v) * 2;
+          uvs[d2] = sUv[s2];
+          uvs[d2 + 1] = sUv[s2 + 1];
+
+          const s4 = v * 4;
+          const d4 = (vOff + v) * 4;
+          let cr = (useVertexColors ? sCol[s4] : 1) * rLin;
+          let cg = (useVertexColors ? sCol[s4 + 1] : 1) * gLin;
+          let cb = (useVertexColors ? sCol[s4 + 2] : 1) * bLin;
+          if (hasOrganicTint) {
+            const luma = cr * 0.2126 + cg * 0.7152 + cb * 0.0722;
+            cr = (luma + (cr - luma) * tA) * tR;
+            cg = (luma + (cg - luma) * tA) * tG;
+            cb = (luma + (cb - luma) * tA) * tB;
+          }
+          colors[d4] = cr;
+          colors[d4 + 1] = cg;
+          colors[d4 + 2] = cb;
+          colors[d4 + 3] = 1;
+        }
+
+        for (let k = 0; k < sIdx.length; k++) {
+          indices[iOff + k] = sIdx[k] + vOff;
+        }
+        vOff += vCount;
+        iOff += sIdx.length;
+      }
+
+      const geo = new Geometry3D({
+        positions,
+        normals,
+        uvs,
+        colors,
+        indices,
+        quantizeNormals: true,
+      });
+      const mat = this.getStaticMegaMaterial(bKey & 7, b.isMetal, b.isGloss, b.doubleSided);
+      const mesh = new Mesh3D({
+        label: `StaticPropsMega_${bKey}`,
+        geometry: geo,
+        material: mat,
+        castShadow: this.shadowsEnabled && b.castShadow,
+        receiveShadow: this.shadowsEnabled,
+      });
+      this.staticMegaGroup.addChild(mesh);
+      this.staticMegaMeshes.push({ mesh, castShadow: b.castShadow });
+    }
+    this.stagingStaticItems.length = 0;
+    this.stagingStaticMats.length = 0;
   }
 
   private swapSlotModel(slot: PropSlot, targetModelId: string): void {
@@ -2219,6 +2606,13 @@ export class WorldPropRenderer {
   public dispose(): void {
     this.unsubAssets?.();
     this.unsubAssets = null;
+    this.clearStaticMegaMeshes();
+    for (const mat of this.staticMegaMaterials.values()) {
+      mat.destroy();
+    }
+    this.staticMegaMaterials.clear();
+    this.stagingStaticItems.length = 0;
+    this.stagingStaticMats.length = 0;
     this.propBatch.destroy();
     this.emberSystem.destroy();
     for (const fire of this.dynamicFires.values()) {

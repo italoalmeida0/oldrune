@@ -1,7 +1,9 @@
 // Open OldRune — Classic Stone Account Security Modal
-// Supports Email Binding, Password Change, and RFC 6238 TOTP 2FA (Pure-TS SVG QR + 8 Backup Codes)
+// Supports Email Binding, Password Change, Active Sessions, and RFC 6238 TOTP 2FA (SVG QR + 8 Backup Codes)
 
+import { localizeAuthError, tExtra } from '../i18n/extraStrings.js';
 import { onLangChange, t } from '../i18n/index.js';
+import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import { escapeHtml } from './hudTypes.js';
 import { renderQrSvg } from './qrCode.js';
 
@@ -105,7 +107,7 @@ export class AccountSecurityModal {
       return {
         ok: false,
         status: 401,
-        data: { ok: false, error: 'Session token unavailable. Please log in again.' } as T & {
+        data: { ok: false, error: tExtra('sec.errNoToken') } as T & {
           ok?: boolean;
           error?: string;
         },
@@ -131,7 +133,7 @@ export class AccountSecurityModal {
       return {
         ok: false,
         status: 0,
-        data: { ok: false, error: 'Unable to reach Open OldRune server.' } as T & {
+        data: { ok: false, error: tExtra('sec.errUnreachable') } as T & {
           ok?: boolean;
           error?: string;
         },
@@ -150,7 +152,7 @@ export class AccountSecurityModal {
       this.totpEnabled = Boolean(res.data.totpEnabled);
       this.backupCodesRemaining = res.data.backupCodesRemaining ?? 0;
     } else {
-      this.statusMsg = res.data.error || 'Could not load account security settings.';
+      this.statusMsg = localizeAuthError(res.data.error, 'sec.errLoad');
       this.statusKind = 'err';
     }
     if (this.visible) this.render();
@@ -164,9 +166,9 @@ export class AccountSecurityModal {
   private async copyToClipboard(text: string, label: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
-      this.setStatus(`${label} copied to clipboard.`, 'ok');
+      this.setStatus(tExtra('sec.copied', { label }), 'ok');
     } catch {
-      this.setStatus(`Select and copy the ${label.toLowerCase()} manually.`, 'info');
+      this.setStatus(tExtra('sec.copyManual', { label: label.toLowerCase() }), 'info');
     }
     if (this.visible) this.render();
   }
@@ -179,12 +181,17 @@ export class AccountSecurityModal {
     const bar = document.createElement('div');
     bar.className = 'osrs-modal-titlebar';
     const title = document.createElement('span');
+    title.style.minWidth = '0';
+    title.style.overflow = 'hidden';
+    title.style.textOverflow = 'ellipsis';
+    title.style.whiteSpace = 'nowrap';
     title.textContent = `${t('settings.account')} — Open OldRune`;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'osrs-close-x';
-    closeBtn.textContent = 'X';
-    closeBtn.setAttribute('aria-label', 'Close Account Security');
+    closeBtn.innerHTML = renderHudIcon('close', 13);
+    closeBtn.setAttribute('aria-label', tExtra('sec.closeAria'));
+    closeBtn.title = tExtra('common.close');
     closeBtn.addEventListener('click', () => {
       this.cb.onSfx?.('ui_click');
       this.close();
@@ -195,20 +202,36 @@ export class AccountSecurityModal {
     // Sub-tabs (Email | Password | 2FA)
     const tabBar = document.createElement('div');
     tabBar.className = 'osrs-security-tabs';
-    const tabs: { id: SecuritySubTab; label: string }[] = [
-      { id: 'email', label: this.email ? 'Email ✓' : 'Email' },
-      { id: 'password', label: t('login.password') },
-      { id: '2fa', label: this.totpEnabled ? `2FA (${t('plugins.on')})` : `2FA (${t('plugins.off')})` },
+    tabBar.style.flexWrap = 'wrap';
+    const tabs: { id: SecuritySubTab; html: string }[] = [
+      {
+        id: 'email',
+        html: this.email
+          ? `<span>${escapeHtml(tExtra('sec.tabEmail'))}</span> ${renderHudIcon('check', 12)}`
+          : `<span>${escapeHtml(tExtra('sec.tabEmail'))}</span>`,
+      },
+      { id: 'password', html: `<span>${escapeHtml(t('login.password'))}</span>` },
+      {
+        id: '2fa',
+        html: `<span>${escapeHtml(
+          this.totpEnabled ? tExtra('sec.tab2faOn') : tExtra('sec.tab2faOff')
+        )}</span>`,
+      },
     ];
-    for (const t of tabs) {
+    for (const tab of tabs) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.dataset.securityTab = t.id;
-      b.className = `osrs-stone-btn${this.activeSubTab === t.id ? ' active' : ''}`;
-      b.textContent = t.label;
+      b.dataset.securityTab = tab.id;
+      b.className = `osrs-stone-btn${this.activeSubTab === tab.id ? ' active' : ''}`;
+      b.style.display = 'inline-flex';
+      b.style.alignItems = 'center';
+      b.style.justifyContent = 'center';
+      b.style.gap = '4px';
+      b.style.minWidth = '0';
+      b.innerHTML = tab.html;
       b.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
-        this.activeSubTab = t.id;
+        this.activeSubTab = tab.id;
         this.statusMsg = '';
         this.render();
       });
@@ -219,13 +242,16 @@ export class AccountSecurityModal {
     // Status summary strip
     const strip = document.createElement('div');
     strip.className = 'osrs-security-strip osrs-p11 osrs-shadow';
+    strip.style.flexWrap = 'wrap';
     strip.innerHTML =
-      `<span>Email: <strong style="color:${this.email ? '#00FF80' : '#FFB040'}">${
-        this.email ? escapeHtml(this.email) : 'Not set'
+      `<span>${escapeHtml(tExtra('sec.stripEmail'))} <strong style="color:${this.email ? '#00FF80' : '#FFB040'}">${
+        this.email ? escapeHtml(this.email) : escapeHtml(tExtra('sec.notSet'))
       }</strong></span>` +
-      `<span class="osrs-security-sep" aria-hidden="true">•</span>` +
-      `<span>2FA: <strong style="color:${this.totpEnabled ? '#00FF80' : '#FF7060'}">${
-        this.totpEnabled ? `Enabled (${this.backupCodesRemaining} backup)` : 'Disabled'
+      `<span class="osrs-security-sep" aria-hidden="true">·</span>` +
+      `<span>${escapeHtml(tExtra('sec.strip2fa'))} <strong style="color:${this.totpEnabled ? '#00FF80' : '#FF7060'}">${
+        this.totpEnabled
+          ? escapeHtml(tExtra('sec.2faEnabledStrip', { count: this.backupCodesRemaining }))
+          : escapeHtml(tExtra('sec.2faDisabledStrip'))
       }</strong></span>`;
     this.root.appendChild(strip);
 
@@ -245,7 +271,7 @@ export class AccountSecurityModal {
       loadEl.style.color = '#E6D8B5';
       loadEl.style.textAlign = 'center';
       loadEl.style.padding = '28px 0';
-      loadEl.textContent = 'Loading account security details...';
+      loadEl.textContent = tExtra('sec.loading');
       body.appendChild(loadEl);
     } else if (this.activeSubTab === 'email') {
       this.renderEmailTab(body);
@@ -263,9 +289,7 @@ export class AccountSecurityModal {
     info.className = 'osrs-p11 osrs-shadow';
     info.style.color = '#E6D8B5';
     info.style.lineHeight = '15px';
-    info.textContent = this.email
-      ? 'Update the email address linked to your account for password recovery.'
-      : 'Bind an email address to enable password recovery and protect your account.';
+    info.textContent = this.email ? tExtra('sec.emailUpdateInfo') : tExtra('sec.emailBindInfo');
     body.appendChild(info);
 
     const form = document.createElement('form');
@@ -275,7 +299,7 @@ export class AccountSecurityModal {
     emailInput.className = 'osrs-input';
     emailInput.type = 'email';
     emailInput.maxLength = 120;
-    emailInput.placeholder = 'adventurer@example.com';
+    emailInput.placeholder = tExtra('sec.emailPlaceholder');
     emailInput.value = this.email ?? '';
     emailInput.dataset.securityEmailInput = 'true';
 
@@ -285,7 +309,7 @@ export class AccountSecurityModal {
     passInput.maxLength = 128;
     passInput.required = true;
     passInput.autocomplete = 'current-password';
-    passInput.placeholder = 'Enter current password';
+    passInput.placeholder = tExtra('sec.curPassPlaceholder');
     passInput.dataset.securityEmailPasswordInput = 'true';
 
     const mkRow = (label: string, input: HTMLInputElement) => {
@@ -297,13 +321,14 @@ export class AccountSecurityModal {
       return row;
     };
 
-    form.appendChild(mkRow('Email Address:', emailInput));
-    form.appendChild(mkRow('Current Password:', passInput));
+    form.appendChild(mkRow(tExtra('sec.emailAddrLabel'), emailInput));
+    form.appendChild(mkRow(tExtra('sec.curPassLabel'), passInput));
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'submit';
     saveBtn.className = 'osrs-stone-btn green';
-    saveBtn.style.height = '30px';
+    saveBtn.style.minHeight = '30px';
+    saveBtn.style.padding = '4px 12px';
     saveBtn.disabled = this.busy;
     saveBtn.textContent = this.busy ? '...' : t('settings.bindEmail');
     form.appendChild(saveBtn);
@@ -314,18 +339,18 @@ export class AccountSecurityModal {
       const email = emailInput.value.trim();
       const password = passInput.value;
       if (!/^[^\s@<>(),;:"'[\]\\]+@[^\s@<>(),;:"'[\]\\]+\.[^\s@<>(),;:"'[\]\\]{2,}$/.test(email)) {
-        this.setStatus('Please enter a valid email address.', 'err');
+        this.setStatus(tExtra('sec.errEmailInvalid'), 'err');
         this.render();
         return;
       }
       if (!password) {
-        this.setStatus('Please enter your current password to confirm.', 'err');
+        this.setStatus(tExtra('sec.errCurPassRequired'), 'err');
         this.render();
         return;
       }
       this.cb.onSfx?.('ui_click');
       this.busy = true;
-      this.setStatus('Updating email address...', 'info');
+      this.setStatus(tExtra('sec.emailUpdating'), 'info');
       this.render();
 
       const res = await this.apiRequest<{ email?: string; message?: string }>('POST', '/api/account/email', {
@@ -335,10 +360,10 @@ export class AccountSecurityModal {
       this.busy = false;
       if (res.ok) {
         this.email = res.data.email ?? email;
-        this.setStatus(res.data.message || 'Email address updated successfully.', 'ok');
-        this.cb.onLocalChat?.('Your account email address has been updated.');
+        this.setStatus(tExtra('sec.emailUpdated'), 'ok');
+        this.cb.onLocalChat?.(tExtra('sec.emailUpdatedChat'));
       } else {
-        this.setStatus(res.data.error || 'Could not update email address.', 'err');
+        this.setStatus(localizeAuthError(res.data.error, 'sec.emailUpdateFail'), 'err');
       }
       if (this.visible) this.render();
     });
@@ -351,7 +376,7 @@ export class AccountSecurityModal {
     info.className = 'osrs-p11 osrs-shadow';
     info.style.color = '#E6D8B5';
     info.style.lineHeight = '15px';
-    info.textContent = 'Change your Open OldRune password. Your new password must be at least 4 characters.';
+    info.textContent = tExtra('sec.passInfo');
     body.appendChild(info);
 
     const form = document.createElement('form');
@@ -362,21 +387,21 @@ export class AccountSecurityModal {
     curInput.type = 'password';
     curInput.maxLength = 64;
     curInput.autocomplete = 'current-password';
-    curInput.placeholder = 'Current password';
+    curInput.placeholder = tExtra('sec.passCurPh');
 
     const newInput = document.createElement('input');
     newInput.className = 'osrs-input';
     newInput.type = 'password';
     newInput.maxLength = 64;
     newInput.autocomplete = 'new-password';
-    newInput.placeholder = 'Min 4 characters';
+    newInput.placeholder = tExtra('sec.passNewPh');
 
     const confInput = document.createElement('input');
     confInput.className = 'osrs-input';
     confInput.type = 'password';
     confInput.maxLength = 64;
     confInput.autocomplete = 'new-password';
-    confInput.placeholder = 'Confirm new password';
+    confInput.placeholder = tExtra('sec.passConfPh');
 
     const mkRow = (label: string, input: HTMLInputElement) => {
       const row = document.createElement('label');
@@ -388,15 +413,16 @@ export class AccountSecurityModal {
     };
 
     form.append(
-      mkRow('Current:', curInput),
-      mkRow('New Password:', newInput),
-      mkRow('Confirm:', confInput)
+      mkRow(tExtra('sec.passCurLabel'), curInput),
+      mkRow(tExtra('sec.passNewLabel'), newInput),
+      mkRow(tExtra('sec.passConfLabel'), confInput)
     );
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';
     submitBtn.className = 'osrs-stone-btn green';
-    submitBtn.style.height = '30px';
+    submitBtn.style.minHeight = '30px';
+    submitBtn.style.padding = '4px 12px';
     submitBtn.disabled = this.busy;
     submitBtn.textContent = this.busy ? '...' : t('settings.changePassword');
     form.appendChild(submitBtn);
@@ -405,23 +431,23 @@ export class AccountSecurityModal {
       e.preventDefault();
       if (this.busy) return;
       if (!curInput.value) {
-        this.setStatus('Please enter your current password.', 'err');
+        this.setStatus(tExtra('sec.errEnterCurPass'), 'err');
         this.render();
         return;
       }
       if (newInput.value.length < 4) {
-        this.setStatus('New password must be at least 4 characters.', 'err');
+        this.setStatus(tExtra('sec.errNewPassLen'), 'err');
         this.render();
         return;
       }
       if (newInput.value !== confInput.value) {
-        this.setStatus('New passwords do not match.', 'err');
+        this.setStatus(tExtra('sec.errNewPassMatch'), 'err');
         this.render();
         return;
       }
       this.cb.onSfx?.('ui_click');
       this.busy = true;
-      this.setStatus('Updating password...', 'info');
+      this.setStatus(tExtra('sec.passUpdating'), 'info');
       this.render();
 
       const res = await this.apiRequest<{ token?: string; apiToken?: string; message?: string }>(
@@ -433,10 +459,10 @@ export class AccountSecurityModal {
       if (res.ok) {
         const nextApiToken = res.data.apiToken || res.data.token;
         if (nextApiToken) this.cb.onTokenRotated?.(nextApiToken, res.data.token);
-        this.setStatus(res.data.message || 'Password changed successfully!', 'ok');
-        this.cb.onLocalChat?.('Your password has been updated.');
+        this.setStatus(tExtra('sec.passChanged'), 'ok');
+        this.cb.onLocalChat?.(tExtra('sec.passChangedChat'));
       } else {
-        this.setStatus(res.data.error || 'Could not change password.', 'err');
+        this.setStatus(localizeAuthError(res.data.error, 'sec.passChangeFail'), 'err');
       }
       if (this.visible) this.render();
     });
@@ -456,45 +482,38 @@ export class AccountSecurityModal {
     sessInfo.className = 'osrs-p11 osrs-shadow';
     sessInfo.style.color = '#C9B992';
     sessInfo.style.lineHeight = '14px';
-    sessInfo.textContent =
-      'Sign out of every browser and device immediately by revoking all active remembered sessions.';
+    sessInfo.textContent = tExtra('sec.sessionsInfo');
 
+    const logoutAllLabel = t('settings.logoutAllDevices');
     const logoutAllBtn = document.createElement('button');
     logoutAllBtn.type = 'button';
     logoutAllBtn.dataset.logoutAllDevices = 'true';
     logoutAllBtn.className = 'osrs-stone-btn red';
-    logoutAllBtn.style.height = '28px';
+    logoutAllBtn.style.minHeight = '28px';
+    logoutAllBtn.style.padding = '4px 10px';
     logoutAllBtn.disabled = this.busy;
-    logoutAllBtn.textContent = this.confirmLogoutAll
-      ? `${t('settings.logoutAllDevices')}?`
-      : t('settings.logoutAllDevices');
+    logoutAllBtn.textContent = this.confirmLogoutAll ? `${logoutAllLabel}?` : logoutAllLabel;
     logoutAllBtn.addEventListener('click', async () => {
       if (this.busy) return;
       this.cb.onSfx?.('ui_click');
       if (!this.confirmLogoutAll) {
         this.confirmLogoutAll = true;
-        this.setStatus(
-          'Click "Sign out all devices" once more to revoke all remembered browser sessions.',
-          'info'
-        );
+        this.setStatus(tExtra('sec.logoutAllConfirmPrompt', { btn: logoutAllLabel }), 'info');
         this.render();
         return;
       }
       this.confirmLogoutAll = false;
       this.busy = true;
-      this.setStatus('Revoking sessions across all devices...', 'info');
+      this.setStatus(tExtra('sec.logoutAllBusy'), 'info');
       this.render();
 
       const res = await this.apiRequest<{ message?: string }>('POST', '/api/auth/logout-all', {});
       this.busy = false;
       if (res.ok) {
-        this.setStatus(
-          res.data.message || 'Signed out of all devices. Remembered sessions have been revoked.',
-          'ok'
-        );
-        this.cb.onLocalChat?.('All remembered device sessions have been signed out.');
+        this.setStatus(tExtra('sec.logoutAllDone'), 'ok');
+        this.cb.onLocalChat?.(tExtra('sec.logoutAllChat'));
       } else {
-        this.setStatus(res.data.error || 'Could not sign out all devices.', 'err');
+        this.setStatus(localizeAuthError(res.data.error, 'sec.logoutAllFail'), 'err');
       }
       if (this.visible) this.render();
     });
@@ -510,8 +529,7 @@ export class AccountSecurityModal {
       warn.className = 'osrs-p11 osrs-shadow';
       warn.style.color = '#FFFF00';
       warn.style.lineHeight = '15px';
-      warn.textContent =
-        'Two-Factor Authentication is now ENABLED! Save these 8 one-time Backup Recovery Codes in a safe place — they will not be shown again:';
+      warn.textContent = tExtra('sec.2faBackupWarn');
       body.appendChild(warn);
 
       const grid = document.createElement('div');
@@ -526,22 +544,25 @@ export class AccountSecurityModal {
 
       const row = document.createElement('div');
       row.style.display = 'flex';
+      row.style.flexWrap = 'wrap';
       row.style.gap = '8px';
       row.style.justifyContent = 'center';
 
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'osrs-stone-btn';
-      copyBtn.textContent = 'Copy All Codes';
+      copyBtn.style.padding = '4px 10px';
+      copyBtn.textContent = tExtra('sec.copyAllCodes');
       copyBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
-        void this.copyToClipboard(this.revealedBackupCodes!.join('\n'), 'Backup codes');
+        void this.copyToClipboard(this.revealedBackupCodes!.join('\n'), tExtra('sec.backupCodesLabel'));
       });
 
       const doneBtn = document.createElement('button');
       doneBtn.type = 'button';
       doneBtn.className = 'osrs-stone-btn green';
-      doneBtn.textContent = 'I Saved My Codes';
+      doneBtn.style.padding = '4px 12px';
+      doneBtn.textContent = tExtra('sec.savedMyCodes');
       doneBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.revealedBackupCodes = null;
@@ -574,25 +595,23 @@ export class AccountSecurityModal {
       instr.className = 'osrs-p11 osrs-shadow';
       instr.style.color = '#E6D8B5';
       instr.style.lineHeight = '14px';
-      instr.textContent =
-        '1. Scan this QR code with Google Authenticator, Authy, 1Password, or Apple Passwords (or enter the key manually).';
+      instr.textContent = tExtra('sec.2faQrInstr');
       right.appendChild(instr);
 
       const secretRow = document.createElement('div');
       secretRow.className = 'osrs-2fa-secret-row';
       const secretCode = document.createElement('code');
       secretCode.className = 'osrs-2fa-secret-code';
-      // Group Base32 key into 4-character blocks for crisp display without orphan single-char wraps;
-      // Copy Key still copies the exact raw unspaced Base32 secret.
       secretCode.textContent = setup.secret.replace(/(.{4})(?=.)/g, '$1 ');
       secretCode.title = setup.secret;
       const copyKeyBtn = document.createElement('button');
       copyKeyBtn.type = 'button';
       copyKeyBtn.className = 'osrs-stone-btn';
-      copyKeyBtn.textContent = 'Copy Key';
+      copyKeyBtn.style.padding = '3px 8px';
+      copyKeyBtn.textContent = tExtra('sec.copyKey');
       copyKeyBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
-        void this.copyToClipboard(setup.secret, 'Secret key');
+        void this.copyToClipboard(setup.secret, tExtra('sec.secretKeyLabel'));
       });
       secretRow.append(secretCode, copyKeyBtn);
       right.appendChild(secretRow);
@@ -608,25 +627,28 @@ export class AccountSecurityModal {
       codeInput.inputMode = 'numeric';
       codeInput.maxLength = 10;
       codeInput.autocomplete = 'one-time-code';
-      codeInput.placeholder = 'Enter 6-digit code';
+      codeInput.placeholder = tExtra('sec.enter6DigitPh');
       codeInput.dataset.totpVerifyInput = 'true';
       form.appendChild(codeInput);
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
+      btnRow.style.flexWrap = 'wrap';
       btnRow.style.gap = '6px';
 
       const verifyBtn = document.createElement('button');
       verifyBtn.type = 'submit';
       verifyBtn.className = 'osrs-stone-btn green';
-      verifyBtn.style.flex = '1';
+      verifyBtn.style.flex = '1 1 110px';
+      verifyBtn.style.padding = '4px 8px';
       verifyBtn.disabled = this.busy;
-      verifyBtn.textContent = this.busy ? 'Verifying...' : 'Confirm & Enable';
+      verifyBtn.textContent = this.busy ? tExtra('sec.verifying') : tExtra('sec.confirmEnable');
 
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'osrs-stone-btn';
-      cancelBtn.textContent = 'Cancel';
+      cancelBtn.style.padding = '4px 10px';
+      cancelBtn.textContent = tExtra('common.cancel');
       cancelBtn.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.pendingSetup = null;
@@ -642,13 +664,13 @@ export class AccountSecurityModal {
         if (this.busy) return;
         const code = codeInput.value.replace(/\s+/g, '').trim();
         if (code.length < 6) {
-          this.setStatus('Enter the 6-digit code from your authenticator app.', 'err');
+          this.setStatus(tExtra('sec.errEnter6Digit'), 'err');
           this.render();
           return;
         }
         this.cb.onSfx?.('ui_click');
         this.busy = true;
-        this.setStatus('Verifying authenticator code...', 'info');
+        this.setStatus(tExtra('sec.verifyingCode'), 'info');
         this.render();
 
         const res = await this.apiRequest<{
@@ -662,10 +684,10 @@ export class AccountSecurityModal {
           this.pendingSetup = null;
           this.revealedBackupCodes = res.data.backupCodes ?? [];
           this.backupCodesRemaining = this.revealedBackupCodes.length;
-          this.setStatus(res.data.message || 'Two-Factor Authentication enabled!', 'ok');
-          this.cb.onLocalChat?.('Two-Factor Authentication is now active on your account.');
+          this.setStatus(tExtra('sec.2faEnabledOk'), 'ok');
+          this.cb.onLocalChat?.(tExtra('sec.2faEnabledChat'));
         } else {
-          this.setStatus(res.data.error || 'Invalid authenticator code. Please try again.', 'err');
+          this.setStatus(localizeAuthError(res.data.error, 'sec.2faInvalidCode'), 'err');
         }
         if (this.visible) this.render();
       });
@@ -682,15 +704,15 @@ export class AccountSecurityModal {
       info.className = 'osrs-p11 osrs-shadow';
       info.style.color = '#E6D8B5';
       info.style.lineHeight = '16px';
-      info.textContent =
-        'Protect your Open OldRune account with RFC 6238 Two-Factor Authentication (TOTP). Works with Google Authenticator, Authy, 1Password, and Apple Passwords.';
+      info.textContent = tExtra('sec.2faDisabledInfo');
       body.appendChild(info);
 
       const enableBtn = document.createElement('button');
       enableBtn.type = 'button';
       enableBtn.dataset.enable2faBtn = 'true';
       enableBtn.className = 'osrs-stone-btn green';
-      enableBtn.style.height = '34px';
+      enableBtn.style.minHeight = '34px';
+      enableBtn.style.padding = '5px 14px';
       enableBtn.style.marginTop = '8px';
       enableBtn.disabled = this.busy;
       enableBtn.textContent = this.busy ? '...' : t('settings.enable2fa');
@@ -698,7 +720,7 @@ export class AccountSecurityModal {
         if (this.busy) return;
         this.cb.onSfx?.('ui_click');
         this.busy = true;
-        this.setStatus('Generating secret key & QR code...', 'info');
+        this.setStatus(tExtra('sec.2faGenerating'), 'info');
         this.render();
 
         const res = await this.apiRequest<{
@@ -712,7 +734,7 @@ export class AccountSecurityModal {
           this.pendingSetup = { secret: res.data.secret, otpauthUri: uri };
           this.statusMsg = '';
         } else {
-          this.setStatus(res.data.error || 'Could not start 2FA setup.', 'err');
+          this.setStatus(localizeAuthError(res.data.error, 'sec.2faSetupFail'), 'err');
         }
         if (this.visible) this.render();
       });
@@ -725,7 +747,7 @@ export class AccountSecurityModal {
     activeInfo.className = 'osrs-p11 osrs-shadow';
     activeInfo.style.color = '#90FF90';
     activeInfo.style.lineHeight = '15px';
-    activeInfo.textContent = `Two-Factor Authentication is protecting your account (${this.backupCodesRemaining} unused backup codes remaining). To disable 2FA, confirm your password and a valid authenticator or backup code:`;
+    activeInfo.textContent = tExtra('sec.2faActiveInfo', { count: this.backupCodesRemaining });
     body.appendChild(activeInfo);
 
     const form = document.createElement('form');
@@ -735,13 +757,13 @@ export class AccountSecurityModal {
     passInput.className = 'osrs-input';
     passInput.type = 'password';
     passInput.maxLength = 64;
-    passInput.placeholder = 'Current password';
+    passInput.placeholder = tExtra('sec.passCurPh');
 
     const codeInput = document.createElement('input');
     codeInput.className = 'osrs-input';
     codeInput.type = 'text';
     codeInput.maxLength = 16;
-    codeInput.placeholder = '6-digit or backup code';
+    codeInput.placeholder = tExtra('sec.2faCodePh');
 
     const mkRow = (label: string, input: HTMLInputElement) => {
       const row = document.createElement('label');
@@ -752,12 +774,13 @@ export class AccountSecurityModal {
       return row;
     };
 
-    form.append(mkRow('Password:', passInput), mkRow('2FA Code:', codeInput));
+    form.append(mkRow(tExtra('sec.passLabel'), passInput), mkRow(tExtra('sec.2faCodeLabel'), codeInput));
 
     const disableBtn = document.createElement('button');
     disableBtn.type = 'submit';
     disableBtn.className = 'osrs-stone-btn red';
-    disableBtn.style.height = '30px';
+    disableBtn.style.minHeight = '30px';
+    disableBtn.style.padding = '4px 12px';
     disableBtn.disabled = this.busy;
     disableBtn.textContent = this.busy ? '...' : t('settings.disable2fa');
     form.appendChild(disableBtn);
@@ -767,13 +790,13 @@ export class AccountSecurityModal {
       if (this.busy) return;
       const code = codeInput.value.replace(/\s+/g, '').trim();
       if (!passInput.value || !code) {
-        this.setStatus('Please enter both your password and a valid 2FA or backup code.', 'err');
+        this.setStatus(tExtra('sec.errDisableFields'), 'err');
         this.render();
         return;
       }
       this.cb.onSfx?.('ui_click');
       this.busy = true;
-      this.setStatus('Disabling Two-Factor Authentication...', 'info');
+      this.setStatus(tExtra('sec.2faDisabling'), 'info');
       this.render();
 
       const res = await this.apiRequest<{ totpEnabled?: boolean; message?: string }>(
@@ -785,10 +808,10 @@ export class AccountSecurityModal {
       if (res.ok) {
         this.totpEnabled = false;
         this.backupCodesRemaining = 0;
-        this.setStatus(res.data.message || 'Two-Factor Authentication disabled.', 'ok');
-        this.cb.onLocalChat?.('Two-Factor Authentication has been disabled.');
+        this.setStatus(tExtra('sec.2faDisabledOk'), 'ok');
+        this.cb.onLocalChat?.(tExtra('sec.2faDisabledChat'));
       } else {
-        this.setStatus(res.data.error || 'Could not disable 2FA.', 'err');
+        this.setStatus(localizeAuthError(res.data.error, 'sec.2faDisableFail'), 'err');
       }
       if (this.visible) this.render();
     });

@@ -28,9 +28,9 @@ const NPC_WALK_GRACE_T = 1.42; // ~250ms grace past tick so walking NPCs never f
 const NPC_C0_CONTINUITY_MAX_DIST = 1.25;
 const NPC_ERR_DECAY_RATE = 14;
 const NPC_MAX_ABSORB_ERR_TILES = 2.4;
-const NPC_VIS_DIST_SQ = 46 * 46; // Tight 46m NPC visibility cull (slashes off-screen town Main DE calls!)
+const NPC_VIS_DIST_SQ = 34 * 34; // Crisp 34m NPC visibility cull (slashes off-horizon town Main DE calls!)
 const NPC_SHADOW_DIST_SQ = 13 * 13; // Tight 13m foreground NPC shadow ring!
-const MAX_SHADOW_CASTING_NPCS = 5; // Cap simultaneous sun-shadow-casting rigged NPCs to closest 5 foreground NPCs!
+const MAX_SHADOW_CASTING_NPCS = 4; // Cap simultaneous sun-shadow-casting rigged NPCs to closest 4 foreground NPCs!
 const NPC_FOCUS_KEEP_DIST_SQ = 8 * 8; // Always keep NPCs within 8m of player focus even behind camera!
 const NPC_BEHIND_CAM_PAD = 6; // Tight 6m behind-camera frustum bypass pad
 const GOLDEN_RATIO = 1.618033988749895;
@@ -848,13 +848,16 @@ export class NpcRenderer {
 
     if (rigged && asset.source) {
       // Auto-instanced BonePit animated Model3D!
-      const variantMats = this.getOrCreateVariantMaterials(
-        modelId,
-        tracked.archetype.typeId,
-        asset.source.materials,
-        isGhost,
-        variant
-      );
+      const useCoalesced = Boolean(asset.skinnedParts && asset.skinnedParts.length > 0);
+      const variantMats = useCoalesced
+        ? undefined
+        : this.getOrCreateVariantMaterials(
+            modelId,
+            tracked.archetype.typeId,
+            asset.source.materials,
+            isGhost,
+            variant
+          );
       const model = new Model3D({
         label: `NpcModel_${modelId}`,
         source: asset.source,
@@ -863,6 +866,42 @@ export class NpcRenderer {
         receiveShadow: this.shadowsEnabled,
         materials: variantMats,
       });
+
+      // Wave 16H Skinned NPC Coalescing: replaces 6-7 individual body/gear SkinnedMeshes with 1-2
+      // coalesced skinned Mesh3Ds bound to the exact same model.skeletons[0] (-70 to -105 city DE calls!)
+      if (useCoalesced && asset.skinnedParts && model.skeletons.length === 1) {
+        const rawMeshes: Mesh3D[] = [];
+        model.traverse((node) => {
+          if (node instanceof Mesh3D) rawMeshes.push(node);
+        });
+        for (let i = 0; i < rawMeshes.length; i++) {
+          rawMeshes[i].visible = false;
+          rawMeshes[i].castShadow = false;
+          rawMeshes[i].parent?.removeChild(rawMeshes[i]);
+        }
+        const coalBaseMats = asset.skinnedParts.map((p) => p.material);
+        const coalVariantMats = this.getOrCreateVariantMaterials(
+          `${modelId}:coal`,
+          tracked.archetype.typeId,
+          coalBaseMats,
+          isGhost,
+          variant
+        );
+        const skel = model.skeletons[0];
+        for (let i = 0; i < asset.skinnedParts.length; i++) {
+          const part = asset.skinnedParts[i];
+          const coalMesh = new Mesh3D({
+            label: `NpcCoal_${modelId}_${i}`,
+            geometry: part.geometry,
+            material: coalVariantMats ? coalVariantMats[i] : part.material,
+            skeleton: skel,
+            castShadow: castSunShadow,
+            receiveShadow: this.shadowsEnabled,
+          });
+          model.addChild(coalMesh);
+        }
+      }
+
       model.scale.set(scale, scale, scale);
       container.addChild(model);
 

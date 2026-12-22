@@ -1,6 +1,7 @@
 // Top-Left OSRS Hover Tooltip & Right-Click "Choose Option" Menu
 
-import { getLang, onLangChange, t, tAction } from '../i18n/index.js';
+import { localizeContextVerb, localizeUiTargetName } from '../i18n/extraStrings.js';
+import { getLang, onLangChange, t } from '../i18n/index.js';
 import {
   ContextMenuOption,
   ContextTargetKind,
@@ -118,12 +119,17 @@ export class ContextMenu {
       }
       return;
     }
-    // Translate action verbs only; NPC & Item targetName stay 100% original English!
-    const localizedVerb = tAction(info.verb);
+    // Translate action verbs & UI-only ('none') orb labels; NPC/Item/Ground/Scenery/Player names stay 100% original English!
+    const localizedVerb = localizeContextVerb(info.verb);
     const verbHtml = `<span style="color:#FFFFFF">${escapeHtml(localizedVerb)}</span>`;
     const crownHtml = info.isAdmin ? ` ${GOLD_CROWN_SVG}` : '';
-    const targetHtml = info.targetName
-      ? `${crownHtml} <span style="color:${info.isAdmin ? '#FFD848' : getTargetColor(info.targetKind)}">${escapeHtml(info.targetName)}</span>`
+    const displayTarget = info.targetName
+      ? info.targetKind === 'none'
+        ? localizeUiTargetName(info.targetName)
+        : info.targetName
+      : '';
+    const targetHtml = displayTarget
+      ? `${crownHtml} <span style="color:${info.isAdmin ? '#FFD848' : getTargetColor(info.targetKind)}">${escapeHtml(displayTarget)}</span>`
       : '';
     const lvlHtml =
       info.combatLevel && info.combatLevel > 0
@@ -167,7 +173,7 @@ export class ContextMenu {
       const verbSpan = document.createElement('span');
       verbSpan.className = 'ctx-verb';
       verbSpan.style.color = '#FFFFFF';
-      verbSpan.textContent = tAction(opt.verb);
+      verbSpan.textContent = localizeContextVerb(opt.verb);
       row.appendChild(verbSpan);
 
       if (opt.targetName) {
@@ -180,8 +186,10 @@ export class ContextMenu {
         }
         const targetSpan = document.createElement('span');
         targetSpan.style.color = opt.isAdmin ? '#FFD848' : getTargetColor(opt.targetKind);
-        // HARD RULE: Never translate NPC or Item names — preserve targetName verbatim!
-        targetSpan.textContent = opt.targetName;
+        // HARD RULE: Never translate NPC, Item, Scenery, Ground, or Player names!
+        // Only translate non-world UI chrome labels when targetKind === 'none'.
+        targetSpan.textContent =
+          opt.targetKind === 'none' ? localizeUiTargetName(opt.targetName) : opt.targetName;
         row.appendChild(targetSpan);
       }
 
