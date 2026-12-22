@@ -3314,85 +3314,136 @@ def author_quadruped_4_clips(arm_obj, scale=1.0, rear_attack=False, head_gore=Fa
 
 
 # ==============================================================================
-# 11. DUCK (0.52m River Lum / Falador Park / Draynor Pond Mallard Duck!)
+# 11. DUCK (0.37m above waterline — Buoyant Swimming Mallard Duck on River Lum!)
 # ==============================================================================
 def build_duck_glb():
+    """
+    Authentic OSRS Swimming Mallard Duck:
+      - Waterline sits cleanly across lower buoyant belly (z = 0.000; smooth hull curves down to -0.045m)
+      - ZERO exposed dry-land orange standing legs or flat feet!
+      - Plump cream/chestnut buoyant hull, folded wings w/ cobalt speculum, upturned tail,
+        emerald-green neck w/ white collar ring, sculpted mallard head & flat golden bill!
+      - Smooth buoyant water-swimming glide animations (zero chicken leg stride!).
+    """
     clear_scene()
     bones = [
-        ("Root",   (0.0,  0.00, 0.00), (0.0,  0.00, 0.10), None,   None),
-        ("Body",   (0.0,  0.04, 0.22), (0.0, -0.18, 0.25), "Root", None),
-        ("Neck",   (0.0, -0.18, 0.28), (0.0, -0.22, 0.42), "Body", None),
-        ("Head",   (0.0, -0.22, 0.42), (0.0, -0.26, 0.50), "Neck", None),
-        ("Bill",   (0.0, -0.29, 0.43), (0.0, -0.41, 0.42), "Head", None),
-        ("Tail",   (0.0,  0.24, 0.24), (0.0,  0.38, 0.30), "Body", None),
-        ("Wing_L", ( 0.14, -0.02, 0.25), ( 0.20,  0.14, 0.22), "Body", None),
-        ("Wing_R", (-0.14, -0.02, 0.25), (-0.20,  0.14, 0.22), "Body", None),
-        ("Foot_L", ( 0.08,  0.00, 0.12), ( 0.08, -0.02, 0.00), "Body", None),
-        ("Foot_R", (-0.08,  0.00, 0.12), (-0.08, -0.02, 0.00), "Body", None),
+        ("Root",      (0.0,  0.00, 0.00), (0.0,  0.00, 0.08), None,     None),
+        ("Body",      (0.0,  0.04, 0.12), (0.0, -0.18, 0.14), "Root",   None),
+        ("Neck",      (0.0, -0.18, 0.17), (0.0, -0.22, 0.31), "Body",   None),
+        ("Head",      (0.0, -0.22, 0.31), (0.0, -0.25, 0.39), "Neck",   None),
+        ("Bill",      (0.0, -0.28, 0.32), (0.0, -0.40, 0.31), "Head",   None),
+        ("Tail",      (0.0,  0.24, 0.15), (0.0,  0.34, 0.20), "Body",   None),
+        ("Tail_Tip",  (0.0,  0.34, 0.20), (0.0,  0.42, 0.24), "Tail",   None),
+        ("Wing_L",    ( 0.14, -0.02, 0.14), ( 0.19,  0.12, 0.13), "Body",   None),
+        ("WingTip_L", ( 0.19,  0.12, 0.13), ( 0.17,  0.22, 0.15), "Wing_L", None),
+        ("Wing_R",    (-0.14, -0.02, 0.14), (-0.19,  0.12, 0.13), "Body",   None),
+        ("WingTip_R", (-0.19,  0.12, 0.13), (-0.17,  0.22, 0.15), "Wing_R", None),
     ]
     arm_obj = create_armature("DuckRig", bones)
     mb = MonsterMeshBuilder("Duck_Body")
 
     c_cream = "#DDD6C4"
+    c_belly = "#C5BBA4"
     c_chest = "#6E3A24"
     c_back = "#786A5A"
     c_green = "#1B6842"
     c_white = "#F4F2EC"
     c_bill = "#E8A622"
-    c_foot = "#DF761E"
     c_spec = "#2A58A6"
     bw, nw, hw = {"Body": 1.0}, {"Neck": 1.0}, {"Head": 1.0}
 
-    # Buoyant plump mallard body
+    # Buoyant boat-hull mallard body seated IN the water (lower belly curves smoothly to -0.045m below z=0 waterline!)
+    def duck_body_color(fc, ri, _i, _n):
+        if fc.z < 0.020:
+            return c_belly
+        if fc.y < -0.11:
+            return c_chest
+        if fc.z > 0.155:
+            return c_back
+        return c_cream
+
+    # Note: in add_limb along -Y, first radius is vertical Z height (~0.115-0.145), second radius is lateral X width (~0.145-0.165)!
     mb.add_limb([
-        ((0.0,  0.27, 0.24), 0.06, 0.05, {"Body": 0.6, "Tail": 0.4}),
-        ((0.0,  0.14, 0.22), 0.15, 0.12, bw),
-        ((0.0, -0.04, 0.21), 0.17, 0.13, bw),
-        ((0.0, -0.20, 0.24), 0.13, 0.12, {"Body": 0.75, "Neck": 0.25}),
-    ], color=c_cream, ring_colors=[c_back, c_cream, c_chest], n_sides=12, smooth=True)
-    # Upturned tail feathers
-    mb.add_wedge((0.0, 0.31, 0.28), (0.11, 0.16, 0.055), taper_top=(0.4, 0.5), color=c_back, weights={"Tail": 1.0}, rot_euler=(math.radians(24), 0, 0), smooth=True)
-    # Emerald-green neck w/ crisp white ring collar + sculpted mallard head
+        ((0.0,  0.29, 0.155), 0.052, 0.058, {"Body": 0.55, "Tail": 0.45}),
+        ((0.0,  0.15, 0.115), 0.125, 0.150, bw),
+        ((0.0, -0.04, 0.105), 0.148, 0.165, bw),  # Lower belly curves gently to z = 0.105 - 0.148 = -0.043m below waterline!
+        ((0.0, -0.20, 0.135), 0.120, 0.132, {"Body": 0.78, "Neck": 0.22}),
+    ], color=c_cream, color_fn=duck_body_color, n_sides=14, smooth=True)
+
+    # Upturned tail feathers clear above waterline
+    mb.add_wedge(
+        (0.0, 0.32, 0.195), (0.115, 0.17, 0.056),
+        taper_top=(0.38, 0.48), color=c_back, weights={"Tail": 1.0},
+        rot_euler=(math.radians(26), 0, 0), smooth=True,
+    )
+    # Sculpted curved drake tail curl feather
+    mb.add_lobe((0.0, 0.34, 0.230), (0.022, 0.042, 0.028), "#2E3034", {"Tail": 0.4, "Tail_Tip": 0.6}, subdiv=1, smooth=True)
+
+    # Arched emerald-green neck w/ crisp narrow white mallard collar ring + sculpted head
     mb.add_limb([
-        ((0.0, -0.18, 0.28), 0.072, 0.076, {"Body": 0.3, "Neck": 0.7}),
-        ((0.0, -0.20, 0.34), 0.058, 0.062, nw),
-        ((0.0, -0.22, 0.42), 0.056, 0.060, {"Neck": 0.4, "Head": 0.6}),
-    ], color=c_green, ring_colors=[c_white, c_green], n_sides=10, smooth=True)
-    mb.add_lobe((0.0, -0.23, 0.45), (0.068, 0.084, 0.068), c_green, hw, subdiv=2, smooth=True)
+        ((0.0, -0.18, 0.175), 0.074, 0.078, {"Body": 0.35, "Neck": 0.65}),
+        ((0.0, -0.195, 0.218), 0.062, 0.066, {"Body": 0.10, "Neck": 0.90}),
+        ((0.0, -0.205, 0.242), 0.058, 0.062, nw),
+        ((0.0, -0.220, 0.315), 0.056, 0.060, {"Neck": 0.4, "Head": 0.6}),
+    ], color=c_green, ring_colors=[c_chest, c_white, c_green], n_sides=12, smooth=True)
+    mb.add_lobe((0.0, -0.23, 0.345), (0.068, 0.084, 0.068), c_green, hw, subdiv=2, smooth=True)
     for sx in (-1.0, 1.0):
-        mb.add_lobe((sx * 0.056, -0.26, 0.465), (0.015, 0.015, 0.015), "#121212", hw, subdiv=1, smooth=True, ao_strength=0.1)
+        mb.add_lobe((sx * 0.056, -0.26, 0.360), (0.015, 0.015, 0.015), "#121212", hw, subdiv=1, smooth=True, ao_strength=0.1)
+
     # Wide flat golden duck bill
     mb.add_loft([
-        {"c": (0.0, -0.30, 0.432), "rx": 0.036, "ry": 0.022, "n": 10, "w": {"Head": 0.5, "Bill": 0.5}},
-        {"c": (0.0, -0.40, 0.422), "rx": 0.030, "ry": 0.012, "n": 10, "w": {"Bill": 1.0}},
+        {"c": (0.0, -0.30, 0.327), "rx": 0.036, "ry": 0.022, "n": 10, "w": {"Head": 0.5, "Bill": 0.5}},
+        {"c": (0.0, -0.40, 0.317), "rx": 0.030, "ry": 0.012, "n": 10, "w": {"Bill": 1.0}},
     ], color=c_bill, cap_bottom=True, cap_top=True, smooth=True)
-    # Folded contoured feathered wings w/ cobalt-blue speculum stripe
+
+    # Folded contoured feathered wings w/ vibrant cobalt-blue speculum stripe (ZERO dry-land legs/feet!)
     for side, sx in (("L", 1.0), ("R", -1.0)):
         ww = {f"Wing_{side}": 1.0}
-        mb.add_lobe((sx * 0.165, 0.03, 0.23), (0.052, 0.175, 0.095), c_back, ww, subdiv=2, rot_euler=(0, sx * math.radians(-12), sx * math.radians(-10)), smooth=True)
-        mb.add_wedge((sx * 0.195, 0.06, 0.22), (0.022, 0.11, 0.042), taper_top=(0.8, 0.8), color=c_spec, weights=ww, smooth=False)
-        fw = {f"Foot_{side}": 1.0}
-        mb.add_limb([((sx * 0.08, 0.00, 0.12), 0.018, 0.018, fw), ((sx * 0.08, -0.02, 0.02), 0.016, 0.016, fw)], color=c_foot, n_sides=8, smooth=True)
-        mb.add_wedge((sx * 0.08, -0.045, 0.014), (0.072, 0.095, 0.024), taper_top=(0.7, 0.7), color=c_foot, weights=fw, smooth=False)
+        wtw = {f"Wing_{side}": 0.35, f"WingTip_{side}": 0.65}
+        mb.add_lobe(
+            (sx * 0.165, 0.02, 0.140), (0.052, 0.165, 0.090),
+            c_back, ww, subdiv=2, rot_euler=(0, sx * math.radians(-12), sx * math.radians(-10)), smooth=True,
+        )
+        mb.add_wedge(
+            (sx * 0.194, 0.06, 0.135), (0.022, 0.112, 0.042),
+            taper_top=(0.8, 0.8), color=c_spec, weights=wtw, smooth=False,
+        )
+        mb.add_wedge(
+            (sx * 0.162, 0.18, 0.146), (0.036, 0.092, 0.048),
+            taper_top=(0.35, 0.45), color="#5C5044", weights={f"WingTip_{side}": 1.0},
+            rot_euler=(math.radians(10), sx * math.radians(-8), sx * math.radians(14)), smooth=True,
+        )
 
     mb.finalize(make_hdos_material("HDOS_Duck", pbr="matte"), arm_obj)
 
-    ia = {"Body": (0, 0, 0), "Neck": (0, 0, 0), "Head": (0, 0, 0), "Tail": (6, 0, 0)}
-    ib = {"Body": (3, 0, 0), "Neck": (-6, 0, 14), "Head": (4, 0, 14), "Bill": (12, 0, 0), "Tail": (-8, 0, 12)}
-    author_action(arm_obj, "idle", 72, [(0, ia, {"Body": (0, 0, 0)}), (36, ib, {"Body": (0, 0, 0.02)}), (72, ia, {"Body": (0, 0, 0)})])
-    author_action(arm_obj, "walk", 24, [
-        (0,  {"Body": (3, 7, -6), "Foot_L": quad_leg(36), "Foot_R": quad_leg(-28), "Tail": (4, 0, 14)}, {"Body": (0, 0, 0.01)}),
-        (12, {"Body": (3, -7, 6), "Foot_L": quad_leg(-28), "Foot_R": quad_leg(36), "Tail": (4, 0, -14)}, {"Body": (0, 0, 0.01)}),
-        (24, {"Body": (3, 7, -6), "Foot_L": quad_leg(36), "Foot_R": quad_leg(-28), "Tail": (4, 0, 14)}, {"Body": (0, 0, 0.01)}),
+    # 1. Idle (72f): Buoyant water bob, subtle roll, curious head turn & cheerful bill quack
+    ia = {"Body": (0, -2, 0), "Neck": (0, 0, -4), "Head": (0, 0, -4), "Tail": (6, 0, -4), "Wing_L": (0, 0, 0), "Wing_R": (0, 0, 0)}
+    ib = {"Body": (3,  2, 0), "Neck": (-5, 0, 14), "Head": (4, 0, 14), "Bill": (12, 0, 0), "Tail": (-6, 0, 10), "Wing_L": (0, -3, 0), "Wing_R": (0, 3, 0)}
+    author_action(arm_obj, "idle", 72, [
+        (0,  ia, {"Body": (0, 0,  0.000)}),
+        (36, ib, {"Body": (0, 0,  0.010)}),
+        (72, ia, {"Body": (0, 0,  0.000)}),
     ])
+    # 2. Walk (36f): Smooth buoyant water-swimming glide (gentle bow pitch/roll, swimming neck bob & tail rudder wag — ZERO chicken leg stride!)
+    sw_a = {"Body": (3,  4, -3), "Neck": ( 7, 0,  4), "Head": (-5, 0,  3), "Tail": (4, 0,  14), "Wing_L": (0, -3, 0), "Wing_R": (0,  2, 0)}
+    sw_b = {"Body": (1, -4,  3), "Neck": (-5, 0, -4), "Head": ( 4, 0, -3), "Tail": (4, 0, -14), "Wing_L": (0, -2, 0), "Wing_R": (0,  3, 0)}
+    author_action(arm_obj, "walk", 36, [
+        (0,  sw_a, {"Body": (0, 0,  0.006)}),
+        (9,  {"Body": (4,  0, 0), "Neck": (2, 0, 0), "Head": (0, 0, 0), "Tail": (6, 0, 0)}, {"Body": (0, 0, -0.004)}),
+        (18, sw_b, {"Body": (0, 0,  0.006)}),
+        (27, {"Body": (4,  0, 0), "Neck": (2, 0, 0), "Head": (0, 0, 0), "Tail": (6, 0, 0)}, {"Body": (0, 0, -0.004)}),
+        (36, sw_a, {"Body": (0, 0,  0.006)}),
+    ])
+    # 3. Attack (24f): Water-tread splash wing-flare & bill lunge!
     author_action(arm_obj, "attack", 24, [
         (0,  ia, {"Body": (0, 0, 0)}),
-        (8,  {"Body": (-12, 0, 0), "Neck": (-16, 0, 0), "Wing_L": (0, -68, 0), "Wing_R": (0, 68, 0)}, {"Body": (0, 0.02, 0.06)}),
-        (14, {"Body": (16, 0, 0), "Neck": (26, 0, 0), "Head": (14, 0, 0), "Bill": (20, 0, 0), "Wing_L": (0, 22, 0), "Wing_R": (0, -22, 0)}, {"Body": (0, -0.09, 0.02)}),
+        (8,  {"Body": (-10, 0, 0), "Neck": (-14, 0, 0), "Wing_L": (0, -64, 0), "Wing_R": (0, 64, 0)}, {"Body": (0, 0.02, 0.04)}),
+        (14, {"Body": (14, 0, 0), "Neck": (24, 0, 0), "Head": (12, 0, 0), "Bill": (18, 0, 0), "Wing_L": (0, 20, 0), "Wing_R": (0, -20, 0)}, {"Body": (0, -0.08, 0.01)}),
         (24, ia, {"Body": (0, 0, 0)}),
     ])
-    d_end = {"Root": (0, 168, 0), "Neck": (24, 0, 18), "Wing_L": (0, -35, 0), "Wing_R": (0, 35, 0)}
-    author_action(arm_obj, "death", 36, [(0, ia, {"Root": (0, 0, 0)}), (20, d_end, {"Root": (0, 0, 0.36)}), (36, d_end, {"Root": (0, 0, 0.36)})])
+    # 4. Death (36f): Floats rolled limp on side right at the water surface!
+    d_end = {"Root": (0, 148, 0), "Neck": (20, 0, 16), "Wing_L": (0, -28, 0), "Wing_R": (0, 28, 0)}
+    author_action(arm_obj, "death", 36, [(0, ia, {"Root": (0, 0, 0)}), (20, d_end, {"Root": (0, 0, 0.08)}), (36, d_end, {"Root": (0, 0, 0.08)})])
 
     out = NPC_OUT_DIR / "duck.glb"
     export_glb(out)
@@ -5761,14 +5812,20 @@ def build_all():
     wave1_only = "--wave1-only" in sys.argv
     wave4_only = "--wave4-only" in sys.argv
     wave6_only = "--wave6-only" in sys.argv
-    if wave6_only:
+    only_arg = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")), None)
+    all_builders = builders_original + builders_wave1 + builders_wave4 + builders_wave6
+    if only_arg:
+        wanted = {k.strip() for k in only_arg.split(",") if k.strip()}
+        builders = [(k, fn) for k, fn in all_builders if k in wanted]
+        assert builders, f"No builders matched --only={only_arg}"
+    elif wave6_only:
         builders = builders_wave6
     elif wave4_only:
         builders = builders_wave4
     elif wave1_only:
         builders = builders_wave1
     else:
-        builders = builders_original + builders_wave1 + builders_wave4 + builders_wave6
+        builders = all_builders
 
     manifest = {
         "version": 2,
@@ -5819,9 +5876,9 @@ def build_all():
             f"(minY={b['minY']:+.3f}) | {st['bytes']//1024:3d} KB"
         )
 
-    # Merge into manifest_extended.json (preserving all extended entries even under --wave*-only!)
+    # Merge into manifest_extended.json (preserving all extended entries even under --wave*-only or --only=!)
     manifest_path = NPC_OUT_DIR / "manifest_extended.json"
-    if (wave1_only or wave4_only or wave6_only) and manifest_path.exists():
+    if (only_arg or wave1_only or wave4_only or wave6_only) and manifest_path.exists():
         prev_ext = json.loads(manifest_path.read_text(encoding="utf-8"))
         merged = dict(prev_ext.get("npcs", {}))
         merged.update(manifest["npcs"])

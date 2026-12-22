@@ -14,7 +14,7 @@ import {
   WORLD_SIZE,
   type PlayerAppearance,
 } from '../../shared/types.js';
-import { getTileIndex } from '../../shared/worldMap.js';
+import { getTileHeight, getTileIndex, getWaterSurfaceY } from '../../shared/worldMap.js';
 import { DUNGEON_PORTALS } from '../../shared/regions/dungeons.js';
 import { ITEMS_BY_ID } from '../../shared/items.js';
 import { MAX_QUEST_POINTS, QUESTS_BY_ID, type QuestId } from '../../shared/quests.js';
@@ -149,11 +149,34 @@ function isPureWaterTile(
   x: number,
   z: number
 ): boolean {
-  if (x < 0 || z < 0 || x >= WORLD_SIZE || z >= WORLD_SIZE) return false;
-  const idx = getTileIndex(plane, x, z);
-  if (world.map.bridgeTiles && world.map.bridgeTiles[idx] !== 0) return false;
+  if (plane !== 0) return false;
+  if (x < 1 || z < 1 || x >= WORLD_SIZE - 1 || z >= WORLD_SIZE - 1) return false;
+  const idx = getTileIndex(0, x, z);
+  const bridges = world.map.bridgeTiles;
+  if (bridges) {
+    // Reject bridge tiles AND cardinally bridge-adjacent tiles (prevents ducks swimming onto bridge ramps or under decks!)
+    if (
+      bridges[idx] !== 0 ||
+      bridges[getTileIndex(0, x + 1, z)] !== 0 ||
+      bridges[getTileIndex(0, x - 1, z)] !== 0 ||
+      bridges[getTileIndex(0, x, z + 1)] !== 0 ||
+      bridges[getTileIndex(0, x, z - 1)] !== 0
+    ) {
+      return false;
+    }
+  }
   const flags = world.map.collision[idx];
-  return (flags & CollisionFlag.WATER) !== 0 && (flags & ~CollisionFlag.WATER) === 0;
+  if ((flags & CollisionFlag.WATER) === 0 || (flags & ~CollisionFlag.WATER) !== 0) {
+    return false;
+  }
+  // Require genuine open water depth (>= 0.18m below water surface) so ducks never clip dry embankments or shallow mud edges!
+  const waterY = getWaterSurfaceY(world.map, x + 0.5, z + 0.5);
+  const bedY = getTileHeight(world.map, 0, x + 0.5, z + 0.5);
+  return waterY - bedY >= 0.18;
+}
+
+function isDuckNpc(npc: ServerNpc): boolean {
+  return npc.archetype.typeId === 'duck' || npc.archetype.modelId === 'duck';
 }
 
 function canDuckSwimStep(
@@ -162,7 +185,7 @@ function canDuckSwimStep(
   sx: number,
   sz: number
 ): boolean {
-  if (npc.archetype.typeId !== 'duck' || npc.plane !== 0) return false;
+  if (!isDuckNpc(npc) || npc.plane !== 0) return false;
   const nx = npc.x + sx;
   const nz = npc.z + sz;
   if (!isPureWaterTile(world, npc.plane, nx, nz)) return false;
@@ -197,6 +220,11 @@ function stepNpcNaiveGreedy(
   avoidTargetOverlap = true
 ): boolean {
   const size = npc.archetype.size;
+  const aquaticDuck = isDuckNpc(npc);
+  const stepAllowed = (sx: number, sz: number): boolean =>
+    aquaticDuck
+      ? canDuckSwimStep(world, npc, sx, sz)
+      : world.canNpcStep(npc.plane, npc.x, npc.z, sx, sz, size);
 
   // If currently overlapping the target tile (1x1 or 2x2), step 1 cardinal tile OFF (W/E/S/N)
   if (avoidTargetOverlap && wouldNpcOverlapTile(npc.x, npc.z, size, targetX, targetZ)) {
@@ -206,7 +234,7 @@ function stepNpcNaiveGreedy(
       const nx = npc.x + cx;
       const nz = npc.z + cz;
       if (
-        world.canNpcStep(npc.plane, npc.x, npc.z, cx, cz, size) &&
+        stepAllowed(cx, cz) &&
         !wouldNpcOverlapTile(nx, nz, size, targetX, targetZ)
       ) {
         world.faceTile(npc, targetX, targetZ);
@@ -230,7 +258,7 @@ function stepNpcNaiveGreedy(
     if (avoidTargetOverlap && wouldNpcOverlapTile(nx, nz, size, targetX, targetZ)) {
       return false;
     }
-    return world.canNpcStep(npc.plane, npc.x, npc.z, sx, sz, size);
+    return stepAllowed(sx, sz);
   };
 
   // 1. Try diagonal first (skipped automatically if it would step onto target's tile!)
@@ -887,19 +915,16 @@ export function tickNpcs(world: WorldHost): void {
         dx = dir[0];
         dz = dir[1];
       }
-      const isWaterDuck =
-        npc.archetype.typeId === 'duck' &&
-        isPureWaterTile(world, npc.spawnPlane, npc.spawnX, npc.spawnZ);
+      const aquaticDuck = isDuckNpc(npc);
       const tryStep = (sx: number, sz: number): boolean => {
         const nx = npc.x + sx;
         const nz = npc.z + sz;
         if (
           Math.abs(nx - npc.spawnX) <= npc.archetype.wanderRadius &&
           Math.abs(nz - npc.spawnZ) <= npc.archetype.wanderRadius &&
-          (isWaterDuck
+          (aquaticDuck
             ? canDuckSwimStep(world, npc, sx, sz)
-            : world.canNpcStep(npc.plane, npc.x, npc.z, sx, sz, npc.archetype.size) ||
-              canDuckSwimStep(world, npc, sx, sz)) &&
+            : world.canNpcStep(npc.plane, npc.x, npc.z, sx, sz, npc.archetype.size)) &&
           !isFootprintOccupiedByPlayer(world, npc.plane, nx, nz, npc.archetype.size)
         ) {
           world.faceTile(npc, nx, nz);

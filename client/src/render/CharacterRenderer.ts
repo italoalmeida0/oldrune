@@ -62,7 +62,7 @@ const MAX_TIER1_SWAPS_PER_FRAME = 3;
 const MAX_TIER2_PLAYERS = 256;
 const MAX_TRACKED_PLAYERS = 256;
 const MAX_EQUIP_MAT_CACHE = 512;
-const MAX_BODY_MAT_CACHE = 512;
+const MAX_BODY_MAT_CACHE = 1024;
 const CROSSFADE_SEC = 0.12;
 const WALK_START_CROSSFADE_SEC = 0.06;
 const WEAPON_RESET_CROSSFADE_SEC = 0.1;
@@ -94,6 +94,41 @@ const LEGS_STYLE_MESHES: readonly (string | null)[] = [
   'legs_breeches', // 2: Renaissance breeches
   'legs_skirt', // 3: Knee-length pleated medieval skirt/kilt
 ];
+
+// Wave 20: 14 armature-skinned Wear_* sub-meshes built directly inside human_base.glb!
+const BODY_WEAR_MESH: Readonly<Record<string, string>> = {
+  armor_platebody: 'Wear_Platebody',
+  armor_chainbody: 'Wear_Chainbody',
+  armor_dhide: 'Wear_Dhide',
+  armor_leather_body: 'Wear_Dhide',
+  robe_top: 'Wear_RobeTop',
+  torso_vest: 'Wear_TorsoVest',
+  torso_shirt: 'Wear_TorsoShirt',
+  torso_jerkin: 'Wear_TorsoJerkin',
+};
+
+const LEGS_WEAR_MESH: Readonly<Record<string, string>> = {
+  armor_platelegs: 'Wear_Platelegs',
+  armor_leather_chaps: 'Wear_Platelegs',
+  robe_bottom: 'Wear_RobeBottom',
+  legs_skirt: 'Wear_LegsSkirt',
+  legs_flared: 'Wear_LegsFlared',
+  legs_breeches: 'Wear_LegsBreeches',
+};
+
+const FEET_WEAR_MESH: Readonly<Record<string, string>> = {
+  boots_fancy: 'Wear_BootsFancy',
+  boots_fighting: 'Wear_BootsFighting',
+};
+
+// Sleeveless torso garments keep bare skin Body_Arms visible (zero floating hands!)
+const SLEEVELESS_BODY_WEAR = new Set<string>(['Wear_TorsoVest']);
+
+// Knee-length skirts keep bare lower-leg Body_Legs visible below the hem
+const SHIN_EXPOSED_LEGS_WEAR = new Set<string>(['Wear_LegsSkirt']);
+
+// Vertex-colored Stronghold boots whose multi-color vertex paint must NOT be flat-tinted over
+const VERTEX_COLORED_WEAR = new Set<string>(['Wear_BootsFancy', 'Wear_BootsFighting']);
 
 function adjustHexLuminance(hex: string, scale: number, add: number): string {
   const clean = hex.startsWith('#') ? hex.slice(1) : hex;
@@ -275,7 +310,7 @@ function appearanceKey(a: PlayerAppearance): string {
 }
 
 function equipKey(eq: Partial<Record<EquipmentSlot, number>>, tempTool: string, tempToolTint = ''): string {
-  return `${eq.head ?? 0}:${eq.cape ?? 0}:${eq.neck ?? 0}:${eq.weapon ?? 0}:${eq.body ?? 0}:${eq.shield ?? 0}:${eq.legs ?? 0}:${eq.feet ?? 0}:${tempTool}:${tempToolTint}`;
+  return `${eq.head ?? 0}:${eq.cape ?? 0}:${eq.neck ?? 0}:${eq.weapon ?? 0}:${eq.body ?? 0}:${eq.shield ?? 0}:${eq.legs ?? 0}:${eq.hands ?? 0}:${eq.feet ?? 0}:${tempTool}:${tempToolTint}`;
 }
 
 const EQUIP_MESH_ALIASES: Record<string, string> = {
@@ -306,7 +341,7 @@ function isMetallicEquipment(metalTier: string, meshId?: string, itemId?: string
     resolved === 'shield_defender' ||
     resolved === 'shield_dfs' ||
     resolved === 'shield_obsidian' ||
-    resolved === 'helm_barrows' ||
+    (resolved === 'helm_barrows' && metalTier !== 'wood') ||
     resolved === 'amulet'
   ) {
     return true;
@@ -347,7 +382,8 @@ function isMetallicEquipment(metalTier: string, meshId?: string, itemId?: string
     metalTier === 'barrows' ||
     metalTier === 'bandos' ||
     metalTier === 'godsword' ||
-    metalTier === 'tzhaar';
+    metalTier === 'tzhaar' ||
+    metalTier === 'obsidian';
   return isMetalTier;
 }
 
@@ -400,6 +436,9 @@ interface Tier1RigInstance {
   bodyMeshes: Map<string, Mesh3D>;
   baseBodyMaterials: Map<string, Material3D>;
   opaqueBodyMaterials: Map<string, Material3D>;
+  wearMeshes: Map<string, Mesh3D>;
+  baseWearMaterials: Map<string, Material3D>;
+  opaqueWearMaterials: Map<string, Material3D>;
   attachedMeshes: Map<string, AttachedEquipEntry>;
   currentAnim: string;
   oneShotPlaying: boolean;
@@ -407,6 +446,7 @@ interface Tier1RigInstance {
   oneShotDuration: number;
   twoHandCarryBlend: number;
   capeBillowAngle: number;
+  capeClearanceExtra: boolean;
   lastAppearanceKey: string;
   lastEquipKey: string;
   spectatorGhostApplied: boolean;
@@ -951,19 +991,22 @@ export class CharacterRenderer {
 
     const bodyMeshes = new Map<string, Mesh3D>();
     const baseBodyMaterials = new Map<string, Material3D>();
+    const wearMeshes = new Map<string, Mesh3D>();
+    const baseWearMaterials = new Map<string, Material3D>();
     let modelRoot: Container3D;
     let model: Model3D | null = null;
     let fader: ClipCrossFader | null = null;
     let boneSockets: BoneSocketRig | null = null;
+    const initialShadows = includeBlobShadow && this.shadowsEnabled;
 
     if (human.source) {
-      // Auto-instanced BonePit Model3D with all 29 clips & 6 bone sockets!
+      // Auto-instanced BonePit Model3D with all clips, 6 bone sockets & 14 skinned Wear_* meshes!
       model = new Model3D({
         label: 'HumanBaseModel',
         source: human.source,
         autoUpdate: false,
-        castShadow: this.shadowsEnabled,
-        receiveShadow: this.shadowsEnabled,
+        castShadow: initialShadows,
+        receiveShadow: initialShadows,
         parent: container,
       });
       modelRoot = model;
@@ -972,10 +1015,18 @@ export class CharacterRenderer {
 
       model.traverse((node) => {
         const lbl = node.label;
-        if (node instanceof Mesh3D && lbl && lbl.startsWith('Body_')) {
+        if (!(node instanceof Mesh3D) || !lbl) return;
+        if (lbl.startsWith('Body_')) {
           bodyMeshes.set(lbl, node);
           if (node.material instanceof Material3D) {
             baseBodyMaterials.set(lbl, node.material);
+          }
+        } else if (lbl.startsWith('Wear_')) {
+          // Hidden by default -> 0 extra draw calls until equipped or selected in Makeover!
+          node.visible = false;
+          wearMeshes.set(lbl, node);
+          if (node.material instanceof Material3D) {
+            baseWearMaterials.set(lbl, node.material);
           }
         }
       });
@@ -998,16 +1049,16 @@ export class CharacterRenderer {
         label: 'Body_Torso',
         geometry: human.tier2BodyGeometry,
         material: torsoMat,
-        castShadow: this.shadowsEnabled,
-        receiveShadow: this.shadowsEnabled,
+        castShadow: initialShadows,
+        receiveShadow: initialShadows,
         parent: fbRoot,
       });
       new Mesh3D({
         label: 'Fallback_HeadSkin',
         geometry: human.tier2HeadSkinGeometry,
         material: skinMat,
-        castShadow: this.shadowsEnabled,
-        receiveShadow: this.shadowsEnabled,
+        castShadow: initialShadows,
+        receiveShadow: initialShadows,
         parent: fbRoot,
       });
       bodyMeshes.set('Body_Torso', torsoMesh);
@@ -1026,13 +1077,17 @@ export class CharacterRenderer {
       bodyMeshes,
       baseBodyMaterials,
       opaqueBodyMaterials: new Map(baseBodyMaterials),
+      wearMeshes,
+      baseWearMaterials,
+      opaqueWearMaterials: new Map(baseWearMaterials),
       attachedMeshes: new Map(),
       currentAnim: '',
       oneShotPlaying: false,
       oneShotRemaining: 0,
       oneShotDuration: 0.6,
       twoHandCarryBlend: 0,
-      capeBillowAngle: 0.08,
+      capeBillowAngle: 0.11,
+      capeClearanceExtra: false,
       lastAppearanceKey: '',
       lastEquipKey: '',
       spectatorGhostApplied: false,
@@ -1066,6 +1121,9 @@ export class CharacterRenderer {
     rig.baseBodyMaterials.clear();
     rig.opaqueBodyMaterials.clear();
     rig.bodyMeshes.clear();
+    rig.baseWearMaterials.clear();
+    rig.opaqueWearMaterials.clear();
+    rig.wearMeshes.clear();
 
     parent.removeChild(rig.container);
     // Destroy ONLY wrappers + Model3D skeletons/player; NEVER shared geometries or cached materials!
@@ -1083,7 +1141,8 @@ export class CharacterRenderer {
         rig.oneShotRemaining = 0;
         rig.oneShotDuration = 0.6;
         rig.twoHandCarryBlend = 0;
-        rig.capeBillowAngle = 0.08;
+        rig.capeBillowAngle = 0.11;
+        rig.capeClearanceExtra = false;
         rig.container.visible = true;
         return rig;
       }
@@ -1260,6 +1319,15 @@ export class CharacterRenderer {
     }
     for (const [partName, mesh] of rig.bodyMeshes) {
       const opaque = rig.opaqueBodyMaterials.get(partName) ?? rig.baseBodyMaterials.get(partName);
+      if (opaque) {
+        mesh.material = ghost ? this.getSpectatorGhostMaterial(opaque) : opaque;
+      }
+      mesh.castShadow = allowShadow;
+      mesh.receiveShadow = allowShadow;
+      mesh.invalidate();
+    }
+    for (const [wearName, mesh] of rig.wearMeshes) {
+      const opaque = rig.opaqueWearMaterials.get(wearName) ?? rig.baseWearMaterials.get(wearName);
       if (opaque) {
         mesh.material = ghost ? this.getSpectatorGhostMaterial(opaque) : opaque;
       }
@@ -1952,9 +2020,13 @@ export class CharacterRenderer {
     partName: string,
     baseMat: Material3D,
     hex: string,
-    metallic: boolean
+    metallic: boolean,
+    metalTier?: string,
+    preserveVertexColor = false
   ): Material3D {
-    const key = `${partName}:${hex}:${metallic ? 1 : 0}`;
+    const colorTag = preserveVertexColor ? 'VTX' : hex;
+    const tierTag = metalTier ?? '';
+    const key = `${partName}:${colorTag}:${metallic ? 1 : 0}:${tierTag}`;
     const cached = this.bodyMatCache.get(key);
     if (cached) return cached;
     if (this.bodyMatCache.size >= MAX_BODY_MAT_CACHE) {
@@ -1962,17 +2034,37 @@ export class CharacterRenderer {
       return baseMat;
     }
 
+    let pbrMetallic = metallic ? 0.62 : 0.0;
+    let pbrRoughness = metallic ? 0.34 : 0.84;
+    if (metalTier === 'granite') {
+      pbrMetallic = 0.0;
+      pbrRoughness = 0.88;
+    } else if (metalTier === 'tzhaar' || metalTier === 'obsidian') {
+      pbrMetallic = metallic ? 0.44 : 0.08;
+      pbrRoughness = metallic ? 0.34 : 0.78;
+    } else if (metalTier === 'bandos') {
+      pbrMetallic = metallic ? 0.56 : 0.0;
+      pbrRoughness = metallic ? 0.4 : 0.84;
+    } else if (metallic && metalTier === 'barrows') {
+      pbrMetallic = 0.54;
+      pbrRoughness = 0.44;
+    } else if (preserveVertexColor) {
+      pbrMetallic = metallic ? 0.58 : 0.0;
+      pbrRoughness = metallic ? 0.34 : 0.82;
+    }
+
     const mat = baseMat.clone({
-      baseColor: hexToRgbNumber(hex),
-      metallic: metallic ? 0.62 : 0.0,
-      roughness: metallic ? 0.34 : 0.84,
+      baseColor: preserveVertexColor ? 0xffffff : hexToRgbNumber(hex),
+      metallic: pbrMetallic,
+      roughness: pbrRoughness,
     });
     this.bodyMatCache.set(key, mat);
     return mat;
   }
 
   /**
-   * Apply Makeover appearance colors + hair/beard/torsoStyle/legsStyle + bone-attached equipment meshes to a Tier-1 rig.
+   * Apply Makeover appearance colors + armature-skinned Wear_* clothing/armor/boots +
+   * glove-tinted Body_Hands + bone-attached headgear/weapons/shields/capes/amulets to a Tier-1 rig.
    */
   private syncRigAppearanceAndEquipment(
     rig: Tier1RigInstance,
@@ -1992,71 +2084,198 @@ export class CharacterRenderer {
     if (!appChanged && !equipChanged && !ghostChanged) return;
 
     if (appChanged || equipChanged) {
-      // 1. Recolor Body_* makeover submeshes via shared bodyMatCache (maximizes BonePit auto-instancing!)
       const skinHex = SKIN_COLORS[app.skinColor] ?? SKIN_COLORS[2];
       const hairHex = HAIR_COLORS[app.hairColor] ?? HAIR_COLORS[0];
       const torsoHex = TORSO_COLORS[app.torsoColor] ?? TORSO_COLORS[0];
       const legsHex = LEGS_COLORS[app.legsColor] ?? LEGS_COLORS[0];
       const feetHex = FEET_COLORS[app.feetColor] ?? FEET_COLORS[0];
+      const tierColors = METAL_TIER_COLORS as Readonly<Record<string, string>>;
 
-      const setPartMaterial = (name: string, hex: string, metallic = false) => {
+      const setBodyPart = (
+        name: string,
+        hex: string,
+        metallic = false,
+        visible = true,
+        metalTier?: string
+      ) => {
         const m = rig.bodyMeshes.get(name);
+        if (!m) return;
+        m.visible = visible;
+        if (!visible) return;
         const baseMat = rig.baseBodyMaterials.get(name);
-        if (!m || !baseMat) return;
-        const opaque = this.getSharedBodyMaterial(name, baseMat, hex, metallic);
+        if (!baseMat) return;
+        const opaque = this.getSharedBodyMaterial(name, baseMat, hex, metallic, metalTier, false);
         rig.opaqueBodyMaterials.set(name, opaque);
         m.material = spectatorGhost ? this.getSpectatorGhostMaterial(opaque) : opaque;
       };
 
-      // If wearing Platebody/Chainbody/D'hide/Robe, tint underlying Body_Torso & Body_Arms so starter shirt NEVER bleeds out!
+      const setWearPart = (
+        wearName: string,
+        hex: string,
+        metallic: boolean,
+        metalTier?: string,
+        preserveVertexColor = false
+      ) => {
+        const m = rig.wearMeshes.get(wearName);
+        const baseMat = rig.baseWearMaterials.get(wearName);
+        if (!m || !baseMat) return;
+        const opaque = this.getSharedBodyMaterial(
+          wearName,
+          baseMat,
+          hex,
+          metallic,
+          metalTier,
+          preserveVertexColor
+        );
+        rig.opaqueWearMaterials.set(wearName, opaque);
+        m.material = spectatorGhost ? this.getSpectatorGhostMaterial(opaque) : opaque;
+        m.visible = true;
+      };
+
+      // Reset all 14 skinned Wear_* sub-meshes hidden first (0 extra draw calls for inactive garments!)
+      for (const wearMesh of rig.wearMeshes.values()) {
+        wearMesh.visible = false;
+      }
+
+      // 1a. Torso & Arms: resolve equipped body armor/robes OR Makeover torsoStyle via skinned Wear_*!
       const bodyItem = equip.body ? getItemByNumericId(equip.body) : undefined;
       const bodyMeshId = resolveEquipMeshId(bodyItem?.equipMeshId);
-      const hasEquippedBody = Boolean(bodyItem && bodyMeshId);
-      const isArmoredBody = Boolean(
-        bodyMeshId === 'armor_platebody' || bodyMeshId === 'armor_chainbody' || bodyMeshId === 'armor_dhide'
-      );
-      const isRobeBody = Boolean(bodyMeshId === 'robe_top');
-      const bodyTint =
-        isArmoredBody || isRobeBody
-          ? (bodyItem?.colorHex ?? (bodyItem ? METAL_TIER_COLORS[bodyItem.metalTier] : undefined) ?? torsoHex)
-          : torsoHex;
-      const bodyMetal =
-        isArmoredBody &&
-        bodyItem !== undefined &&
-        isMetallicEquipment(bodyItem.metalTier, bodyMeshId, bodyItem.id);
-
-      // Distinct arm styling per Makeover torsoStyle when unarmored:
-      // 0=Tunic (matching torso), 1=Vest (bare skin arms!), 2=Shirt (lighter sleeves), 3=Jerkin (darkened leather sleeves)
       const torsoStyleIdx = Math.max(0, Math.min(TORSO_STYLE_MESHES.length - 1, app.torsoStyle | 0));
-      let armsTint = bodyTint;
-      if (!hasEquippedBody) {
-        if (torsoStyleIdx === 1) {
-          armsTint = skinHex;
-        } else if (torsoStyleIdx === 2) {
-          armsTint = adjustHexLuminance(torsoHex, 1.24, 24);
-        } else if (torsoStyleIdx === 3) {
-          armsTint = adjustHexLuminance(torsoHex, 0.68, -8);
+      const torsoStyleMesh = TORSO_STYLE_MESHES[torsoStyleIdx];
+
+      const targetBodyMeshId = bodyItem ? (bodyMeshId ?? null) : torsoStyleMesh;
+      const bodyTint = bodyItem
+        ? (bodyItem.colorHex ?? tierColors[bodyItem.metalTier] ?? torsoHex)
+        : torsoHex;
+      const bodyMetal = bodyItem ? isMetallicEquipment(bodyItem.metalTier, bodyMeshId, bodyItem.id) : false;
+      const bodyMetalTier = bodyItem?.metalTier;
+
+      const activeBodyWear = targetBodyMeshId ? BODY_WEAR_MESH[targetBodyMeshId] : undefined;
+      const hasSkinnedBodyWear = Boolean(activeBodyWear && rig.wearMeshes.has(activeBodyWear));
+
+      if (hasSkinnedBodyWear && activeBodyWear) {
+        setWearPart(activeBodyWear, bodyTint, bodyMetal, bodyMetalTier, false);
+        setBodyPart('Body_Torso', bodyTint, bodyMetal, false, bodyMetalTier);
+        if (SLEEVELESS_BODY_WEAR.has(activeBodyWear)) {
+          setBodyPart('Body_Arms', skinHex, false, true);
+        } else {
+          setBodyPart('Body_Arms', bodyTint, bodyMetal, false, bodyMetalTier);
+        }
+        this.clearSlotAttachment(rig, 'body');
+        this.clearSlotAttachment(rig, 'torsoStyle');
+      } else {
+        // Bare Tunic (torsoStyle === 0), untagged body item, or transitional fallback GLB without Wear_*
+        setBodyPart('Body_Torso', bodyTint, bodyMetal, true, bodyMetalTier);
+        let armsTint = bodyTint;
+        if (!bodyItem) {
+          if (torsoStyleIdx === 1) {
+            armsTint = skinHex;
+          } else if (torsoStyleIdx === 2) {
+            armsTint = adjustHexLuminance(torsoHex, 1.24, 24);
+          } else if (torsoStyleIdx === 3) {
+            armsTint = adjustHexLuminance(torsoHex, 0.68, -8);
+          }
+        }
+        setBodyPart('Body_Arms', armsTint, bodyItem ? bodyMetal : false, true, bodyMetalTier);
+
+        if (bodyItem && bodyMeshId && this.getResolvedEquipAsset(bodyMeshId)) {
+          this.setSlotAttachment(rig, 'body', bodyMeshId, bodyTint, bodyMetal, bodyMetalTier, bodyItem.id);
+          this.clearSlotAttachment(rig, 'torsoStyle');
+        } else if (!bodyItem && torsoStyleMesh && this.assets.isEquipmentLoaded() && this.getResolvedEquipAsset(torsoStyleMesh)) {
+          this.setSlotAttachment(rig, 'torsoStyle', torsoStyleMesh, torsoHex, false, undefined, undefined, 'Chest');
+          this.clearSlotAttachment(rig, 'body');
+        } else {
+          this.clearSlotAttachment(rig, 'body');
+          this.clearSlotAttachment(rig, 'torsoStyle');
         }
       }
 
+      // 1b. Legs: resolve equipped platelegs/plateskirts/robes/chaps OR Makeover legsStyle via skinned Wear_*!
       const legsItem = equip.legs ? getItemByNumericId(equip.legs) : undefined;
       const legsMeshId = resolveEquipMeshId(legsItem?.equipMeshId);
-      const hasEquippedLegs = Boolean(legsItem && legsMeshId);
+      const legsStyleIdx = Math.max(0, Math.min(LEGS_STYLE_MESHES.length - 1, app.legsStyle | 0));
+      const legsStyleMesh = LEGS_STYLE_MESHES[legsStyleIdx];
 
+      const targetLegsMeshId = legsItem ? (legsMeshId ?? null) : legsStyleMesh;
+      const legsTint = legsItem
+        ? (legsItem.colorHex ?? tierColors[legsItem.metalTier] ?? legsHex)
+        : legsHex;
+      const legsMetal = legsItem ? isMetallicEquipment(legsItem.metalTier, legsMeshId, legsItem.id) : false;
+      const legsMetalTier = legsItem?.metalTier;
+
+      const activeLegsWear = targetLegsMeshId ? LEGS_WEAR_MESH[targetLegsMeshId] : undefined;
+      const hasSkinnedLegsWear = Boolean(activeLegsWear && rig.wearMeshes.has(activeLegsWear));
+
+      if (hasSkinnedLegsWear && activeLegsWear) {
+        setWearPart(activeLegsWear, legsTint, legsMetal, legsMetalTier, false);
+        if (SHIN_EXPOSED_LEGS_WEAR.has(activeLegsWear)) {
+          // Knee-length skirt/plateskirt leaves shins visible between hem and boots
+          setBodyPart('Body_Legs', skinHex, false, true);
+        } else {
+          setBodyPart('Body_Legs', legsTint, legsMetal, false, legsMetalTier);
+        }
+        this.clearSlotAttachment(rig, 'legs');
+        this.clearSlotAttachment(rig, 'legsStyle');
+      } else {
+        setBodyPart('Body_Legs', legsTint, legsMetal, true, legsMetalTier);
+        if (legsItem && legsMeshId && this.getResolvedEquipAsset(legsMeshId)) {
+          this.setSlotAttachment(rig, 'legs', legsMeshId, legsTint, legsMetal, legsMetalTier, legsItem.id);
+          this.clearSlotAttachment(rig, 'legsStyle');
+        } else if (!legsItem && legsStyleMesh && this.assets.isEquipmentLoaded() && this.getResolvedEquipAsset(legsStyleMesh)) {
+          this.setSlotAttachment(rig, 'legsStyle', legsStyleMesh, legsHex, false, undefined, undefined, 'Pelvis');
+          this.clearSlotAttachment(rig, 'legs');
+        } else {
+          this.clearSlotAttachment(rig, 'legs');
+          this.clearSlotAttachment(rig, 'legsStyle');
+        }
+      }
+
+      // 1c. Boots: Stronghold Fancy/Fighting boots via skinned Wear_* (preserving vertex colors!); all other boots tint Body_Boots!
       const feetItem = equip.feet ? getItemByNumericId(equip.feet) : undefined;
       const feetMeshId = resolveEquipMeshId(feetItem?.equipMeshId);
       const bootTint = feetItem
-        ? (feetItem.colorHex ?? METAL_TIER_COLORS[feetItem.metalTier] ?? feetHex)
+        ? (feetItem.colorHex ?? tierColors[feetItem.metalTier] ?? feetHex)
         : feetHex;
       const bootMetal = feetItem ? isMetallicEquipment(feetItem.metalTier, feetMeshId, feetItem.id) : false;
+      const bootMetalTier = feetItem?.metalTier;
 
-      setPartMaterial('Body_Skin', skinHex, false);
-      setPartMaterial('Body_Hands', skinHex, false);
-      setPartMaterial('Body_Torso', bodyTint, bodyMetal);
-      setPartMaterial('Body_Arms', armsTint, hasEquippedBody ? bodyMetal : false);
-      setPartMaterial('Body_Legs', legsHex, false);
-      setPartMaterial('Body_Boots', bootTint, bootMetal);
-      setPartMaterial('Body_Hair', hairHex, false);
+      const activeFeetWear = feetMeshId ? FEET_WEAR_MESH[feetMeshId] : undefined;
+      const hasSkinnedFeetWear = Boolean(activeFeetWear && rig.wearMeshes.has(activeFeetWear));
+
+      if (hasSkinnedFeetWear && activeFeetWear) {
+        const preserveVtx = VERTEX_COLORED_WEAR.has(activeFeetWear);
+        setWearPart(activeFeetWear, bootTint, bootMetal, bootMetalTier, preserveVtx);
+        setBodyPart('Body_Boots', bootTint, bootMetal, false, bootMetalTier);
+        this.clearSlotAttachment(rig, 'feet');
+      } else {
+        setBodyPart('Body_Boots', bootTint, bootMetal, true, bootMetalTier);
+        if (feetItem && feetMeshId && this.assets.getEquipmentMesh(feetMeshId)) {
+          this.setSlotAttachment(rig, 'feet', feetMeshId, bootTint, bootMetal, bootMetalTier, feetItem.id);
+        } else {
+          this.clearSlotAttachment(rig, 'feet');
+        }
+      }
+
+      // 1d. Hands: tint skinned Body_Hands with equipped gloves/vambraces (reverting to bare skinHex when unequipped!)
+      const handsItem = equip.hands ? getItemByNumericId(equip.hands) : undefined;
+      const handsMeshId = resolveEquipMeshId(handsItem?.equipMeshId);
+      const handsTint = handsItem
+        ? (handsItem.colorHex ?? tierColors[handsItem.metalTier] ?? skinHex)
+        : skinHex;
+      const handsMetal = handsItem ? isMetallicEquipment(handsItem.metalTier, handsMeshId, handsItem.id) : false;
+      setBodyPart('Body_Hands', handsTint, handsMetal, true, handsItem?.metalTier);
+      this.clearSlotAttachment(rig, 'hands');
+
+      // 1e. Skin & Base Hair
+      setBodyPart('Body_Skin', skinHex, false, true);
+      setBodyPart('Body_Hair', hairHex, false, true);
+
+      // Track extra cape backward clearance when wearing armored platebody, pleated skirt, or robe bottom
+      rig.capeClearanceExtra = Boolean(
+        activeBodyWear === 'Wear_Platebody' ||
+          activeLegsWear === 'Wear_LegsSkirt' ||
+          activeLegsWear === 'Wear_RobeBottom'
+      );
 
       // Distinct graceful female silhouette proportions (synced with applyTier1ProceduralPolish!)
       if (app.gender === 1) {
@@ -2065,7 +2284,7 @@ export class CharacterRenderer {
         rig.modelRoot.scale.set(1, 1, 1);
       }
 
-      // 2. Resolve equipped headgear / armor / weapons / shields / cape
+      // 2. Resolve equipped headgear / hair / beard / cape / amulet / weapon / shield
       const headItem = equip.head ? getItemByNumericId(equip.head) : undefined;
       const headMeshId = resolveEquipMeshId(headItem?.equipMeshId);
       const hidesHair = Boolean(
@@ -2119,23 +2338,6 @@ export class CharacterRenderer {
         this.clearSlotAttachment(rig, 'beard');
       }
 
-      // Makeover Torso Style overlay (0=Tunic clears overlay; 1=torso_vest, 2=torso_shirt, 3=torso_jerkin on Chest!)
-      const torsoStyleMesh = !hasEquippedBody ? TORSO_STYLE_MESHES[torsoStyleIdx] : null;
-      if (torsoStyleMesh && this.assets.isEquipmentLoaded() && this.getResolvedEquipAsset(torsoStyleMesh)) {
-        this.setSlotAttachment(rig, 'torsoStyle', torsoStyleMesh, torsoHex, false, undefined, undefined, 'Chest');
-      } else {
-        this.clearSlotAttachment(rig, 'torsoStyle');
-      }
-
-      // Makeover Legs Style overlay (0=Trousers clears overlay; 1=legs_flared, 2=legs_breeches, 3=legs_skirt on Pelvis!)
-      const legsStyleIdx = Math.max(0, Math.min(LEGS_STYLE_MESHES.length - 1, app.legsStyle | 0));
-      const legsStyleMesh = !hasEquippedLegs ? LEGS_STYLE_MESHES[legsStyleIdx] : null;
-      if (legsStyleMesh && this.assets.isEquipmentLoaded() && this.getResolvedEquipAsset(legsStyleMesh)) {
-        this.setSlotAttachment(rig, 'legsStyle', legsStyleMesh, legsHex, false, undefined, undefined, 'Pelvis');
-      } else {
-        this.clearSlotAttachment(rig, 'legsStyle');
-      }
-
       const validTempTool = tempToolVisual && this.getResolvedEquipAsset(tempToolVisual.meshId) ? tempToolVisual : null;
       const weaponItemObj = equip.weapon ? getItemByNumericId(equip.weapon) : undefined;
       const equippedWeaponMeshId = resolveEquipMeshId(weaponItemObj?.equipMeshId);
@@ -2143,9 +2345,15 @@ export class CharacterRenderer {
         validTempTool !== null &&
         (!equippedWeaponMeshId || !this.matchesSkillingTool(equippedWeaponMeshId, tempTool));
 
-      // Equipment slots (all 66+ equipment_pack.glb meshes + procedural 3D Spade; temp skilling tools hide Weapon_R & Shield_L!)
+      // Rigid bone-socket equipment slots (head, cape, neck, weapon, shield; body/legs/hands/feet are skinned above!)
+      let handledNeckInLoop = false;
       for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
         const slot = VISIBLE_EQUIP_SLOTS[s];
+        if (slot === 'body' || slot === 'legs' || slot === 'hands' || slot === 'feet') {
+          continue;
+        }
+        if (slot === 'neck') handledNeckInLoop = true;
+
         const numId = equip[slot];
 
         // During skilling (dig_spade, mine, woodcut, fish, smith, fletch_craft):
@@ -2177,7 +2385,7 @@ export class CharacterRenderer {
           const leftClawId = this.getResolvedEquipAsset('wpn_dragon_claws_l')
             ? 'wpn_dragon_claws_l'
             : 'wpn_dragon_claws';
-          const tintHex = weaponItemObj.colorHex ?? METAL_TIER_COLORS[weaponItemObj.metalTier] ?? '#8C1D1D';
+          const tintHex = weaponItemObj.colorHex ?? tierColors[weaponItemObj.metalTier] ?? '#8C1D1D';
           const leftMesh = this.setSlotAttachment(
             rig,
             'shield',
@@ -2205,7 +2413,7 @@ export class CharacterRenderer {
           this.clearSlotAttachment(rig, slot);
           continue;
         }
-        const tintHex = item.colorHex ?? METAL_TIER_COLORS[item.metalTier] ?? '#FFFFFF';
+        const tintHex = item.colorHex ?? tierColors[item.metalTier] ?? '#FFFFFF';
         const isMetallicGear = isMetallicEquipment(item.metalTier, meshId, item.id);
         const attached = this.setSlotAttachment(rig, slot, meshId, tintHex, isMetallicGear, item.metalTier, item.id);
         if (attached && slot === 'weapon') {
@@ -2213,35 +2421,24 @@ export class CharacterRenderer {
         }
       }
 
-      // Optional neck (amulets) & feet (boots_fancy / boots_fighting) bone-socket meshes when present in GLB
-      const neckItem = equip.neck ? getItemByNumericId(equip.neck) : undefined;
-      const neckMeshId = resolveEquipMeshId(neckItem?.equipMeshId);
-      if (neckItem && neckMeshId && this.assets.getEquipmentMesh(neckMeshId)) {
-        const tintHex = neckItem.colorHex ?? METAL_TIER_COLORS[neckItem.metalTier] ?? '#FFFFFF';
-        this.setSlotAttachment(
-          rig,
-          'neck',
-          neckMeshId,
-          tintHex,
-          isMetallicEquipment(neckItem.metalTier, neckMeshId, neckItem.id),
-          neckItem.metalTier
-        );
-      } else {
-        this.clearSlotAttachment(rig, 'neck');
-      }
-
-      if (feetItem && feetMeshId && this.assets.getEquipmentMesh(feetMeshId)) {
-        const tintHex = feetItem.colorHex ?? METAL_TIER_COLORS[feetItem.metalTier] ?? '#FFFFFF';
-        this.setSlotAttachment(
-          rig,
-          'feet',
-          feetMeshId,
-          tintHex,
-          isMetallicEquipment(feetItem.metalTier, feetMeshId, feetItem.id),
-          feetItem.metalTier
-        );
-      } else {
-        this.clearSlotAttachment(rig, 'feet');
+      // Backwards-compatible neck (amulet) attachment if VISIBLE_EQUIP_SLOTS has not yet added 'neck'
+      if (!handledNeckInLoop) {
+        const neckItem = equip.neck ? getItemByNumericId(equip.neck) : undefined;
+        const neckMeshId = resolveEquipMeshId(neckItem?.equipMeshId);
+        if (neckItem && neckMeshId && this.assets.getEquipmentMesh(neckMeshId)) {
+          const tintHex = neckItem.colorHex ?? tierColors[neckItem.metalTier] ?? '#FFFFFF';
+          this.setSlotAttachment(
+            rig,
+            'neck',
+            neckMeshId,
+            tintHex,
+            isMetallicEquipment(neckItem.metalTier, neckMeshId, neckItem.id),
+            neckItem.metalTier,
+            neckItem.id
+          );
+        } else {
+          this.clearSlotAttachment(rig, 'neck');
+        }
       }
 
       rig.lastAppearanceKey = aKey;
@@ -2669,21 +2866,30 @@ export class CharacterRenderer {
       }
     }
 
-    // 5. Flowing Cape Billow (runs smoothly backward behind legs + gentle idle wind flutter!)
+    // 5. Flowing Cape Billow (capes are sculpted flush at shoulder clasp & sweeping clear behind armor/skirts!)
     const capeEntry = rig.attachedMeshes.get('cape');
     if (capeEntry) {
+      const isActionClip =
+        !isDead &&
+        !tr.isMoving &&
+        (isSkillingRig || rig.currentAnim.startsWith('emote_') || isAttacking);
+      const minClearAngle = rig.capeClearanceExtra ? 0.11 : 0.07;
       const targetAngle = isDead
         ? 0
         : tr.isMoving
           ? tr.ran
-            ? 0.44 + Math.sin(elapsedSec * 12 + tr.state.id) * 0.07
-            : 0.18 + Math.sin(elapsedSec * 7 + tr.state.id) * 0.04
-          : 0.08 + Math.sin(elapsedSec * 2.8 + tr.state.id) * 0.045;
+            ? 0.42 + Math.sin(elapsedSec * 12 + tr.state.id) * 0.06
+            : 0.2 + Math.sin(elapsedSec * 7 + tr.state.id) * 0.04
+          : isActionClip
+            ? minClearAngle + 0.04 + Math.sin(elapsedSec * 4.5 + tr.state.id) * 0.03
+            : minClearAngle + Math.sin(elapsedSec * 2.8 + tr.state.id) * 0.03;
       rig.capeBillowAngle += (targetAngle - rig.capeBillowAngle) * (1 - Math.exp(-10 * clampedDt));
+      const safeAngle = isDead ? 0 : Math.max(0.06, rig.capeBillowAngle);
+      capeEntry.mesh.position.set(0, 0, 0);
       capeEntry.mesh.rotation.set(
-        rig.capeBillowAngle,
+        safeAngle,
         0,
-        isDead ? 0 : Math.sin(elapsedSec * 3.6 + tr.state.id) * (tr.isMoving ? 0.06 : 0.025)
+        isDead ? 0 : Math.sin(elapsedSec * 3.6 + tr.state.id) * (tr.isMoving ? 0.05 : 0.022)
       );
     }
   }

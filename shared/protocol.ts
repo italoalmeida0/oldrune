@@ -174,7 +174,7 @@ export function isBinaryTickFrame(buf: ArrayBuffer | Uint8Array): boolean {
 export function encodeTickBinary(frame: TickFrame): Uint8Array {
   const estimatedBytes =
     64 +
-    frame.players.length * 72 +
+    frame.players.length * 80 +
     frame.npcs.length * 22 +
     frame.groundItems.length * 18 +
     frame.objectDeltas.length * 10 +
@@ -281,7 +281,7 @@ export function encodeTickBinary(frame: TickFrame): Uint8Array {
       const slot = VISIBLE_EQUIP_SLOTS[s];
       if ((p.visibleEquip[slot] ?? 0) > 0) equipMask |= 1 << s;
     }
-    view.setUint8(off, equipMask); off += 1;
+    view.setUint16(off, equipMask & 0xffff, true); off += 2;
     for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
       if (equipMask & (1 << s)) {
         const slot = VISIBLE_EQUIP_SLOTS[s];
@@ -494,7 +494,7 @@ export function decodeTickBinary(input: ArrayBuffer | Uint8Array): TickFrame {
       maxHp = view.getUint8(off); off += 1;
     }
 
-    const equipMask = view.getUint8(off); off += 1;
+    const equipMask = view.getUint16(off, true); off += 2;
     const visibleEquip: PlayerPublicState['visibleEquip'] = {};
     for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
       if (equipMask & (1 << s)) {
@@ -1432,14 +1432,14 @@ export function encodeSinglePlayerMetaSlab(entry: PlayerMetaEntry): Uint8Array {
       equipCount++;
     }
   }
-  const totalBytes = 12 + equipCount * 2 + nLen;
+  const totalBytes = 13 + equipCount * 2 + nLen;
   const slab = new Uint8Array(totalBytes);
   const view = new DataView(slab.buffer);
   let off = 0;
   view.setUint32(off, entry.id >>> 0, true); off += 4;
   view.setUint16(off, entry.metaVersion & 0xffff, true); off += 2;
   view.setUint32(off, packAppearance(entry.appearance), true); off += 4;
-  view.setUint8(off, equipMask); off += 1;
+  view.setUint16(off, equipMask & 0xffff, true); off += 2;
   for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
     if (equipMask & (1 << s)) {
       const slot = VISIBLE_EQUIP_SLOTS[s];
@@ -1498,7 +1498,7 @@ export function decodePlayerMetaBinary(input: ArrayBuffer | Uint8Array): PlayerM
     const id = view.getUint32(off, true); off += 4;
     const metaVersion = view.getUint16(off, true); off += 2;
     const appearance = unpackAppearance(view.getUint32(off, true)); off += 4;
-    const equipMask = view.getUint8(off); off += 1;
+    const equipMask = view.getUint16(off, true); off += 2;
     const visibleEquip: Partial<Record<EquipmentSlot, number>> = {};
     for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
       if (equipMask & (1 << s)) {

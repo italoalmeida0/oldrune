@@ -306,122 +306,122 @@ function buildGravestoneMonumentGeometries(): {
   auraGeo: Geometry3D;
   wispsGeo: Geometry3D;
 } {
-  // 1. Sculpted OSRS/HDOS Medieval Gravestone: two-tier stepped cobblestone plinth + arched headstone + Celtic cross & skull crest!
+  // 1. Compact Authentic OSRS Medieval Gravestone (~0.58x knee-to-waist proportions: ~0.54m x 0.36m plinth, ~0.845m tall!)
   const stoneParts: RawMeshBuffers[] = [
-    // Lower weathered stone plinth with mossy footing tint
+    // Lower weathered stone plinth with mossy footing tint (y = 0.000..0.085)
     createPrimitiveBuffers('cube', {
-      width: 0.92,
-      height: 0.14,
-      depth: 0.62,
-      ty: 0.07,
+      width: 0.54,
+      height: 0.085,
+      depth: 0.36,
+      ty: 0.0425,
       hex: '#4A5252',
       topLift: 0.08,
       bottomDarken: 0.2,
     }),
-    // Upper stepped plinth
+    // Upper stepped plinth (y = 0.085..0.160)
     createPrimitiveBuffers('cube', {
-      width: 0.74,
-      height: 0.12,
-      depth: 0.46,
-      ty: 0.2,
+      width: 0.44,
+      height: 0.075,
+      depth: 0.27,
+      ty: 0.1225,
       hex: '#5D646D',
       topLift: 0.1,
       bottomDarken: 0.16,
     }),
-    // Main carved headstone slab (slight weathered lean for authentic graveyard silhouette!)
+    // Main carved headstone slab (y = 0.160..0.660, subtle weathered graveyard lean)
     createPrimitiveBuffers('cube', {
-      width: 0.58,
-      height: 0.9,
-      depth: 0.18,
-      ty: 0.71,
-      rz: 0.025,
+      width: 0.35,
+      height: 0.5,
+      depth: 0.115,
+      ty: 0.41,
+      rz: 0.024,
       hex: '#6E7680',
       topLift: 0.14,
       bottomDarken: 0.16,
     }),
-    // Gothic arched crown (2 beveled shoulder stones + pointed finial cap)
+    // Gothic arched crown (beveled shoulder + pointed finial cap, peak ~0.845m)
     createPrimitiveBuffers('cube', {
-      width: 0.44,
-      height: 0.18,
-      depth: 0.175,
-      ty: 1.2,
-      rz: 0.025,
+      width: 0.26,
+      height: 0.1,
+      depth: 0.11,
+      ty: 0.69,
+      rz: 0.024,
       hex: '#78808A',
       topLift: 0.14,
       bottomDarken: 0.12,
     }),
     createPrimitiveBuffers('cone', {
-      radius: 0.18,
-      height: 0.22,
+      radius: 0.105,
+      height: 0.12,
       radialSegments: 4,
-      ty: 1.36,
+      ty: 0.785,
       ry: Math.PI * 0.25,
-      rz: 0.025,
+      rz: 0.024,
       hex: '#828B96',
     }),
     // Side carved pilasters framing the tablet
     createPrimitiveBuffers('cube', {
-      width: 0.08,
-      height: 0.86,
-      depth: 0.21,
-      tx: -0.29,
-      ty: 0.69,
-      rz: 0.025,
+      width: 0.048,
+      height: 0.48,
+      depth: 0.132,
+      tx: -0.175,
+      ty: 0.4,
+      rz: 0.024,
       hex: '#596068',
     }),
     createPrimitiveBuffers('cube', {
-      width: 0.08,
-      height: 0.86,
-      depth: 0.21,
-      tx: 0.29,
-      ty: 0.69,
-      rz: 0.025,
+      width: 0.048,
+      height: 0.48,
+      depth: 0.132,
+      tx: 0.175,
+      ty: 0.4,
+      rz: 0.024,
       hex: '#596068',
     }),
     // Embossed Celtic Cross + Skull Crest relief on BOTH front (+Z) and back (-Z) faces
     createPrimitiveBuffers('cube', {
-      width: 0.09,
-      height: 0.46,
-      depth: 0.225,
-      ty: 0.86,
-      rz: 0.025,
+      width: 0.054,
+      height: 0.27,
+      depth: 0.142,
+      ty: 0.5,
+      rz: 0.024,
       hex: '#9BA4AE',
     }),
     createPrimitiveBuffers('cube', {
-      width: 0.34,
-      height: 0.085,
-      depth: 0.225,
-      ty: 0.96,
-      rz: 0.025,
+      width: 0.2,
+      height: 0.052,
+      depth: 0.142,
+      ty: 0.56,
+      rz: 0.024,
       hex: '#9BA4AE',
     }),
     // Central carved skull medallion
     createPrimitiveBuffers('icosahedron', {
-      radius: 0.082,
+      radius: 0.048,
       detail: 0,
-      ty: 0.96,
-      tz: 0.115,
+      ty: 0.56,
+      tz: 0.072,
       hex: '#B4BCC6',
     }),
     createPrimitiveBuffers('icosahedron', {
-      radius: 0.082,
+      radius: 0.048,
       detail: 0,
-      ty: 0.96,
-      tz: -0.115,
+      ty: 0.56,
+      tz: -0.072,
       hex: '#B4BCC6',
     }),
     // Decorative mossy stone corner block at plinth
     createPrimitiveBuffers('icosahedron', {
-      radius: 0.11,
+      radius: 0.065,
       detail: 0,
-      tx: -0.34,
-      ty: 0.18,
-      tz: 0.22,
+      tx: -0.2,
+      ty: 0.105,
+      tz: 0.13,
       hex: '#465A48',
     }),
   ];
 
-  // 2. Luminous cyan/gold base rune ring + ethereal upward aura cone (1 DC!)
+  // 2. Compact luminous cyan/gold base rune ring (~0.38m radius) + subtle ethereal aura cone (~0.62m) (1 DC!)
   const auraPos: number[] = [];
   const auraNorm: number[] = [];
   const auraUv: number[] = [];
@@ -451,7 +451,7 @@ function buildGravestoneMonumentGeometries(): {
     aBase += 3;
   };
 
-  // Outer golden-cyan ground halo ring around plinth
+  // Compact golden-cyan ground halo ring hugging plinth (~0.32m..0.41m)
   const ringSegs = 20;
   for (let i = 0; i < ringSegs; i++) {
     const a0 = (i / ringSegs) * Math.PI * 2;
@@ -460,25 +460,25 @@ function buildGravestoneMonumentGeometries(): {
     const c1 = Math.cos(a1), s1 = Math.sin(a1);
     const rgb = i % 2 === 0 ? cyanRgb : goldRgb;
     pushAuraTri(
-      [c0 * 0.54, 0.06, s0 * 0.54, 0.82],
-      [c1 * 0.68, 0.06, s1 * 0.68, 0.38],
-      [c1 * 0.54, 0.06, s1 * 0.54, 0.82],
+      [c0 * 0.32, 0.045, s0 * 0.32, 0.78],
+      [c1 * 0.41, 0.045, s1 * 0.41, 0.32],
+      [c1 * 0.32, 0.045, s1 * 0.32, 0.78],
       rgb
     );
     pushAuraTri(
-      [c0 * 0.54, 0.06, s0 * 0.54, 0.82],
-      [c0 * 0.68, 0.06, s0 * 0.68, 0.38],
-      [c1 * 0.68, 0.06, s1 * 0.68, 0.38],
+      [c0 * 0.32, 0.045, s0 * 0.32, 0.78],
+      [c0 * 0.41, 0.045, s0 * 0.41, 0.32],
+      [c1 * 0.41, 0.045, s1 * 0.41, 0.32],
       rgb
     );
   }
 
-  // Subtle translucent upward soul mist column (y = 0.14..2.35)
+  // Subtle compact upward soul mist cone (~0.62m height: y = 0.08..0.68)
   const colSegs = 12;
   const colLevels: readonly [number, number, number][] = [
-    [0.14, 0.46, 0.28],
-    [1.15, 0.32, 0.16],
-    [2.35, 0.14, 0.0],
+    [0.08, 0.28, 0.22],
+    [0.38, 0.19, 0.12],
+    [0.68, 0.09, 0.0],
   ];
   for (let l = 0; l < colLevels.length - 1; l++) {
     const [y0, r0, al0] = colLevels[l];
@@ -503,17 +503,17 @@ function buildGravestoneMonumentGeometries(): {
     }
   }
 
-  // 3. Orbiting ring of 6 ethereal cyan/gold spirit motes (1 DC!)
+  // 3. Delicate orbiting ring of 6 ethereal cyan/gold spirit motes (y = 0.22..0.76 + +-0.07 bob => 0.15..0.83m, 1 DC!)
   const wispParts: RawMeshBuffers[] = [];
   for (let i = 0; i < 6; i++) {
     const ang = (i / 6) * Math.PI * 2;
-    const rad = 0.44 + (i % 2) * 0.14;
+    const rad = 0.27 + (i % 2) * 0.08;
     wispParts.push(
       createPrimitiveBuffers('icosahedron', {
-        radius: i % 2 === 0 ? 0.055 : 0.044,
+        radius: i % 2 === 0 ? 0.032 : 0.025,
         detail: 0,
         tx: Math.cos(ang) * rad,
-        ty: 0.48 + (i % 3) * 0.38,
+        ty: 0.24 + (i % 3) * 0.24,
         tz: Math.sin(ang) * rad,
         hex: i % 2 === 0 ? '#68F4FF' : '#FFE066',
       })
@@ -2174,7 +2174,7 @@ export class VfxRenderer {
     }
     if (this.gravestoneWispsMesh) {
       this.gravestoneWispsMesh.rotation.y = elapsedSec * 1.15;
-      this.gravestoneWispsMesh.position.y = Math.sin(elapsedSec * 2.4) * 0.12;
+      this.gravestoneWispsMesh.position.y = Math.sin(elapsedSec * 2.4) * 0.07;
     }
   }
 

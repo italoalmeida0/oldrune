@@ -784,10 +784,13 @@ export type EquipmentSlot = (typeof EQUIPMENT_SLOTS)[number];
 export const VISIBLE_EQUIP_SLOTS: readonly EquipmentSlot[] = [
   'head',
   'cape',
+  'neck',
   'weapon',
   'body',
   'shield',
   'legs',
+  'hands',
+  'feet',
 ] as const;
 
 export type MetalTier =

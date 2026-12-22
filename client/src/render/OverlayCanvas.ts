@@ -383,21 +383,37 @@ export class OverlayCanvas {
     if (mId === 'tztok_jad') return 3.35 * scale;
     if (mId === 'general_graardor') return 3.18 * scale;
     if (mId === 'king_black_dragon') return 2.85 * scale;
-    if (mId === 'elvarg_dragon' || mId === 'red_dragon') return 3.15;
+    if (mId === 'elvarg_dragon' || mId === 'red_dragon') return 2.65 * scale;
     if (mId === 'blue_dragon') return 2.55 * scale;
-    if (mId === 'greater_demon') return 2.95;
+    if (mId === 'greater_demon') return 3.65 * scale;
+    if (mId === 'lesser_demon') return 3.35 * scale;
     if (mId === 'ogress' || mId === 'cyclops') return 2.65 * scale;
-    if (mId === 'moss_giant' || mId === 'hill_giant' || mId === 'ice_giant' || mId === 'lesser_demon') return 2.65;
-    if (mId === 'abyssal_demon' || mId === 'gargoyle') return 2.5 * scale;
+    if (mId === 'moss_giant' || mId === 'hill_giant' || mId === 'ice_giant') return 2.85 * scale;
+    if (mId === 'abyssal_demon' || mId === 'gargoyle') return 2.55 * scale;
     if (mId === 'giant_mole') return 1.95 * scale;
     if (mId === 'barrows_brother') return 2.25 * scale;
     if (mId === 'death_reaper') return 2.2 * scale;
-    if (mId === 'hellhound' || mId === 'bear' || mId === 'unicorn' || mId === 'catablepon') return 1.85;
-    if (mId === 'dwarf') return 1.48;
-    if (mId === 'giant_frog') return 1.35;
-    if (mId === 'imp') return 1.15;
-    if (mId === 'chicken' || mId === 'duck' || mId === 'frog' || mId === 'seagull' || mId === 'rat') return 0.85;
-    return n.archetype.size === 2 ? 2.15 : 1.9;
+    if (mId === 'unicorn') return 2.15 * scale;
+    if (mId === 'bear') return 1.65 * scale;
+    if (mId === 'catablepon') return 1.62 * scale;
+    if (mId === 'hellhound') return 1.55 * scale;
+    if (mId === 'goblin_lvl5') return 1.72 * scale;
+    if (mId === 'goblin') return 1.52 * scale;
+    if (mId === 'dwarf') return Math.max(0.95, 1.48 * scale);
+    if (mId === 'cow') return 1.44 * scale;
+    if (mId === 'giant_frog') return 1.35 * scale;
+    if (mId === 'wolf') return Math.max(0.85, 1.22 * scale);
+    if (mId === 'imp') return 1.12 * scale;
+    if (mId === 'sheep_woolly' || mId === 'sheep_sheared') return 1.08 * scale;
+    if (mId === 'flesh_crawler') return 0.95 * scale;
+    if (mId === 'scorpion') return 0.94 * scale;
+    if (mId === 'chicken') return 0.78 * scale;
+    if (mId === 'giant_spider') return Math.max(0.55, 0.78 * scale);
+    if (mId === 'seagull') return 0.72 * scale;
+    if (mId === 'giant_rat' || mId === 'rat') return Math.max(0.55, 0.72 * scale);
+    if (mId === 'duck') return 0.64 * scale;
+    if (mId === 'frog') return 0.62 * scale;
+    return (n.archetype.size === 2 ? 2.15 : 1.92) * scale;
   }
 
   private getNpcTorsoHeight(n: TrackedNpcVisual): number {
@@ -1185,7 +1201,7 @@ export class OverlayCanvas {
     if (dx * dx + dz * dz > 68 * 68) return;
 
     const wy = this.worldMap ? getTileHeight(this.worldMap, gravestone.plane, wx, wz) : 0;
-    const pos = this.project(sceneManager, wx, wy + 1.66, wz);
+    const pos = this.project(sceneManager, wx, wy + 1.12, wz);
     if (!pos.visible || pos.x < -80 || pos.x > this.width + 80 || pos.y < -30 || pos.y > this.height + 30) {
       return;
     }

@@ -105,7 +105,17 @@ describe('Binary Protocol v2/v3/v4/v5 & Zero-Byte isAdmin Round-Trip', () => {
           dead: false,
           overheadPrayer: 0,
           appearance: DEFAULT_APPEARANCE,
-          visibleEquip: {},
+          visibleEquip: {
+            head: ITEMS_BY_ID.rune_full_helm.numericId,
+            cape: ITEMS_BY_ID.attack_cape.numericId,
+            neck: ITEMS_BY_ID.amulet_of_fury.numericId,
+            weapon: ITEMS_BY_ID.abyssal_whip.numericId,
+            body: ITEMS_BY_ID.rune_platebody.numericId,
+            shield: ITEMS_BY_ID.dragon_defender.numericId,
+            legs: ITEMS_BY_ID.bandos_tassets.numericId,
+            hands: ITEMS_BY_ID.black_dhide_vambs.numericId,
+            feet: ITEMS_BY_ID.fancy_boots.numericId,
+          },
           metaVersion: 1,
           skulled: false,
           isAdmin: true,
@@ -153,9 +163,21 @@ describe('Binary Protocol v2/v3/v4/v5 & Zero-Byte isAdmin Round-Trip', () => {
     expect(decoded.players).toHaveLength(2);
     expect(decoded.players[0].isAdmin).toBe(true);
     expect(decoded.players[0].animId).toBe('home_tp_draw');
+    expect(decoded.players[0].visibleEquip).toEqual({
+      head: ITEMS_BY_ID.rune_full_helm.numericId,
+      cape: ITEMS_BY_ID.attack_cape.numericId,
+      neck: ITEMS_BY_ID.amulet_of_fury.numericId,
+      weapon: ITEMS_BY_ID.abyssal_whip.numericId,
+      body: ITEMS_BY_ID.rune_platebody.numericId,
+      shield: ITEMS_BY_ID.dragon_defender.numericId,
+      legs: ITEMS_BY_ID.bandos_tassets.numericId,
+      hands: ITEMS_BY_ID.black_dhide_vambs.numericId,
+      feet: ITEMS_BY_ID.fancy_boots.numericId,
+    });
     expect(decoded.players[1].isAdmin).toBe(false);
     expect(decoded.players[1].skulled).toBe(true);
     expect(decoded.players[1].animId).toBe('home_tp_rise');
+    expect(decoded.players[1].visibleEquip).toEqual({});
   });
 
   it('round-trips v3 S2C_SECTOR_TICK, v4 S2C_SELF_TICK, and v5 S2C_PLAYER_META with isAdmin', () => {
@@ -273,7 +295,17 @@ describe('Binary Protocol v2/v3/v4/v5 & Zero-Byte isAdmin Round-Trip', () => {
         id: 10,
         name: 'Founder',
         appearance: DEFAULT_APPEARANCE,
-        visibleEquip: {},
+        visibleEquip: {
+          head: ITEMS_BY_ID.shaman_mask.numericId,
+          cape: ITEMS_BY_ID.magic_cape.numericId,
+          neck: ITEMS_BY_ID.holy_symbol.numericId,
+          weapon: ITEMS_BY_ID.staff_of_fire.numericId,
+          body: ITEMS_BY_ID.mystic_robe_top.numericId,
+          shield: ITEMS_BY_ID.chronicle.numericId,
+          legs: ITEMS_BY_ID.mystic_robe_bottom.numericId,
+          hands: ITEMS_BY_ID.mystic_gloves.numericId,
+          feet: ITEMS_BY_ID.fighting_boots.numericId,
+        },
         metaVersion: 4,
         isAdmin: true,
       },
@@ -289,8 +321,20 @@ describe('Binary Protocol v2/v3/v4/v5 & Zero-Byte isAdmin Round-Trip', () => {
     const decMeta = decodePlayerMetaBinary(encodePlayerMetaBinary(metaEntries));
     expect(decMeta[0].name).toBe('Founder');
     expect(decMeta[0].isAdmin).toBe(true);
+    expect(decMeta[0].visibleEquip).toEqual({
+      head: ITEMS_BY_ID.shaman_mask.numericId,
+      cape: ITEMS_BY_ID.magic_cape.numericId,
+      neck: ITEMS_BY_ID.holy_symbol.numericId,
+      weapon: ITEMS_BY_ID.staff_of_fire.numericId,
+      body: ITEMS_BY_ID.mystic_robe_top.numericId,
+      shield: ITEMS_BY_ID.chronicle.numericId,
+      legs: ITEMS_BY_ID.mystic_robe_bottom.numericId,
+      hands: ITEMS_BY_ID.mystic_gloves.numericId,
+      feet: ITEMS_BY_ID.fighting_boots.numericId,
+    });
     expect(decMeta[1].name).toBe('PlayerTwo');
     expect(decMeta[1].isAdmin).toBe(false);
+    expect(decMeta[1].visibleEquip).toEqual({});
   });
 });
 

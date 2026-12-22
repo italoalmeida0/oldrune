@@ -2582,8 +2582,8 @@ export class GameRenderer {
       const dz = gz - camPos.z;
       if (dx * dx + dz * dz <= maxRangeSq) {
         const gy = getTileHeight(this.worldMap, activeGravestone.plane, gx, gz);
-        tmpBox.min.set(gx - 0.58, gy - 0.08, gz - 0.58);
-        tmpBox.max.set(gx + 0.58, gy + 1.58, gz + 0.58);
+        tmpBox.min.set(gx - 0.38, gy - 0.05, gz - 0.38);
+        tmpBox.max.set(gx + 0.38, gy + 0.96, gz + 0.38);
         const dist = ray.intersectBoxT(tmpBox);
         if (dist >= 0) {
           if (
@@ -2615,69 +2615,90 @@ export class GameRenderer {
       const dz = n.worldZ - camPos.z;
       if (dx * dx + dz * dz > maxRangeSq) continue;
 
-      const r =
-        n.archetype.modelId === 'tztok_jad'
+      const mid = n.resolvedModelId || n.archetype.modelId;
+      const sc = n.archetype.scale ?? 1.0;
+      const baseR =
+        mid === 'tztok_jad'
           ? 1.85
-          : n.archetype.modelId === 'king_black_dragon'
+          : mid === 'king_black_dragon'
             ? 1.75
-            : n.archetype.modelId === 'elvarg_dragon' || n.archetype.modelId === 'blue_dragon'
+            : mid === 'elvarg_dragon' || mid === 'blue_dragon'
               ? 1.38
-              : n.archetype.modelId === 'giant_mole' || n.archetype.modelId === 'general_graardor'
+              : mid === 'giant_mole' || mid === 'general_graardor'
                 ? 1.25
-                : n.archetype.modelId === 'greater_demon' || n.archetype.modelId === 'moss_giant'
+                : mid === 'greater_demon' || mid === 'moss_giant'
                   ? 1.05
-                  : n.archetype.modelId === 'cyclops' ||
-                      n.archetype.modelId === 'hellhound' ||
-                      n.archetype.modelId === 'gargoyle'
+                  : mid === 'cyclops' || mid === 'hellhound' || mid === 'gargoyle'
                     ? 0.85
-                    : n.archetype.modelId === 'abyssal_demon'
+                    : mid === 'abyssal_demon'
                       ? 0.72
-                      : n.archetype.modelId === 'barrows_brother'
-                        ? 0.56
-                        : n.archetype.modelId === 'death_reaper'
-                          ? 0.54
-                          : n.archetype.size === 2
-                          ? 0.92
-                          : n.archetype.modelId === 'chicken' || n.archetype.modelId === 'imp'
-                            ? 0.36
-                            : 0.44;
-      const h =
-        n.archetype.modelId === 'chicken'
-          ? 0.72
-          : n.archetype.modelId === 'imp'
-            ? 0.95
-            : n.archetype.modelId === 'giant_frog'
-              ? 1.15
-              : n.archetype.modelId === 'dwarf'
-                ? 1.35
-                : n.archetype.modelId === 'giant_rat' ||
-                    n.archetype.modelId === 'giant_spider' ||
-                    n.archetype.modelId === 'scorpion'
-                  ? 0.85
-                  : n.archetype.modelId === 'cow' || n.archetype.modelId === 'hellhound'
-                    ? 1.4
-                    : n.archetype.modelId === 'giant_mole'
-                      ? 1.85
-                      : n.archetype.modelId === 'barrows_brother' ||
-                          n.archetype.modelId === 'abyssal_demon' ||
-                          n.archetype.modelId === 'gargoyle' ||
-                          n.archetype.modelId === 'death_reaper'
-                        ? 2.2
-                        : n.archetype.modelId === 'blue_dragon'
-                          ? 2.55
-                          : n.archetype.modelId === 'tztok_jad'
-                            ? 3.5
-                            : n.archetype.modelId === 'king_black_dragon' ||
-                                n.archetype.modelId === 'elvarg_dragon' ||
-                                n.archetype.modelId === 'greater_demon' ||
-                                n.archetype.modelId === 'general_graardor'
-                              ? 3.2
-                              : n.archetype.modelId === 'cyclops' ||
-                                  n.archetype.modelId === 'moss_giant' ||
-                                  n.archetype.modelId === 'hill_giant' ||
-                                  n.archetype.modelId === 'lesser_demon'
-                                ? 2.8
-                                : 1.82;
+                      : mid === 'flesh_crawler'
+                        ? 0.65
+                        : mid === 'barrows_brother'
+                          ? 0.56
+                          : mid === 'death_reaper'
+                            ? 0.54
+                            : n.archetype.size === 2
+                              ? 0.92
+                              : mid === 'duck' || mid === 'seagull'
+                                ? 0.38
+                                : mid === 'chicken' || mid === 'imp' || mid === 'frog'
+                                  ? 0.36
+                                  : mid === 'giant_rat' || mid === 'giant_spider'
+                                    ? 0.42
+                                    : mid === 'sheep_woolly' || mid === 'sheep_sheared' || mid === 'wolf'
+                                      ? 0.48
+                                      : 0.44;
+      const r = Math.max(0.28, baseR * (sc !== 1 ? Math.max(0.6, Math.min(1.45, sc)) : 1));
+      const baseH =
+        mid === 'frog'
+          ? 0.52
+          : mid === 'duck'
+            ? 0.56
+            : mid === 'seagull'
+              ? 0.62
+              : mid === 'giant_rat'
+                ? 0.64
+                : mid === 'giant_spider'
+                  ? 0.68
+                  : mid === 'chicken'
+                    ? 0.72
+                    : mid === 'scorpion' || mid === 'flesh_crawler'
+                      ? 0.86
+                      : mid === 'imp' || mid === 'sheep_woolly' || mid === 'sheep_sheared'
+                        ? 0.96
+                        : mid === 'wolf'
+                          ? 1.12
+                          : mid === 'giant_frog'
+                            ? 1.18
+                            : mid === 'dwarf' || mid === 'goblin'
+                              ? 1.38
+                              : mid === 'cow' || mid === 'hellhound' || mid === 'bear' || mid === 'catablepon'
+                                ? 1.45
+                                : mid === 'goblin_lvl5'
+                                  ? 1.58
+                                  : mid === 'giant_mole'
+                                    ? 1.85
+                                    : mid === 'barrows_brother' ||
+                                        mid === 'abyssal_demon' ||
+                                        mid === 'gargoyle' ||
+                                        mid === 'death_reaper'
+                                      ? 2.25
+                                      : mid === 'blue_dragon' || mid === 'elvarg_dragon'
+                                        ? 2.55
+                                        : mid === 'tztok_jad'
+                                          ? 3.35
+                                          : mid === 'king_black_dragon' ||
+                                              mid === 'greater_demon' ||
+                                              mid === 'general_graardor'
+                                            ? 3.2
+                                            : mid === 'cyclops' ||
+                                                mid === 'moss_giant' ||
+                                                mid === 'hill_giant' ||
+                                                mid === 'lesser_demon'
+                                              ? 2.85
+                                              : 1.82;
+      const h = Math.max(0.42, baseH * sc);
       tmpBox.min.set(n.worldX - r, n.worldY, n.worldZ - r);
       tmpBox.max.set(n.worldX + r, n.worldY + h, n.worldZ + r);
 

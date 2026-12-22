@@ -19,8 +19,8 @@
   },
   "humanBase": {
     "path": "/assets/models/characters/human_base.glb",
-    "bytes": 1251896,
-    "tris": 2234,
+    "bytes": 2180828,
+    "tris": 9778,
     "bones": [
       "Root",
       "Pelvis",
@@ -62,6 +62,22 @@
       "Body_Boots",
       "Body_Hands",
       "Body_Hair"
+    ],
+    "wearableMeshes": [
+      "Wear_Platebody",
+      "Wear_Chainbody",
+      "Wear_Dhide",
+      "Wear_RobeTop",
+      "Wear_TorsoVest",
+      "Wear_TorsoShirt",
+      "Wear_TorsoJerkin",
+      "Wear_Platelegs",
+      "Wear_LegsFlared",
+      "Wear_LegsBreeches",
+      "Wear_LegsSkirt",
+      "Wear_RobeBottom",
+      "Wear_BootsFancy",
+      "Wear_BootsFighting"
     ],
     "defaultColors": {
       "Body_Skin": "#DFA984",
@@ -359,7 +375,7 @@
   },
   "equipmentPack": {
     "path": "/assets/models/characters/equipment_pack.glb",
-    "bytes": 1453200,
+    "bytes": 1452588,
     "totalTris": 16000,
     "count": 67,
     "items": {
@@ -1307,8 +1323,8 @@
     },
     "duck": {
       "path": "/assets/models/npcs/duck.glb",
-      "bytes": 127924,
-      "tris": 580,
+      "bytes": 138448,
+      "tris": 596,
       "bones": [
         "Root",
         "Body",
@@ -1316,10 +1332,11 @@
         "Head",
         "Bill",
         "Tail",
+        "Tail_Tip",
         "Wing_L",
+        "WingTip_L",
         "Wing_R",
-        "Foot_L",
-        "Foot_R"
+        "WingTip_R"
       ],
       "clips": [
         "attack",
@@ -1647,8 +1664,8 @@
     },
     "giant_rat": {
       "path": "/assets/models/npcs/giant_rat.glb",
-      "bytes": 146500,
-      "tris": 824,
+      "bytes": 153040,
+      "tris": 872,
       "bones": [
         "Root",
         "Body",
@@ -1702,8 +1719,44 @@
     },
     "goblin": {
       "path": "/assets/models/npcs/goblin.glb",
-      "bytes": 290076,
-      "tris": 1390,
+      "bytes": 292216,
+      "tris": 1414,
+      "bones": [
+        "Root",
+        "Pelvis",
+        "Spine",
+        "Chest",
+        "Neck",
+        "Head",
+        "Shoulder_L",
+        "UpperArm_L",
+        "Forearm_L",
+        "Hand_L",
+        "Shield_L",
+        "Shoulder_R",
+        "UpperArm_R",
+        "Forearm_R",
+        "Hand_R",
+        "Weapon_R",
+        "Cape_Back",
+        "Thigh_L",
+        "Shin_L",
+        "Foot_L",
+        "Thigh_R",
+        "Shin_R",
+        "Foot_R"
+      ],
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "walk"
+      ]
+    },
+    "goblin_lvl5": {
+      "path": "/assets/models/npcs/goblin_lvl5.glb",
+      "bytes": 304324,
+      "tris": 1546,
       "bones": [
         "Root",
         "Pelvis",
@@ -2644,42 +2697,6 @@
       "path": "/assets/models/npcs/zombie.glb",
       "bytes": 336816,
       "tris": 1894,
-      "bones": [
-        "Root",
-        "Pelvis",
-        "Spine",
-        "Chest",
-        "Neck",
-        "Head",
-        "Shoulder_L",
-        "UpperArm_L",
-        "Forearm_L",
-        "Hand_L",
-        "Shield_L",
-        "Shoulder_R",
-        "UpperArm_R",
-        "Forearm_R",
-        "Hand_R",
-        "Weapon_R",
-        "Cape_Back",
-        "Thigh_L",
-        "Shin_L",
-        "Foot_L",
-        "Thigh_R",
-        "Shin_R",
-        "Foot_R"
-      ],
-      "clips": [
-        "attack",
-        "death",
-        "idle",
-        "walk"
-      ]
-    },
-    "goblin_lvl5": {
-      "path": "/assets/models/npcs/goblin_lvl5.glb",
-      "bytes": 304324,
-      "tris": 1546,
       "bones": [
         "Root",
         "Pelvis",

@@ -4,7 +4,7 @@
 // SW-anchored 2x2 center positioning, translucent glowing restless_ghost, distinct boss tints/scales
 // (elvarg_dragon, red_dragon, ice_giant, obor, bryophyta, delrith), and static fallback beyond 48 active nearby NPCs.
 
-import { Container3D, Geometry3D, Material3D, Mesh3D, Model3D } from '@pixi/3d';
+import { Container3D, FlatMaterial, Geometry3D, Material3D, Mesh3D, Model3D } from '@pixi/3d';
 import type { BaseMaterial3D } from '@pixi/3d';
 import {
   AnimId,
@@ -25,6 +25,7 @@ import {
   buffersToGeometry3D,
   createHdosPbrMaterial,
   createPrimitiveBuffers,
+  createUnlitMaterial,
   getBlobShadowResources,
   hexToRgbNumber,
   mergeRawBuffers,
@@ -116,6 +117,81 @@ const EXTRA_RIGGED_NPC_MODEL_IDS: readonly string[] = [
 
 function isDeathReaperNpc(typeId: string, modelId: string): boolean {
   return typeId === 'death_reaper' || modelId === 'death_reaper';
+}
+
+function isSwimmingDuckNpc(typeId: string, modelId: string): boolean {
+  return modelId === 'duck' || typeId.includes('duck');
+}
+
+interface DuckRippleResources {
+  geometry: Geometry3D;
+  material: FlatMaterial;
+}
+
+/**
+ * Shared lightweight concentric water-ripple ring for swimming ducks (1 shared Geometry3D + 1 shared unlit FlatMaterial!).
+ * Smooth alpha taper to 0 at inner & outer radii produces delicate water wakes with zero hard polygon edges.
+ */
+function buildDuckRippleResources(): DuckRippleResources {
+  const segs = 20;
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  let vBase = 0;
+
+  // Pale sky-tinted foam white in linear RGB (#DFF6FF)
+  const rr = 0.74;
+  const rg = 0.92;
+  const rb = 1.0;
+
+  const addRingBand = (rInner: number, rMid: number, rOuter: number, peakAlpha: number) => {
+    for (let i = 0; i <= segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      const u = i / segs;
+
+      // Inner edge (alpha 0), center ridge (peakAlpha), outer edge (alpha 0)
+      pos.push(c * rInner, 0, s * rInner, c * rMid, 0, s * rMid, c * rOuter, 0, s * rOuter);
+      norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+      uv.push(u, 0, u, 0.5, u, 1);
+      col.push(rr, rg, rb, 0.0, rr, rg, rb, peakAlpha, rr, rg, rb, 0.0);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = vBase + i * 3;
+      const b = vBase + (i + 1) * 3;
+      // Inner half-band (a+0..a+1)
+      idx.push(a, b, b + 1, a, b + 1, a + 1);
+      // Outer half-band (a+1..a+2)
+      idx.push(a + 1, b + 1, b + 2, a + 1, b + 2, a + 2);
+    }
+    vBase += (segs + 1) * 3;
+  };
+
+  // Primary buoyant wake ring hugging duck hull + subtle secondary spreading ripple
+  addRingBand(0.22, 0.285, 0.35, 0.64);
+  addRingBand(0.36, 0.42, 0.48, 0.3);
+
+  const geometry = new Geometry3D({
+    positions: new Float32Array(pos),
+    normals: new Float32Array(norm),
+    uvs: new Float32Array(uv),
+    colors: new Float32Array(col),
+    indices: new Uint16Array(idx),
+  });
+  const material = createUnlitMaterial({
+    label: 'NPC_DuckWaterRippleMat',
+    baseColor: 0xffffff,
+    vertexColors: true,
+    doubleSided: true,
+    alphaMode: 'blend',
+    alpha: 0.72,
+    fog: true,
+  });
+  material.state.depthMask = false;
+  return { geometry, material };
 }
 
 interface DeathReaperResources {
@@ -401,7 +477,8 @@ function isTranslucentNpc(typeId: string, modelId: string): boolean {
   return v.alpha !== undefined && v.alpha < 1;
 }
 
-function getNpcBlobShadowScale(modelId: string, size: 1 | 2): number {
+function getNpcBlobShadowScale(modelId: string, size: 1 | 2, scale = 1.0): number {
+  const sc = Math.max(0.45, Math.min(1.5, scale));
   if (modelId === 'king_black_dragon') return 2.75;
   if (modelId === 'tztok_jad') return 2.65;
   if (modelId === 'elvarg_dragon' || modelId === 'red_dragon' || modelId === 'blue_dragon') return 2.35;
@@ -414,10 +491,10 @@ function getNpcBlobShadowScale(modelId: string, size: 1 | 2): number {
     modelId === 'ogress' ||
     modelId === 'cyclops'
   ) {
-    return 1.9;
+    return 1.9 * (sc < 0.9 ? sc : 1);
   }
   if (size === 2 || modelId === 'bear' || modelId === 'unicorn' || modelId === 'catablepon' || modelId === 'gargoyle') {
-    return 1.65;
+    return 1.65 * (sc !== 1 ? Math.min(1.25, sc) : 1);
   }
   if (
     modelId === 'minotaur' ||
@@ -426,9 +503,12 @@ function getNpcBlobShadowScale(modelId: string, size: 1 | 2): number {
     modelId === 'hellhound' ||
     modelId === 'abyssal_demon'
   ) {
-    return 1.18;
+    return 1.18 * sc;
   }
   if (modelId === 'barrows_brother') return 0.95;
+  if (modelId === 'giant_spider') return 0.95 * sc;
+  if (modelId === 'sheep_woolly' || modelId === 'sheep_sheared' || modelId === 'scorpion') return 0.76 * sc;
+  if (modelId === 'giant_rat') return 0.58 * sc;
   if (
     modelId === 'chicken' ||
     modelId === 'imp' ||
@@ -437,9 +517,9 @@ function getNpcBlobShadowScale(modelId: string, size: 1 | 2): number {
     modelId === 'seagull' ||
     modelId === 'rat'
   ) {
-    return 0.48;
+    return 0.48 * sc;
   }
-  return 0.85;
+  return 0.85 * sc;
 }
 
 function lerpAngle(current: number, target: number, alpha: number): number {
@@ -603,6 +683,7 @@ export interface TrackedNpcVisual {
   modelRoot: Container3D | null;
   model: Model3D | null;
   shadowMesh: Mesh3D | null;
+  rippleMesh: Mesh3D | null;
   fader: ClipCrossFader | null;
   currentClip: string;
   mountedModelId: string;
@@ -623,6 +704,7 @@ export class NpcRenderer {
   private readonly variantMatCache = new Map<string, BaseMaterial3D[]>();
   private readonly staticVariantMatCache = new Map<string, BaseMaterial3D>();
   private deathReaperRes: DeathReaperResources | null = null;
+  private duckRippleRes: DuckRippleResources | null = null;
 
   // Reused per-frame sort buffers (zero GC churn!)
   private readonly visibleListBuf: VisibleNpcSlot[] = [];
@@ -657,9 +739,9 @@ export class NpcRenderer {
 
   private sampleNpcHeight(arch: NpcArchetype, plane: Plane, wx: number, wz: number): number {
     const wy = getTileHeight(this.worldMap, plane, wx, wz);
-    if (plane === 0 && (arch.modelId === 'duck' || arch.typeId.includes('duck'))) {
-      // Keep swimming river/pond ducks floating cleanly ON TOP of local water surface instead of submerged on riverbed! (#751/#753)
-      return Math.max(wy, this.getWaterSurfaceY(wx, wz) + 0.02);
+    if (plane === 0 && isSwimmingDuckNpc(arch.typeId, arch.modelId)) {
+      // Seat swimming river/pond ducks cleanly IN the local water surface (River Lum, Lumbridge/Draynor/Falador ponds)
+      return Math.max(wy, this.getWaterSurfaceY(wx, wz) - 0.015);
     }
     return wy;
   }
@@ -680,10 +762,11 @@ export class NpcRenderer {
   public setShadowsEnabled(enabled: boolean): void {
     this.shadowsEnabled = enabled;
     for (const tracked of this.npcs.values()) {
-      const noShadow = isTranslucentNpc(tracked.archetype.typeId, tracked.resolvedModelId);
+      const isDuck = isSwimmingDuckNpc(tracked.archetype.typeId, tracked.resolvedModelId);
+      const noShadow = isTranslucentNpc(tracked.archetype.typeId, tracked.resolvedModelId) || isDuck;
       if (tracked.shadowMesh) {
-        // Use crisp directional shadow map in HDOS modes; keep blob shadow in Classic 2007!
-        tracked.shadowMesh.visible = !enabled;
+        // Use crisp directional shadow map in HDOS modes; keep blob shadow in Classic 2007 (never on swimming ducks!)
+        tracked.shadowMesh.visible = !enabled && !isDuck;
       }
       this.applyNpcShadowFlags(tracked, enabled && !noShadow, enabled);
     }
@@ -833,6 +916,7 @@ export class NpcRenderer {
           modelRoot: null,
           model: null,
           shadowMesh: null,
+          rippleMesh: null,
           fader: null,
           currentClip: '',
           mountedModelId: '',
@@ -1111,6 +1195,7 @@ export class NpcRenderer {
 
     const modelId = tracked.resolvedModelId;
     const isReaper = isDeathReaperNpc(tracked.archetype.typeId, modelId);
+    const isDuck = isSwimmingDuckNpc(tracked.archetype.typeId, modelId);
     // Procedural-only NPC models (e.g. death_reaper) have no .glb on disk -> never query AssetLoader (0 404 errors!).
     const asset = isReaper ? null : this.assets.getNpcModelSync(modelId);
     const isGhost = isSpectralGhostNpc(tracked.archetype.typeId, modelId);
@@ -1128,13 +1213,30 @@ export class NpcRenderer {
       castShadow: false,
       receiveShadow: false,
     });
-    const shScale = getNpcBlobShadowScale(modelId, tracked.archetype.size);
+    const shScale = getNpcBlobShadowScale(modelId, tracked.archetype.size, scale);
     shadowMesh.position.y = 0.03;
     shadowMesh.scale.set(shScale, 1, shScale);
-    shadowMesh.visible = !this.shadowsEnabled;
+    shadowMesh.visible = !this.shadowsEnabled && !isDuck;
     container.addChild(shadowMesh);
 
-    const allowSunShadow = this.shadowsEnabled && !isGhost && !(variant.alpha !== undefined && variant.alpha < 1);
+    let rippleMesh: Mesh3D | null = null;
+    if (isDuck) {
+      if (!this.duckRippleRes) {
+        this.duckRippleRes = buildDuckRippleResources();
+      }
+      rippleMesh = new Mesh3D({
+        label: 'NPC_DuckWaterRipple',
+        geometry: this.duckRippleRes.geometry,
+        material: this.duckRippleRes.material,
+        castShadow: false,
+        receiveShadow: false,
+      });
+      // Container rests at waterY - 0.015 -> +0.032 sits cleanly at waterY + 0.017 (zero z-fighting!)
+      rippleMesh.position.y = 0.032;
+      container.addChild(rippleMesh);
+    }
+
+    const allowSunShadow = this.shadowsEnabled && !isGhost && !isDuck && !(variant.alpha !== undefined && variant.alpha < 1);
     const castSunShadow = castSunShadowOverride !== undefined ? castSunShadowOverride && allowSunShadow : allowSunShadow;
 
     if (isReaper) {
@@ -1167,6 +1269,7 @@ export class NpcRenderer {
       tracked.model = null;
       tracked.staticFallbackMesh = null;
       tracked.shadowMesh = shadowMesh;
+      tracked.rippleMesh = rippleMesh;
       tracked.fader = null;
       tracked.currentClip = '';
       tracked.mountedModelId = modelId;
@@ -1238,6 +1341,7 @@ export class NpcRenderer {
       tracked.modelRoot = model;
       tracked.model = model;
       tracked.shadowMesh = shadowMesh;
+      tracked.rippleMesh = rippleMesh;
       tracked.fader = fader;
       tracked.currentClip = '';
       tracked.mountedModelId = modelId;
@@ -1274,6 +1378,7 @@ export class NpcRenderer {
       tracked.model = null;
       tracked.staticFallbackMesh = mesh;
       tracked.shadowMesh = shadowMesh;
+      tracked.rippleMesh = rippleMesh;
       tracked.fader = null;
       tracked.currentClip = '';
       tracked.mountedModelId = modelId;
@@ -1302,6 +1407,7 @@ export class NpcRenderer {
     tracked.modelRoot = null;
     tracked.model = null;
     tracked.shadowMesh = null;
+    tracked.rippleMesh = null;
     tracked.staticFallbackMesh = null;
     tracked.currentClip = '';
     tracked.mountedModelId = '';
@@ -1373,6 +1479,7 @@ export class NpcRenderer {
       root.position.set(0, 0, 0);
       root.rotation.set(0, tracked.currentYaw, 0);
       root.scale.set(base, base, base);
+      if (tracked.rippleMesh) tracked.rippleMesh.visible = false;
       return;
     }
 
@@ -1389,10 +1496,18 @@ export class NpcRenderer {
     let syMult = 1.0;
 
     if (mid === 'duck') {
-      // Cheerful paddling water bob & gentle wave roll
-      offsetY += Math.sin(tInd * 3.8 + phaseOff) * 0.042;
-      pitchX += Math.sin(tInd * 3.8 + phaseOff) * 0.065;
-      rollZ += Math.cos(tInd * 2.5 + phaseOff * 1.3) * 0.065;
+      // Gentle buoyant water bob (<= +/-0.015m so duck stays seated IN water, never popping above!)
+      offsetY += Math.sin(tInd * 3.2 + phaseOff) * 0.015;
+      pitchX += Math.sin(tInd * 3.2 + phaseOff) * 0.042;
+      rollZ += Math.cos(tInd * 2.3 + phaseOff * 1.3) * 0.048;
+      if (tracked.rippleMesh) {
+        tracked.rippleMesh.visible = true;
+        const ripFreq = tracked.isMoving ? 3.8 : 2.3;
+        const pulse = 0.88 + 0.18 * (0.5 + 0.5 * Math.sin(tInd * ripFreq + phaseOff));
+        const wakeStretch = tracked.isMoving ? 1.18 : 1.0;
+        tracked.rippleMesh.rotation.y = tracked.currentYaw;
+        tracked.rippleMesh.scale.set(pulse, 1, pulse * wakeStretch);
+      }
     } else if (mid === 'frog') {
       // Rhythmic swamp frog hop-bob + throat puff!
       const rawHop = Math.max(0, Math.sin(tInd * 3.1 + phaseOff));
@@ -1401,10 +1516,10 @@ export class NpcRenderer {
       syMult += hop * 0.12 - (1 - hop) * 0.035;
       pitchX -= hop * 0.14;
     } else if (mid === 'seagull') {
-      // Coastal breeze bob & alert wing-shrug sway
-      const bob = Math.max(0, Math.sin(tInd * 2.9 + phaseOff));
-      offsetY += bob * 0.05;
-      rollZ += Math.sin(tInd * 2.9 + phaseOff) * 0.085;
+      // Grounded coastal dock stance: alert head/wing sway with feet firmly planted on pier/shore!
+      const sway = Math.sin(tInd * 2.6 + phaseOff);
+      rollZ += sway * 0.05;
+      syMult += Math.sin(tInd * 2.9 + phaseOff) * 0.02;
     } else if (isDeathReaperNpc(typeId, mid)) {
       // Ominous slow Grim Reaper levitation + gentle cloak sway!
       offsetY += 0.08 + Math.sin(tInd * 2.0 + phaseOff) * 0.06;
@@ -1415,11 +1530,10 @@ export class NpcRenderer {
       offsetY += 0.12 + Math.sin(tInd * 2.2 + phaseOff) * 0.085;
       rollZ += Math.sin(tInd * 1.4 + phaseOff * 0.7) * 0.04;
     } else if (mid === 'giant_spider' || mid === 'spider' || typeId.includes('spider')) {
-      // Subtle menacing arachnid pulse complementing giant_spider's 38° skeletal idle!
+      // Grounded arachnid breathing pulse with all 8 legs planted on terrain!
       const pulse = Math.sin(tInd * 2.8 + phaseOff);
-      syMult += pulse * 0.02;
-      rollZ += Math.sin(tInd * 1.9 + phaseOff * 1.1) * 0.025;
-      offsetY += Math.abs(pulse) * 0.012;
+      syMult += pulse * 0.022;
+      rollZ += Math.sin(tInd * 1.9 + phaseOff * 1.1) * 0.022;
     } else if (COLOSSAL_BOSS_MODELS.has(mid)) {
       // Heavy menacing boss chest heave + attack lunge
       const heave = Math.sin(tInd * 2.0 + phaseOff);
@@ -1429,11 +1543,10 @@ export class NpcRenderer {
         pitchX += 0.08;
       }
     } else if (!tracked.isMoving) {
-      // Subtle breathing micro-accent complementing all 58 NPCs' boosted skeletal idle clips
+      // Grounded breathing micro-accent (zero vertical foot lift!) complementing skeletal idle clips
       const breath = Math.sin(phase);
       syMult += breath * 0.012;
       rollZ += Math.sin(phase * 0.5) * 0.014;
-      offsetY += Math.max(0, breath) * 0.006;
     }
 
     // Visceral damage hit-flinch recoil on every player hit!
@@ -1567,7 +1680,8 @@ export class NpcRenderer {
       const entry = this.visibleListBuf[i];
       const tracked = entry.tracked;
       const wantRigged = i < MAX_RIGGED_NPCS;
-      const noShadow = isTranslucentNpc(tracked.archetype.typeId, tracked.resolvedModelId);
+      const isDuck = isSwimmingDuckNpc(tracked.archetype.typeId, tracked.resolvedModelId);
+      const noShadow = isTranslucentNpc(tracked.archetype.typeId, tracked.resolvedModelId) || isDuck;
       const wantCastShadow =
         this.shadowsEnabled &&
         !noShadow &&
@@ -1648,6 +1762,11 @@ export class NpcRenderer {
       this.deathReaperRes.bodyMat.destroy();
       this.deathReaperRes.glowMat.destroy();
       this.deathReaperRes = null;
+    }
+    if (this.duckRippleRes) {
+      this.duckRippleRes.geometry.destroy(true);
+      this.duckRippleRes.material.destroy();
+      this.duckRippleRes = null;
     }
     this.visibleListBuf.length = 0;
     this.visibleSlotPool.length = 0;

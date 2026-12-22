@@ -691,6 +691,7 @@ export class MakeoverModal {
     this.closeBtn.style.display = 'none';
     this.applyLocaleLabels();
     this.applyResponsiveLayout();
+    this.yawDeg = 0;
     this.appearance = initial ? { ...initial } : { ...DEFAULT_APPEARANCE };
     this.visible = true;
     if (!this.root.isConnected) {
@@ -707,6 +708,7 @@ export class MakeoverModal {
     this.closeBtn.style.display = 'inline-flex';
     this.applyLocaleLabels();
     this.applyResponsiveLayout();
+    this.yawDeg = 0;
     this.appearance = initial ? { ...initial } : { ...DEFAULT_APPEARANCE };
     this.visible = true;
     if (!this.root.isConnected) {
@@ -803,9 +805,9 @@ export class MakeoverModal {
     ctx.fillRect(cx + 4 + sideSkew * 0.3, H - 36, 14, 12);
     ctx.strokeRect(cx + 4 + sideSkew * 0.3, H - 36, 14, 12);
 
-    // Legs (classic tapered OSRS trousers or skirt!)
+    // Legs (classic tapered OSRS trousers or skirt — synced 1:1 with 3D Wear_LegsSkirt!)
     ctx.fillStyle = legs;
-    if (this.appearance.legsStyle === 3 || isFemale) {
+    if (this.appearance.legsStyle === 3) {
       ctx.beginPath();
       ctx.moveTo(cx - 15, H - 86);
       ctx.lineTo(cx + 15, H - 86);

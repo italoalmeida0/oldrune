@@ -200,7 +200,7 @@ addWave6Item({
   value: 850000,
   equipSlot: 'legs',
   metalTier: 'bandos',
-  equipMeshId: 'armor_platelegs',
+  equipMeshId: 'legs_skirt',
   colorHex: METAL_TIER_COLORS.bandos,
   reqLevels: { defence: 65 },
   bonuses: {

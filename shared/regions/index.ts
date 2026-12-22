@@ -116,16 +116,24 @@ export const ALL_REGION_ZONES: readonly ZoneDef[] = [
  */
 function buildAllRegionNpcSpawns(): NpcSpawnDef[] {
   const out: NpcSpawnDef[] = [];
+  const seenWildlife = new Set<string>();
   let nextId = 1;
   for (const reg of ALL_REGION_MODULES) {
     for (const sp of reg.npcSpawns ?? []) {
       out.push({ ...sp, id: nextId++ });
+      seenWildlife.add(`${sp.typeId}:${sp.plane}:${sp.x}:${sp.z}`);
     }
   }
   for (const w of FALADOR_WILDLIFE_ANCHORS) {
+    const key = `${w.kind}:${w.plane}:${w.x}:${w.z}`;
+    if (seenWildlife.has(key)) continue;
+    seenWildlife.add(key);
     out.push({ id: nextId++, typeId: w.kind, x: w.x, z: w.z, plane: w.plane, facing: 0 });
   }
   for (const w of ASGARNIA_SOUTH_WILDLIFE_ANCHORS) {
+    const key = `${w.kind}:${w.plane}:${w.x}:${w.z}`;
+    if (seenWildlife.has(key)) continue;
+    seenWildlife.add(key);
     out.push({ id: nextId++, typeId: w.kind, x: w.x, z: w.z, plane: w.plane, facing: 0 });
   }
   return out;
