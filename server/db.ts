@@ -46,6 +46,8 @@ import {
   HighscoreAccountRaw,
   LoadedPlayerRecord,
   PasswordResetRow,
+  PersistedDeathOfficeRow,
+  PersistedGravestoneRow,
   PlayerSettings,
   RefreshTokenRow,
   ServerPlayer,
@@ -305,6 +307,26 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
       details         TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS player_gravestones (
+      account_id        INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      gravestone_id     TEXT NOT NULL,
+      plane             INTEGER NOT NULL,
+      x                 INTEGER NOT NULL,
+      z                 INTEGER NOT NULL,
+      region_name       TEXT NOT NULL,
+      remaining_seconds INTEGER NOT NULL,
+      max_seconds       INTEGER NOT NULL,
+      items_json        TEXT NOT NULL,
+      created_at        INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS player_death_office (
+      account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      items_json TEXT NOT NULL,
+      coffer_gp  INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   // Safe idempotent migrations for existing SQLite DBs (preserves real accounts like vitu & italo 100% intact!)
@@ -683,6 +705,43 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
   );
   const stmtSelectAllGuidePrices = sqlite.prepare<{ item_id: string; guide_price: number }, []>(
     `SELECT item_id, guide_price FROM ge_guide_prices`
+  );
+  const stmtSelectGravestone = sqlite.prepare<PersistedGravestoneRow, [number]>(
+    `SELECT account_id, gravestone_id, plane, x, z, region_name, remaining_seconds, max_seconds, items_json, created_at
+     FROM player_gravestones
+     WHERE account_id = ?`
+  );
+  const stmtUpsertGravestone = sqlite.prepare(
+    `INSERT INTO player_gravestones (
+       account_id, gravestone_id, plane, x, z, region_name,
+       remaining_seconds, max_seconds, items_json, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(account_id) DO UPDATE SET
+       gravestone_id = excluded.gravestone_id,
+       plane = excluded.plane,
+       x = excluded.x,
+       z = excluded.z,
+       region_name = excluded.region_name,
+       remaining_seconds = excluded.remaining_seconds,
+       max_seconds = excluded.max_seconds,
+       items_json = excluded.items_json,
+       created_at = excluded.created_at`
+  );
+  const stmtDeleteGravestone = sqlite.prepare(
+    `DELETE FROM player_gravestones WHERE account_id = ?`
+  );
+  const stmtSelectDeathOffice = sqlite.prepare<PersistedDeathOfficeRow, [number]>(
+    `SELECT account_id, items_json, coffer_gp, updated_at
+     FROM player_death_office
+     WHERE account_id = ?`
+  );
+  const stmtUpsertDeathOffice = sqlite.prepare(
+    `INSERT INTO player_death_office (account_id, items_json, coffer_gp, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(account_id) DO UPDATE SET
+       items_json = excluded.items_json,
+       coffer_gp = excluded.coffer_gp,
+       updated_at = excluded.updated_at`
   );
 
   // Create fresh Tutorial Island character (ZERO starter items, HP 10 / 1154 XP, all other skills 1 / 0 XP)
@@ -1485,6 +1544,67 @@ export function createGameDatabase(dbPath?: string): GameDatabase {
         out[itemId] = price;
       }
       return out;
+    },
+
+    loadGravestone(accountId: number): PersistedGravestoneRow | null {
+      if (!Number.isFinite(accountId) || accountId <= 0) return null;
+      const row = stmtSelectGravestone.get(Math.floor(accountId));
+      if (!row) return null;
+      return {
+        account_id: row.account_id,
+        gravestone_id: String(row.gravestone_id || ''),
+        plane: clampSafeInt(row.plane, 0, 2, 0) as Plane,
+        x: clampSafeInt(row.x, 0, 1023, LUMBRIDGE_SPAWN.x),
+        z: clampSafeInt(row.z, 0, 1023, LUMBRIDGE_SPAWN.z),
+        region_name: String(row.region_name || 'Gielinor'),
+        remaining_seconds: clampSafeInt(row.remaining_seconds, 0, 86400, 0),
+        max_seconds: clampSafeInt(row.max_seconds, 1, 86400, 900),
+        items_json: typeof row.items_json === 'string' ? row.items_json : '[]',
+        created_at: clampSafeInt(row.created_at, 0, Number.MAX_SAFE_INTEGER, 0),
+      };
+    },
+
+    saveGravestone(row: PersistedGravestoneRow): void {
+      if (!Number.isFinite(row.account_id) || row.account_id <= 0) return;
+      stmtUpsertGravestone.run(
+        Math.floor(row.account_id),
+        String(row.gravestone_id || `gs_${Math.floor(row.account_id)}`).slice(0, 64),
+        clampSafeInt(row.plane, 0, 2, 0),
+        clampSafeInt(row.x, 0, 1023, LUMBRIDGE_SPAWN.x),
+        clampSafeInt(row.z, 0, 1023, LUMBRIDGE_SPAWN.z),
+        String(row.region_name || 'Gielinor').slice(0, 64),
+        clampSafeInt(row.remaining_seconds, 0, 86400, 0),
+        clampSafeInt(row.max_seconds, 1, 86400, 900),
+        typeof row.items_json === 'string' ? row.items_json : '[]',
+        clampSafeInt(row.created_at, 0, Number.MAX_SAFE_INTEGER, Date.now())
+      );
+    },
+
+    deleteGravestone(accountId: number): void {
+      if (!Number.isFinite(accountId) || accountId <= 0) return;
+      stmtDeleteGravestone.run(Math.floor(accountId));
+    },
+
+    loadDeathOffice(accountId: number): PersistedDeathOfficeRow | null {
+      if (!Number.isFinite(accountId) || accountId <= 0) return null;
+      const row = stmtSelectDeathOffice.get(Math.floor(accountId));
+      if (!row) return null;
+      return {
+        account_id: row.account_id,
+        items_json: typeof row.items_json === 'string' ? row.items_json : '[]',
+        coffer_gp: clampSafeInt(row.coffer_gp, 0, MAX_INT32, 0),
+        updated_at: clampSafeInt(row.updated_at, 0, Number.MAX_SAFE_INTEGER, 0),
+      };
+    },
+
+    saveDeathOffice(row: PersistedDeathOfficeRow): void {
+      if (!Number.isFinite(row.account_id) || row.account_id <= 0) return;
+      stmtUpsertDeathOffice.run(
+        Math.floor(row.account_id),
+        typeof row.items_json === 'string' ? row.items_json : '[]',
+        clampSafeInt(row.coffer_gp, 0, MAX_INT32, 0),
+        clampSafeInt(row.updated_at, 0, Number.MAX_SAFE_INTEGER, Date.now())
+      );
     },
 
     close(): void {

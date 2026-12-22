@@ -4,7 +4,7 @@
 // SW-anchored 2x2 center positioning, translucent glowing restless_ghost, distinct boss tints/scales
 // (elvarg_dragon, red_dragon, ice_giant, obor, bryophyta, delrith), and static fallback beyond 48 active nearby NPCs.
 
-import { Container3D, Material3D, Mesh3D, Model3D } from '@pixi/3d';
+import { Container3D, Geometry3D, Material3D, Mesh3D, Model3D } from '@pixi/3d';
 import type { BaseMaterial3D } from '@pixi/3d';
 import {
   AnimId,
@@ -19,7 +19,16 @@ import {
   getTileHeight,
 } from '../../../shared/index.js';
 import { AssetLoader, NpcModelAsset } from './AssetLoader.js';
-import { ClipCrossFader, getBlobShadowResources, hexToRgbNumber } from './materials.js';
+import {
+  ClipCrossFader,
+  RawMeshBuffers,
+  buffersToGeometry3D,
+  createHdosPbrMaterial,
+  createPrimitiveBuffers,
+  getBlobShadowResources,
+  hexToRgbNumber,
+  mergeRawBuffers,
+} from './materials.js';
 import { TickFrameSource, osrsFacingToYaw } from './CharacterRenderer.js';
 
 const MAX_RIGGED_NPCS = 96; // >= server MAX_VISIBLE_NPCS (64) so 100% of visible AOI NPCs stay skeletally animated!
@@ -104,6 +113,283 @@ const EXTRA_RIGGED_NPC_MODEL_IDS: readonly string[] = [
   // Wave 14 armored Level-5 Goblin variant
   'goblin_lvl5',
 ];
+
+function isDeathReaperNpc(typeId: string, modelId: string): boolean {
+  return typeId === 'death_reaper' || modelId === 'death_reaper';
+}
+
+interface DeathReaperResources {
+  bodyGeo: Geometry3D;
+  glowGeo: Geometry3D;
+  bodyMat: Material3D;
+  glowMat: Material3D;
+}
+
+function buildDeathReaperResources(): DeathReaperResources {
+  const bodyParts: RawMeshBuffers[] = [
+    // Flowing dark flared reaper cloak skirt
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.25,
+      radiusBottom: 0.46,
+      height: 1.05,
+      radialSegments: 9,
+      ty: 0.56,
+      hex: '#14161E',
+      topLift: 0.08,
+      bottomDarken: 0.22,
+    }),
+    // Tattered lower cloak hem pleats (4 subtle uneven fringes)
+    createPrimitiveBuffers('cone', {
+      radius: 0.17,
+      height: 0.34,
+      radialSegments: 5,
+      tx: 0.28,
+      ty: 0.19,
+      tz: 0.18,
+      rx: 0.12,
+      hex: '#0E1016',
+    }),
+    createPrimitiveBuffers('cone', {
+      radius: 0.17,
+      height: 0.34,
+      radialSegments: 5,
+      tx: -0.28,
+      ty: 0.19,
+      tz: -0.18,
+      rx: -0.12,
+      hex: '#0E1016',
+    }),
+    // Torso tunic & draped gothic shoulder mantle
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.31,
+      radiusBottom: 0.24,
+      height: 0.56,
+      radialSegments: 8,
+      ty: 1.28,
+      hex: '#1A1D27',
+      topLift: 0.1,
+      bottomDarken: 0.15,
+    }),
+    // Broad hooded shoulder cowl / mantle
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.26,
+      radiusBottom: 0.42,
+      height: 0.28,
+      radialSegments: 8,
+      ty: 1.54,
+      hex: '#1E222E',
+      topLift: 0.12,
+      bottomDarken: 0.18,
+    }),
+    // Weathered bone-rope waist sash
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.27,
+      radiusBottom: 0.27,
+      height: 0.075,
+      radialSegments: 8,
+      ty: 1.04,
+      hex: '#B4AA94',
+    }),
+    // Shadowed inner void face under the hood
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.16,
+      detail: 0,
+      ty: 1.72,
+      tz: 0.04,
+      hex: '#050608',
+    }),
+    // Deep pointed Grim Reaper hood (back + brow overhang + rear tip)
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.21,
+      radiusBottom: 0.25,
+      height: 0.34,
+      radialSegments: 8,
+      ty: 1.78,
+      tz: -0.02,
+      hex: '#161922',
+      topLift: 0.08,
+      bottomDarken: 0.2,
+    }),
+    createPrimitiveBuffers('cone', {
+      radius: 0.22,
+      height: 0.36,
+      radialSegments: 7,
+      ty: 2.02,
+      tz: -0.08,
+      rx: -0.42,
+      hex: '#161922',
+      topLift: 0.06,
+      bottomDarken: 0.18,
+    }),
+    // Hood overhanging brow visor casting shadow over eyes
+    createPrimitiveBuffers('cube', {
+      width: 0.36,
+      height: 0.08,
+      depth: 0.2,
+      ty: 1.88,
+      tz: 0.13,
+      rx: 0.22,
+      hex: '#1C202B',
+    }),
+    // Draped flowing sleeves (left & right)
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.1,
+      radiusBottom: 0.15,
+      height: 0.52,
+      radialSegments: 6,
+      tx: -0.34,
+      ty: 1.24,
+      tz: 0.08,
+      rz: 0.26,
+      rx: 0.22,
+      hex: '#161922',
+    }),
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.1,
+      radiusBottom: 0.15,
+      height: 0.52,
+      radialSegments: 6,
+      tx: 0.34,
+      ty: 1.28,
+      tz: 0.14,
+      rz: -0.28,
+      rx: 0.42,
+      hex: '#161922',
+    }),
+    // Skeletal hands gripping the scythe & gesturing
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.075,
+      detail: 0,
+      tx: -0.38,
+      ty: 1.0,
+      tz: 0.16,
+      hex: '#CFC7B5',
+    }),
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.078,
+      detail: 0,
+      tx: 0.42,
+      ty: 1.12,
+      tz: 0.25,
+      hex: '#CFC7B5',
+    }),
+    // Iconic Grim Reaper Scythe — gnarled dark hardwood shaft
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.032,
+      radiusBottom: 0.036,
+      height: 2.15,
+      radialSegments: 6,
+      tx: 0.46,
+      ty: 1.12,
+      tz: 0.24,
+      rz: 0.07,
+      rx: 0.04,
+      hex: '#3A2517',
+    }),
+    // Iron collar binding blade to shaft
+    createPrimitiveBuffers('cylinder', {
+      radiusTop: 0.056,
+      radiusBottom: 0.052,
+      height: 0.12,
+      radialSegments: 6,
+      tx: 0.39,
+      ty: 2.14,
+      tz: 0.28,
+      rz: 0.07,
+      hex: '#4A525C',
+    }),
+    // Sweeping wickedly curved crescent scythe blade (continuous tapered silver-steel arc sweeping cleanly downward!)
+    createPrimitiveBuffers('cube', {
+      width: 0.36,
+      height: 0.13,
+      depth: 0.032,
+      tx: 0.24,
+      ty: 2.18,
+      tz: 0.28,
+      rz: 0.08,
+      hex: '#AAB8C4',
+      topLift: 0.14,
+      bottomDarken: 0.12,
+    }),
+    createPrimitiveBuffers('cube', {
+      width: 0.34,
+      height: 0.105,
+      depth: 0.028,
+      tx: -0.04,
+      ty: 2.12,
+      tz: 0.28,
+      rz: 0.34,
+      hex: '#C4D2DE',
+      topLift: 0.16,
+      bottomDarken: 0.1,
+    }),
+    createPrimitiveBuffers('cone', {
+      radius: 0.055,
+      height: 0.36,
+      radialSegments: 4,
+      tx: -0.29,
+      ty: 1.94,
+      tz: 0.28,
+      rz: 2.28,
+      hex: '#DCE8F2',
+    }),
+  ];
+
+  const glowParts: RawMeshBuffers[] = [
+    // Two piercing glowing pale-cyan eyes recessed inside Death's dark hood!
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.034,
+      detail: 0,
+      tx: -0.068,
+      ty: 1.75,
+      tz: 0.185,
+      hex: '#84FAFF',
+    }),
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.034,
+      detail: 0,
+      tx: 0.068,
+      ty: 1.75,
+      tz: 0.185,
+      hex: '#84FAFF',
+    }),
+    // Subtle spectral cyan sheen nestled right along inner crescent scythe edge
+    createPrimitiveBuffers('cube', {
+      width: 0.32,
+      height: 0.022,
+      depth: 0.036,
+      tx: -0.02,
+      ty: 2.07,
+      tz: 0.28,
+      rz: 0.34,
+      hex: '#64EEFF',
+    }),
+  ];
+
+  const bodyMat = createHdosPbrMaterial({
+    label: 'NPC_DeathReaper_BodyMat',
+    baseColor: 0xffffff,
+    vertexColors: true,
+    roughness: 0.78,
+    metallic: 0.16,
+  });
+  const glowMat = createHdosPbrMaterial({
+    label: 'NPC_DeathReaper_GlowMat',
+    baseColor: 0x8afaff,
+    vertexColors: true,
+    roughness: 0.2,
+    emissiveColor: 0x56f0ff,
+    emissiveStrength: 3.4,
+    fog: false,
+  });
+
+  return {
+    bodyGeo: buffersToGeometry3D(mergeRawBuffers(bodyParts), { quantizeNormals: false }),
+    glowGeo: buffersToGeometry3D(mergeRawBuffers(glowParts), { quantizeNormals: false }),
+    bodyMat,
+    glowMat,
+  };
+}
 
 function isSpectralGhostNpc(typeId: string, modelId: string): boolean {
   return typeId === 'restless_ghost' || typeId === 'ghost' || modelId === 'ghost';
@@ -336,6 +622,7 @@ export class NpcRenderer {
   // Shared cached variant material lists so identical bosses / ghosts auto-instance via BonePit with zero leaks!
   private readonly variantMatCache = new Map<string, BaseMaterial3D[]>();
   private readonly staticVariantMatCache = new Map<string, BaseMaterial3D>();
+  private deathReaperRes: DeathReaperResources | null = null;
 
   // Reused per-frame sort buffers (zero GC churn!)
   private readonly visibleListBuf: VisibleNpcSlot[] = [];
@@ -382,8 +669,9 @@ export class NpcRenderer {
     if (!tracked.modelRoot) return;
     tracked.modelRoot.traverse((node) => {
       if (node instanceof Mesh3D) {
-        node.castShadow = castShadow;
-        node.receiveShadow = receiveShadow;
+        const isEmissiveEye = node.label === 'DeathReaper_GlowingEyes';
+        node.castShadow = isEmissiveEye ? false : castShadow;
+        node.receiveShadow = isEmissiveEye ? false : receiveShadow;
         node.invalidate();
       }
     });
@@ -427,6 +715,7 @@ export class NpcRenderer {
     for (let i = 0; i < NPC_ARCHETYPES.length; i++) {
       ids.add(NPC_ARCHETYPES[i].modelId);
     }
+    ids.delete('death_reaper'); // Procedural sculpted Grim Reaper built directly in NpcRenderer.ts!
     return Array.from(ids);
   }
 
@@ -821,7 +1110,9 @@ export class NpcRenderer {
     this.destroyNpcVisual(tracked);
 
     const modelId = tracked.resolvedModelId;
-    const asset = this.assets.getNpcModelSync(modelId);
+    const isReaper = isDeathReaperNpc(tracked.archetype.typeId, modelId);
+    // Procedural-only NPC models (e.g. death_reaper) have no .glb on disk -> never query AssetLoader (0 404 errors!).
+    const asset = isReaper ? null : this.assets.getNpcModelSync(modelId);
     const isGhost = isSpectralGhostNpc(tracked.archetype.typeId, modelId);
     const variant = getBossVariantVisual(tracked.archetype.typeId);
     const scale = (tracked.archetype.scale ?? 1.0) * variant.scaleMult;
@@ -846,7 +1137,43 @@ export class NpcRenderer {
     const allowSunShadow = this.shadowsEnabled && !isGhost && !(variant.alpha !== undefined && variant.alpha < 1);
     const castSunShadow = castSunShadowOverride !== undefined ? castSunShadowOverride && allowSunShadow : allowSunShadow;
 
-    if (rigged && asset.source) {
+    if (isReaper) {
+      if (!this.deathReaperRes) {
+        this.deathReaperRes = buildDeathReaperResources();
+      }
+      const res = this.deathReaperRes;
+      const reaperRoot = new Container3D({ label: `NpcDeathReaper_${tracked.state.id}` });
+      new Mesh3D({
+        label: 'DeathReaper_CloakAndScythe',
+        geometry: res.bodyGeo,
+        material: res.bodyMat,
+        castShadow: castSunShadow,
+        receiveShadow: this.shadowsEnabled,
+        parent: reaperRoot,
+      });
+      new Mesh3D({
+        label: 'DeathReaper_GlowingEyes',
+        geometry: res.glowGeo,
+        material: res.glowMat,
+        castShadow: false,
+        receiveShadow: false,
+        parent: reaperRoot,
+      });
+      reaperRoot.scale.set(scale, scale, scale);
+      container.addChild(reaperRoot);
+
+      tracked.container = container;
+      tracked.modelRoot = reaperRoot;
+      tracked.model = null;
+      tracked.staticFallbackMesh = null;
+      tracked.shadowMesh = shadowMesh;
+      tracked.fader = null;
+      tracked.currentClip = '';
+      tracked.mountedModelId = modelId;
+      tracked.mountedIsFallback = false;
+      tracked.isRigged = false;
+      tracked.shadowCasting = castSunShadow;
+    } else if (rigged && asset?.source) {
       // Auto-instanced BonePit animated Model3D!
       const useCoalesced = Boolean(asset.skinnedParts && asset.skinnedParts.length > 0);
       const variantMats = useCoalesced
@@ -924,7 +1251,7 @@ export class NpcRenderer {
       if (fader) {
         fader.update(0);
       }
-    } else {
+    } else if (asset) {
       const staticMat = this.getOrCreateStaticVariantMaterial(
         modelId,
         tracked.archetype.typeId,
@@ -1078,6 +1405,11 @@ export class NpcRenderer {
       const bob = Math.max(0, Math.sin(tInd * 2.9 + phaseOff));
       offsetY += bob * 0.05;
       rollZ += Math.sin(tInd * 2.9 + phaseOff) * 0.085;
+    } else if (isDeathReaperNpc(typeId, mid)) {
+      // Ominous slow Grim Reaper levitation + gentle cloak sway!
+      offsetY += 0.08 + Math.sin(tInd * 2.0 + phaseOff) * 0.06;
+      rollZ += Math.sin(tInd * 1.25 + phaseOff * 0.6) * 0.032;
+      pitchX += Math.sin(tInd * 1.6 + phaseOff) * 0.025;
     } else if (isTranslucentNpc(typeId, mid)) {
       // Eerie levitating hover for Ghosts & all 6 Barrows Brothers!
       offsetY += 0.12 + Math.sin(tInd * 2.2 + phaseOff) * 0.085;
@@ -1246,10 +1578,11 @@ export class NpcRenderer {
       }
 
       // Mount or swap model (e.g. sheep_woolly <-> sheep_sheared OR LOD switch OR fallback -> loaded GLB)
-      const latestAsset = this.assets.getNpcModelSync(tracked.resolvedModelId);
-      const canUpgradeRig = wantRigged && !tracked.isRigged && latestAsset.source !== null;
-      const canUpgradeFallback = tracked.mountedIsFallback && !latestAsset.isFallback;
-      const shouldDemoteRig = !wantRigged && tracked.isRigged;
+      const isProceduralReaper = isDeathReaperNpc(tracked.archetype.typeId, tracked.resolvedModelId);
+      const latestAsset = isProceduralReaper ? null : this.assets.getNpcModelSync(tracked.resolvedModelId);
+      const canUpgradeRig = !isProceduralReaper && wantRigged && !tracked.isRigged && latestAsset?.source !== null;
+      const canUpgradeFallback = !isProceduralReaper && tracked.mountedIsFallback && latestAsset !== null && !latestAsset.isFallback;
+      const shouldDemoteRig = !isProceduralReaper && !wantRigged && tracked.isRigged;
       if (
         !tracked.container ||
         tracked.mountedModelId !== tracked.resolvedModelId ||
@@ -1309,6 +1642,13 @@ export class NpcRenderer {
       mat.destroy();
     }
     this.staticVariantMatCache.clear();
+    if (this.deathReaperRes) {
+      this.deathReaperRes.bodyGeo.destroy(true);
+      this.deathReaperRes.glowGeo.destroy(true);
+      this.deathReaperRes.bodyMat.destroy();
+      this.deathReaperRes.glowMat.destroy();
+      this.deathReaperRes = null;
+    }
     this.visibleListBuf.length = 0;
     this.visibleSlotPool.length = 0;
   }

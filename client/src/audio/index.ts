@@ -7,6 +7,7 @@ export {
   AudioEngine,
   audioEngine,
   computeSpatialPan,
+  type AudioBus,
   type AudioEngineState,
   type AudioStateListener,
   type MusicAreaMode,

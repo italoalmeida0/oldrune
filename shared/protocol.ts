@@ -8,11 +8,13 @@ import {
   ClimbChoicePrompt,
   CombatStyle,
   DEFAULT_APPEARANCE,
+  DeathOfficeSummary,
   DialogueState,
   EquipmentMap,
   EquipmentSlot,
   GeOfferSide,
   GeOfferState,
+  GravestoneSummary,
   GroundItemState,
   HintArrowState,
   HitsplatEvent,
@@ -1584,6 +1586,14 @@ export type C2SMessage =
   | { t: 'stronghold_answer'; doorId: number; optionIndex: number }
   | { t: 'makeover_salon'; mode: 'hair' | 'clothes' | 'makeover'; appearance: PlayerAppearance }
   | { t: 'items_kept_on_death_req' }
+  | { t: 'gravestone_interact'; action: 'loot' | 'check' | 'examine' }
+  | { t: 'gravestone_take'; index: number; autoEquip?: boolean }
+  | { t: 'gravestone_take_all'; autoEquip?: boolean }
+  | { t: 'death_office_open_req' }
+  | { t: 'death_office_take'; index: number; autoEquip?: boolean }
+  | { t: 'death_office_take_all'; autoEquip?: boolean }
+  | { t: 'death_office_summon_gravestone' }
+  | { t: 'death_coffer_deposit'; amountGp: number }
 
   | { t: 'trade_request'; targetPlayerId: number }
   | { t: 'trade_accept_request'; fromPlayerId: number }
@@ -1717,7 +1727,21 @@ export type S2CMessage =
   | { t: 'clue_scroll_open'; title: string; hint: string; stepIndex: number; totalSteps: number; mapRegion?: string }
   | { t: 'canoe_open'; stationId: string; woodcuttingLevel: number }
   | { t: 'jewellery_open'; goldBars: number; silverBars: number; craftingLevel: number; availableGems: string[] }
-  | { t: 'kept_on_death_open'; skulled: boolean; protectItem: boolean; wildernessLevel: number; kept: ItemStack[]; lost: ItemStack[]; riskValueGp: number }
+  | {
+      t: 'kept_on_death_open';
+      skulled: boolean;
+      protectItem: boolean;
+      wildernessLevel: number;
+      kept: ItemStack[];
+      lost: ItemStack[];
+      riskValueGp: number;
+      gravestoneFeeGp?: number;
+      isSafeArea?: boolean;
+      goesToGravestone?: boolean;
+    }
+  | { t: 'gravestone_sync'; gravestone: GravestoneSummary | null; deathOfficeCount: number; cofferGp: number }
+  | { t: 'gravestone_open'; gravestone: GravestoneSummary }
+  | { t: 'death_office_open'; office: DeathOfficeSummary }
   | { t: 'stronghold_quiz_open'; doorId: number; floor: 1 | 2 | 3 | 4; question: string; options: string[] }
   | { t: 'makeover_salon_open'; mode: 'hair' | 'clothes' | 'makeover'; costGp: number; appearance: PlayerAppearance }
   | { t: 'modal_close' }

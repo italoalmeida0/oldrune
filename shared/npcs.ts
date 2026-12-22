@@ -953,7 +953,7 @@ const RAW_ARCHETYPES: RawNpcArchetype[] = [
   { typeId: 'shop_varrock_general', name: 'Shop keeper', examine: 'Runs Varrock General Store.', modelId: 'shopkeeper', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'varrock_general', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
   { typeId: 'shop_aubury', name: 'Aubury', examine: "Owner of Aubury's Rune Shop and runecraft scholar.", modelId: 'shopkeeper', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'aubury_runes', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'aubury' },
   { typeId: 'shop_bartender', name: 'Bartender', examine: 'Serves cold ale for 2gp.', modelId: 'shopkeeper', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 0, shopId: 'blue_moon_inn', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
-  { typeId: 'shop_champions_guild', name: 'Guildmaster', examine: "Master of the Champions' Guild (requires 6 Quest Points).", modelId: 'duke', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'champions_guild', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'champions_guild' },
+  { typeId: 'death_reaper', name: 'Death', examine: 'The Grim Reaper himself, keeper of lost souls and misplaced belongings.', modelId: 'death_reaper', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 0, actions: ['Talk-to', 'Reclaim', 'Examine'], dialogueId: 'death_reaper' },
   { typeId: 'shop_falador_armour', name: 'Cassie', examine: 'Owner of Cassie\'s Shield & Armour Shop in Falador.', modelId: 'woman', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'falador_armour', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
   { typeId: 'shop_port_sarim_fishing', name: 'Gerrant', examine: "Owner of Gerrant's Fishy Business in Port Sarim.", modelId: 'shopkeeper', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'port_sarim_fishing', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
   { typeId: 'shop_rimmington_general', name: 'Shop keeper', examine: 'Runs the Rimmington General Store.', modelId: 'shopkeeper', combatLevel: 0, maxHp: 10, size: 1, wanderRadius: 1, shopId: 'rimmington_general', actions: ['Trade', 'Talk-to', 'Examine'], dialogueId: 'shopkeeper' },
@@ -1011,6 +1011,10 @@ const MUTABLE_ARCHETYPES: NpcArchetype[] = RAW_ARCHETYPES.map((raw, idx) => ({
 export const NPC_BY_TYPE: Record<string, NpcArchetype> = Object.fromEntries(
   MUTABLE_ARCHETYPES.map((a) => [a.typeId, a])
 );
+// Legacy alias for unspawned Champions' Guild duplicate (frees 1 Uint8 wire slot for Death / death_reaper!)
+if (NPC_BY_TYPE.guildmaster) {
+  NPC_BY_TYPE.shop_champions_guild = NPC_BY_TYPE.guildmaster;
+}
 
 // Merge all +124 F2P expansion NPCs + +21 Wave 4 bonus NPCs + +6 Wave 6 endgame NPCs (256 total, exact Uint8 0..255 cap!)
 registerF2pNpcExpansion(NPC_BY_TYPE, MUTABLE_ARCHETYPES);

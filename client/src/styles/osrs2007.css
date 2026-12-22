@@ -5675,6 +5675,7 @@ body.osrs-mobile-mode .osrs-spectator-banner {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding-bottom: 6px;
 }
 
 .rl-qh-select {
@@ -5712,7 +5713,8 @@ body.osrs-mobile-mode .osrs-spectator-banner {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 76px;
+  max-height: 132px;
+  padding-bottom: 8px;
   overflow-y: auto;
 }
 
@@ -5745,7 +5747,7 @@ body.osrs-mobile-mode .osrs-spectator-banner {
 
 .rl-qh-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 4px;
   flex-shrink: 0;
 }
@@ -5753,6 +5755,7 @@ body.osrs-mobile-mode .osrs-spectator-banner {
 .rl-qh-actions .osrs-stone-btn {
   font-size: 9.5px;
   padding: 3px 5px;
+  white-space: nowrap;
 }
 
 /* Plugin Hub Ground Markers Color Swatches & Shortest Path Destination Picker */
@@ -6187,6 +6190,20 @@ body.osrs-mobile-mode .rl-qh-actions .osrs-stone-btn {
   border: 1px solid #c99418 !important;
   color: #0b4a9a !important;
   font-weight: 700 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.rl-quest-hl-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #0b4a9a;
+  background: rgba(255, 234, 138, 0.72);
+  border: 1px solid #b58416;
+  padding: 0 3px;
+  line-height: 1.15;
+  flex-shrink: 0;
 }
 
 .osrs-inv-slot.rl-quest-item-hl {
@@ -7120,3 +7137,382 @@ body.osrs-mobile-mode .osrs-adm-audit-row > span:nth-child(4) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ============================================================================
+   WAVE 18: 0-100% AUDIO SLIDERS, TUTORIAL ITEM PULSE, GRAVESTONE & DEATH UI,
+   AND QUEST HELPER PRO MAX SIDEBAR
+   ============================================================================ */
+
+/* --- Fine-Grained 0-100% OSRS Medieval Audio Sliders + Per-Bus Mute --- */
+.osrs-settings-audio-grp {
+  padding: 4px 5px;
+}
+
+.osrs-settings-audio-grp .osrs-settings-title {
+  margin-bottom: 3px;
+  font-size: 10px;
+  line-height: 12px;
+}
+
+.osrs-audio-bus-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 1px 4px 2px;
+  margin-bottom: 2px;
+  background: rgba(24, 19, 14, 0.52);
+  border: 1px solid #221c15;
+  box-shadow: inset 0 1px 0 rgba(120, 104, 82, 0.25);
+}
+
+.osrs-audio-bus-row.muted .osrs-audio-bus-label {
+  color: #8f8472;
+}
+
+.osrs-audio-bus-row.muted .osrs-audio-bus-pct {
+  color: #d66868;
+}
+
+.osrs-audio-bus-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  line-height: 12px;
+  color: #e6d8b5;
+  text-shadow: 1px 1px 0 #000000;
+}
+
+.osrs-audio-bus-pct {
+  font-weight: 700;
+  color: #ffd848;
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
+  text-align: right;
+}
+
+.osrs-audio-bus-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.osrs-audio-mute-btn {
+  width: 20px;
+  height: 16px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.osrs-audio-mute-btn.muted {
+  background: #5c1e1e;
+  border-color: #200909;
+  color: #ff9c9c;
+}
+
+.osrs-audio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  border-radius: 0;
+  background: linear-gradient(
+    to right,
+    #d4a030 0%,
+    #f2cb57 var(--osrs-fill, 50%),
+    #241e17 var(--osrs-fill, 50%),
+    #1c1711 100%
+  );
+  border: 1px solid #0e0c09;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
+  cursor: pointer;
+  outline: none;
+  touch-action: pan-y;
+}
+
+.osrs-audio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 15px;
+  background: linear-gradient(to bottom, #f7d979, #b58022);
+  border: 1px solid #16110a;
+  box-shadow: inset 1px 1px 0 #fff1b8, 0 1px 2px rgba(0, 0, 0, 0.8);
+  cursor: ew-resize;
+}
+
+.osrs-audio-slider::-moz-range-thumb {
+  width: 11px;
+  height: 15px;
+  border-radius: 0;
+  background: linear-gradient(to bottom, #f7d979, #b58022);
+  border: 1px solid #16110a;
+  box-shadow: inset 1px 1px 0 #fff1b8, 0 1px 2px rgba(0, 0, 0, 0.8);
+  cursor: ew-resize;
+}
+
+body.osrs-mobile-mode .osrs-audio-mute-btn {
+  width: 30px;
+  height: 28px;
+}
+
+body.osrs-mobile-mode .osrs-audio-slider {
+  height: 11px;
+}
+
+body.osrs-mobile-mode .osrs-audio-slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 20px;
+}
+
+/* --- Tutorial Island Flashing Inventory Item / Spell / Prayer Pulse --- */
+@keyframes osrsTutItemFlash {
+  0%, 100% {
+    box-shadow: inset 0 0 0 2px #ffd848, 0 0 8px rgba(255, 216, 72, 0.88);
+    background-color: rgba(255, 216, 72, 0.22);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px #fff7b8, 0 0 14px rgba(255, 232, 120, 1);
+    background-color: rgba(255, 216, 72, 0.4);
+  }
+}
+
+.osrs-tut-item-flash {
+  animation: osrsTutItemFlash 0.85s ease-in-out infinite !important;
+  position: relative;
+  z-index: 2;
+}
+
+/* --- Live Gravestone & Death's Office HUD Pill --- */
+.osrs-bonus-events-bar .osrs-gravestone-pill {
+  pointer-events: auto;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(24, 34, 44, 0.94), rgba(14, 20, 28, 0.94));
+  border: 1px solid #78e8ff;
+  color: #d6f7ff;
+  font-family: inherit;
+  transition: filter 0.12s ease;
+}
+
+.osrs-bonus-events-bar .osrs-gravestone-pill:hover {
+  filter: brightness(1.16);
+}
+
+@keyframes osrsGraveUrgent {
+  0%, 100% { border-color: #ff6659; box-shadow: 0 0 6px rgba(255, 92, 80, 0.65); }
+  50% { border-color: #ffd848; box-shadow: 0 0 10px rgba(255, 216, 72, 0.85); }
+}
+
+.osrs-bonus-events-bar .osrs-gravestone-pill.urgent {
+  color: #ffe299;
+  animation: osrsGraveUrgent 1s ease-in-out infinite;
+}
+
+/* --- Gravestone & Death's Office Modals + Enhanced Kept on Death --- */
+.osrs-death-modal {
+  width: min(460px, calc(100% - 12px));
+  max-height: min(400px, calc(100% - 12px));
+}
+
+.osrs-death-mode-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid #4aa8c2;
+  font-size: 11px;
+}
+
+.osrs-death-modal-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+}
+
+.osrs-death-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #2b241c;
+  border: 1px solid #14110d;
+  box-shadow: inset 1px 1px 0 #534739;
+}
+
+.osrs-death-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 5px;
+  padding: 6px;
+  background: #332b22;
+  border: 1px solid #14110d;
+  max-height: 188px;
+  overflow-y: auto;
+}
+
+.osrs-death-items-empty {
+  grid-column: 1 / -1;
+  color: #c9b992;
+  padding: 18px 8px;
+  text-align: center;
+  width: 100%;
+  line-height: 1.35;
+}
+
+.osrs-death-item-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 3px 2px;
+  background: #42382c;
+  border: 1px solid #181410;
+  box-shadow: inset 1px 1px 0 #5f5343;
+  cursor: pointer;
+}
+
+.osrs-death-item-cell:hover {
+  background: #524638;
+  border-color: #ffd848;
+}
+
+.osrs-death-item-icon {
+  position: relative;
+  width: 36px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.osrs-death-fee-pill {
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffd848;
+  text-shadow: 1px 1px 0 #000000;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.osrs-death-fee-pill.free {
+  color: #6df58a;
+}
+
+.osrs-death-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.osrs-death-summon-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-color: #4aa8c2;
+  color: #aef2ff;
+}
+
+/* --- Quest Helper PRO MAX Accordion & Status Badges --- */
+.rl-qh-section {
+  border-top: 1px solid rgba(255, 216, 72, 0.16);
+  padding-top: 4px;
+  margin-top: 4px;
+}
+
+.rl-qh-sec-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(120, 102, 74, 0.35);
+  color: #ffd848;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rl-qh-sec-toggle:hover {
+  background: rgba(255, 216, 72, 0.12);
+}
+
+.rl-qh-req-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  padding: 1px 3px;
+}
+
+.rl-qh-req-row.ok { color: #7ef59b; }
+.rl-qh-req-row.miss { color: #ff8a80; }
+
+.rl-qh-substep-box {
+  margin-top: 4px;
+  padding: 5px 6px;
+  background: rgba(18, 42, 54, 0.72);
+  border: 1px solid #42e8ff;
+  color: #e6fbff;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.rl-qh-substep-box.bank-withdraw {
+  background: rgba(54, 42, 16, 0.76);
+  border-color: #ffd848;
+  color: #fff5d4;
+}
+
+.rl-qh-substep-dist {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 5px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(66, 232, 255, 0.45);
+  color: #66eeff;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.rl-qh-item-src {
+  font-size: 9.5px;
+  color: #c9b992;
+  padding: 2px 2px 5px 16px;
+  line-height: 1.3;
+}
+
+.rl-qh-badge {
+  display: inline-block;
+  padding: 0 4px;
+  font-size: 8.5px;
+  font-weight: 700;
+  border: 1px solid currentColor;
+  flex-shrink: 0;
+}
+
+.rl-qh-badge.carried { color: #7ef59b; }
+.rl-qh-badge.bank { color: #ffd848; }
+.rl-qh-badge.missing { color: #ff8a80; }

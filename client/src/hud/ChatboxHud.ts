@@ -1468,7 +1468,7 @@ export class ChatboxHud {
           if (isQuestRec) btn.dataset.questDialogueHint = 'true';
           const qArrow = renderHudIcon('chevronRight', 10, 'osrs-hud-svg');
           btn.innerHTML = isQuestRec
-            ? `${qArrow} <span>${i + 1}. ${escapeHtml(displayLabel)}</span>`
+            ? `${qArrow} <span class="rl-quest-hl-tag">[${escapeHtml(t('plugins.questHelper.title'))}]</span> <span>${i + 1}. ${escapeHtml(displayLabel)}</span>`
             : `${i + 1}. ${escapeHtml(displayLabel)}`;
           btn.addEventListener('click', () => {
             this.cb.onSfx?.('ui_click');
@@ -1688,6 +1688,180 @@ export class ChatboxHud {
 
   private startNpcPortraitAnim(canvas: HTMLCanvasElement, npcName: string, modelId?: string): void {
     const key = `${modelId ?? ''} ${npcName}`.toLowerCase();
+    const isDeath =
+      key.includes('death_reaper') ||
+      key.includes('reaper') ||
+      npcName.trim().toLowerCase() === 'death';
+
+    if (isDeath) {
+      const drawDeath = (now: number) => {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const sec = now / 1000;
+        const talk = Math.abs(Math.sin(sec * 8.4));
+        const hover = Math.sin(sec * 2.2) * 1.8;
+        const eyePulse = 0.78 + 0.22 * Math.sin(sec * 3.8);
+
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, 78, 96);
+
+        // Abyssal Death's Domain vignette alcove
+        const bg = ctx.createRadialGradient(39, 44, 6, 39, 48, 56);
+        bg.addColorStop(0, '#223340');
+        bg.addColorStop(0.6, '#121922');
+        bg.addColorStop(1, '#080B0F');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 78, 96);
+
+        ctx.strokeStyle = '#3A5362';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, 76, 94);
+
+        const cx = 39;
+        const cy = 50 + hover;
+
+        // Scythe oak haft & curved silver-steel blade behind right shoulder
+        ctx.strokeStyle = '#3C2A1A';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx + 22, 95);
+        ctx.lineTo(cx + 18, cy - 32);
+        ctx.stroke();
+
+        ctx.fillStyle = '#9FB6C8';
+        ctx.strokeStyle = '#0B1016';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + 18, cy - 32);
+        ctx.quadraticCurveTo(cx - 8, cy - 42, cx - 26, cy - 22);
+        ctx.quadraticCurveTo(cx - 6, cy - 31, cx + 16, cy - 25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#E0F7FF';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx + 15, cy - 30);
+        ctx.quadraticCurveTo(cx - 7, cy - 38, cx - 23, cy - 23);
+        ctx.stroke();
+
+        // Flowing obsidian hooded cloak & tattered shoulders
+        ctx.fillStyle = '#151820';
+        ctx.strokeStyle = '#07080B';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 33, 96);
+        ctx.lineTo(cx - 28, cy + 16);
+        ctx.lineTo(cx - 19, cy - 16);
+        ctx.quadraticCurveTo(cx, cy - 38, cx + 19, cy - 16);
+        ctx.lineTo(cx + 28, cy + 16);
+        ctx.lineTo(cx + 33, 96);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Subtle pale-cyan cloak fold rim highlights
+        ctx.strokeStyle = '#2E4352';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 25, cy + 20);
+        ctx.lineTo(cx - 17, cy - 14);
+        ctx.quadraticCurveTo(cx, cy - 33, cx + 17, cy - 14);
+        ctx.lineTo(cx + 25, cy + 20);
+        ctx.stroke();
+
+        // Deep hood shadow cavity
+        ctx.fillStyle = '#06080B';
+        ctx.beginPath();
+        ctx.moveTo(cx - 15, cy - 12);
+        ctx.quadraticCurveTo(cx, cy - 28, cx + 15, cy - 12);
+        ctx.lineTo(cx + 14, cy + 16);
+        ctx.quadraticCurveTo(cx, cy + 24, cx - 14, cy + 16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sculpted pale bone skull cranium & cheekbones
+        ctx.fillStyle = '#D9D2C2';
+        ctx.strokeStyle = '#141312';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 11, cy - 12);
+        ctx.quadraticCurveTo(cx, cy - 21, cx + 11, cy - 12);
+        ctx.lineTo(cx + 12, cy + 2);
+        ctx.lineTo(cx + 8, cy + 7);
+        ctx.lineTo(cx - 8, cy + 7);
+        ctx.lineTo(cx - 12, cy + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Forehead bone highlight
+        ctx.fillStyle = '#EFE9DC';
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, cy - 12);
+        ctx.quadraticCurveTo(cx - 2, cy - 17, cx + 5, cy - 13);
+        ctx.lineTo(cx + 2, cy - 6);
+        ctx.lineTo(cx - 7, cy - 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Articulated talking lower jaw / mandible
+        const jawDrop = Math.round(talk * 4.2);
+        ctx.fillStyle = '#C4BCA9';
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, cy + 7 + jawDrop);
+        ctx.lineTo(cx + 7, cy + 7 + jawDrop);
+        ctx.lineTo(cx + 5, cy + 14 + jawDrop);
+        ctx.lineTo(cx - 5, cy + 14 + jawDrop);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Dark mouth gap & grim skeletal teeth
+        ctx.fillStyle = '#090A0D';
+        ctx.fillRect(cx - 6, cy + 6, 12, 2 + jawDrop);
+        ctx.fillStyle = '#EAE4D6';
+        for (let tx = -5; tx <= 3; tx += 3) {
+          ctx.fillRect(cx + tx, cy + 5, 2, 2);
+          ctx.fillRect(cx + tx, cy + 7 + jawDrop, 2, 2);
+        }
+
+        // Hollow black eye sockets + triangular nasal cavity
+        ctx.fillStyle = '#06070A';
+        ctx.fillRect(cx - 9, cy - 6, 6, 6);
+        ctx.fillRect(cx + 3, cy - 6, 6, 6);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 1);
+        ctx.lineTo(cx + 2.5, cy + 4);
+        ctx.lineTo(cx - 2.5, cy + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Twin glowing spectral cyan Reaper eyes
+        ctx.fillStyle = `rgba(92, 238, 255, ${(0.35 * eyePulse).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(cx - 6, cy - 3, 4.5, 0, Math.PI * 2);
+        ctx.arc(cx + 6, cy - 3, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#66F2FF';
+        ctx.fillRect(cx - 7, cy - 4, 3, 2);
+        ctx.fillRect(cx + 4, cy - 4, 3, 2);
+        ctx.fillStyle = '#E8FFFF';
+        ctx.fillRect(cx - 6, cy - 4, 1, 1);
+        ctx.fillRect(cx + 5, cy - 4, 1, 1);
+
+        // Spectral cloak clasp pin
+        ctx.fillStyle = '#7CEEFF';
+        ctx.fillRect(cx - 2, cy + 22, 4, 4);
+
+        this.portraitAnimId = requestAnimationFrame(drawDeath);
+      };
+      this.portraitAnimId = requestAnimationFrame(drawDeath);
+      return;
+    }
+
     const isCook = key.includes('cook') || key.includes('chef');
     const isWizard =
       key.includes('magic') ||

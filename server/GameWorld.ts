@@ -135,6 +135,14 @@ import {
   encodeSelfTickBinary,
   encodeSinglePlayerMetaSlab,
 } from '../shared/protocol.js';
+import {
+  computeLostStacksGravestoneFee,
+  expireGravestoneToDeathOffice,
+  formatGravestoneTime,
+  isSafeDeathArea,
+  savePlayerDeathState,
+  syncPlayerGravestone,
+} from './systems/death.js';
 function createEmptyBank(): BankTabState {
   return {
     items: [],
@@ -989,7 +997,42 @@ export function sanitizeC2SMessage(raw: unknown): C2SMessage | null {
     case 'trade_decline':
     case 'ge_open':
     case 'items_kept_on_death_req':
+    case 'death_office_open_req':
+    case 'death_office_summon_gravestone':
       return { t } as C2SMessage;
+
+    case 'gravestone_interact': {
+      const action = cleanStr(m.action, 16);
+      if (action !== 'loot' && action !== 'check' && action !== 'examine') return null;
+      return { t: 'gravestone_interact', action };
+    }
+
+    case 'gravestone_take': {
+      if (!isIntInRange(m.index, 0, 500)) return null;
+      const autoEquip = typeof m.autoEquip === 'boolean' ? m.autoEquip : undefined;
+      return { t: 'gravestone_take', index: m.index, autoEquip };
+    }
+
+    case 'gravestone_take_all': {
+      const autoEquip = typeof m.autoEquip === 'boolean' ? m.autoEquip : undefined;
+      return { t: 'gravestone_take_all', autoEquip };
+    }
+
+    case 'death_office_take': {
+      if (!isIntInRange(m.index, 0, 1000)) return null;
+      const autoEquip = typeof m.autoEquip === 'boolean' ? m.autoEquip : undefined;
+      return { t: 'death_office_take', index: m.index, autoEquip };
+    }
+
+    case 'death_office_take_all': {
+      const autoEquip = typeof m.autoEquip === 'boolean' ? m.autoEquip : undefined;
+      return { t: 'death_office_take_all', autoEquip };
+    }
+
+    case 'death_coffer_deposit': {
+      if (!isIntInRange(m.amountGp, 1, 2_147_483_647)) return null;
+      return { t: 'death_coffer_deposit', amountGp: m.amountGp };
+    }
 
     case 'emote': {
       const animId = cleanStr(m.animId, 32);
@@ -2450,6 +2493,15 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
 
     this.systems.onPlayerJoin(this, player);
 
+    // Silent background bank sync on login so Quest Helper immediately knows banked items
+    // right after login / F5 reload WITHOUT opening the Bank modal!
+    if (!player.ephemeral && !player.isBot && player.bank.items.length > 0) {
+      this.sendJson(player, {
+        t: 'bank_sync',
+        bank: player.bank,
+      } as unknown as S2CMessage);
+    }
+
     if (this.activeEvents.length > 0) {
       this.sendJson(player, {
         t: 'admin_fx',
@@ -3510,14 +3562,20 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
             riskValueGp += c.unitValue * c.qty;
           }
         }
+        const isSafeArea = isSafeDeathArea(player);
+        const goesToGravestone = !isSafeArea && wildy === 0;
+        const gravestoneFeeGp = isSafeArea ? 0 : computeLostStacksGravestoneFee(lost);
         this.sendJson(player, {
           t: 'kept_on_death_open',
           skulled,
           protectItem,
           wildernessLevel: wildy,
-          kept,
-          lost,
-          riskValueGp,
+          kept: isSafeArea ? [...kept, ...lost] : kept,
+          lost: isSafeArea ? [] : lost,
+          riskValueGp: isSafeArea ? 0 : riskValueGp,
+          gravestoneFeeGp,
+          isSafeArea,
+          goesToGravestone,
         });
         break;
       }
@@ -4769,6 +4827,9 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       fire_altar: { ...ALTAR_PORTALS.fire.entry, label: 'Fire Altar' },
       body_altar: { ...ALTAR_PORTALS.body.entry, label: 'Body Altar' },
       tutorial: { ...TUTORIAL_SPAWN, label: 'Tutorial Island' },
+      death: { ...LUMBRIDGE_ANCHORS.deathNpc, label: "Death's Domain (Lumbridge Graveyard)" },
+      deaths_office: { ...LUMBRIDGE_ANCHORS.deathNpc, label: "Death's Domain (Lumbridge Graveyard)" },
+      graveyard: { ...LUMBRIDGE_ANCHORS.deathNpc, label: 'Lumbridge Church Graveyard' },
     };
     const bonusPortals = DUNGEON_PORTALS as Record<
       string,
@@ -6896,7 +6957,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       );
       this.addChat(
         player,
-        'Admin: ::tp <place|x z [p]> | ::teleto <user> | ::teletome <user> | ::give <itemId> [qty] | ::setlevel <skill> <1..99> | ::max | ::heal | ::god | ::spawn <npcId> | ::promote <user> | ::demote <user> | ::quest [id|all] [stage] | ::bots <n>',
+        'Admin: ::tp <place|x z [p]> | ::teleto <user> | ::teletome <user> | ::give <itemId> [qty] | ::setlevel <skill> <1..99> | ::max | ::heal | ::god | ::testdeath | ::damage <n> | ::gravestone [expire|settime <sec>|status] | ::spawn <npcId> | ::promote <user> | ::demote <user> | ::quest [id|all] [stage] | ::bots <n>',
         'game'
       );
       return;
@@ -7229,6 +7290,83 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       this.sendQuests(player);
       this.savePlayerDirty(player, true);
       this.addChat(player, `Quest "${qDef.name}" set to stage ${nextStage}/${qDef.completeStage} (${player.questPoints} QP).`, 'game');
+      return;
+    }
+
+    if (cmd === 'testdeath') {
+      if (player.dead) {
+        this.addChat(player, 'You are already dead.', 'game');
+        return;
+      }
+      const prevGod = player.godMode;
+      player.godMode = false;
+      this.handlePlayerDeath(player, null);
+      player.godMode = prevGod;
+      return;
+    }
+
+    if (cmd === 'damage' || cmd === 'dmg') {
+      if (player.dead) return;
+      const amt = Math.max(1, Math.min(999, Math.floor(Number(parts[1] ?? 10) || 10)));
+      const prevGod = player.godMode;
+      player.godMode = false;
+      player.currentHp = Math.max(0, player.currentHp - amt);
+      player.skills.hitpoints.boostedLevel = player.currentHp;
+      this.queueHitsplat(
+        { targetKind: 0, targetId: player.id, damage: amt, hitType: HitsplatKind.DAMAGE },
+        player.plane,
+        player.x,
+        player.z
+      );
+      this.sendSkills(player);
+      if (player.currentHp <= 0) {
+        this.handlePlayerDeath(player, null);
+      }
+      player.godMode = prevGod;
+      return;
+    }
+
+    if (cmd === 'gravestone' || cmd === 'gs') {
+      const sub = (parts[1] ?? 'status').toLowerCase();
+      const gs = player.activeGravestone;
+      if (sub === 'expire') {
+        if (!gs) {
+          this.addChat(player, 'No active gravestone to expire.', 'game');
+          return;
+        }
+        expireGravestoneToDeathOffice(this, player);
+        return;
+      }
+      if (sub === 'settime' || sub === 'time') {
+        if (!gs) {
+          this.addChat(player, 'No active gravestone.', 'game');
+          return;
+        }
+        const sec = Math.max(1, Math.min(900, Math.floor(Number(parts[2] ?? 5) || 5)));
+        gs.remainingSeconds = sec;
+        player.gravestoneTickAccum = 0;
+        savePlayerDeathState(this, player);
+        syncPlayerGravestone(this, player);
+        this.addChat(
+          player,
+          `Gravestone timer set to ${formatGravestoneTime(sec)} (${gs.regionName} ${gs.x},${gs.z}).`,
+          'game'
+        );
+        return;
+      }
+      if (!gs) {
+        this.addChat(
+          player,
+          `No active gravestone. Death's Office holds ${player.deathOfficeItems?.length ?? 0} item(s), Coffer: ${(player.deathCofferGp ?? 0).toLocaleString()} gp.`,
+          'game'
+        );
+      } else {
+        this.addChat(
+          player,
+          `Gravestone in ${gs.regionName} (${gs.x}, ${gs.z}, p${gs.plane}): ${gs.itemCount} item(s), ${formatGravestoneTime(gs.remainingSeconds)} left, fee ${gs.totalFeeGp.toLocaleString()} gp.`,
+          'game'
+        );
+      }
       return;
     }
 

@@ -3,8 +3,10 @@
 import '../styles/osrs2007.css';
 
 import {
+  BankTabState,
   FullPlayerSyncPayload,
   getWildernessLevel,
+  GravestoneSummary,
   GroundItemState,
   HintArrowState,
   HitsplatKind,
@@ -21,12 +23,15 @@ import {
 import { getItem } from '../../../shared/items.js';
 import { totalXp } from '../../../shared/skills.js';
 import { getZoneAt, WorldMapData } from '../../../shared/worldMap.js';
+import { audioEngine } from '../audio/index.js';
 import { getLang, onLangChange, t, tDialogue, tSkill } from '../i18n/index.js';
+import { renderUiIcon } from '../shared/customSvgIcons.js';
 import { AccountSecurityModal } from './AccountSecurityModal.js';
 import { AdminPanelModal, type ServerBonusEvent } from './AdminPanelModal.js';
 import { ChatboxHud } from './ChatboxHud.js';
 import { ContextMenu } from './ContextMenu.js';
 import { ControlPanel } from './ControlPanel.js';
+import { formatGravestoneTimer } from './F2pModalsExtra.js';
 import { RuneLitePlugins } from './RuneLitePlugins.js';
 import {
   ActiveUseTarget,
@@ -168,6 +173,9 @@ export class HudManager {
   private serverTitleHideTimer: ReturnType<typeof setTimeout> | null = null;
   private bonusEventsTickId: ReturnType<typeof setInterval> | null = null;
   private activeBonusEvents: ServerBonusEvent[] = [];
+  private activeGravestone: GravestoneSummary | null = null;
+  private gravestoneSyncAtMs = 0;
+  private deathOfficeCount = 0;
   private isFrozen = false;
 
   private settings: HudSettings;
@@ -452,13 +460,41 @@ export class HudManager {
         else if (bus === 'sfx') this.settings.sfxVolume = value;
         else this.settings.ambienceVolume = value;
         savePersistedSettings(this.settings);
-        this.cb.onAudioVolumeChange?.(bus, value);
+        if (this.cb.onAudioVolumeChange) {
+          this.cb.onAudioVolumeChange(bus, value);
+        } else {
+          audioEngine.setBusVolume(bus, value);
+        }
+      },
+      onAudioMasterVolumeChange: (value) => {
+        this.settings.masterVolume = value;
+        savePersistedSettings(this.settings);
+        if (this.cb.onAudioMasterVolumeChange) {
+          this.cb.onAudioMasterVolumeChange(value);
+        } else {
+          audioEngine.setMasterVolume(value);
+        }
       },
       onAudioMuteToggle: (muted) => {
         this.settings.muted = muted;
         this.loginScreen.setMuted(muted);
         savePersistedSettings(this.settings);
-        this.cb.onAudioMuteToggle?.(muted);
+        if (this.cb.onAudioMuteToggle) {
+          this.cb.onAudioMuteToggle(muted);
+        } else {
+          audioEngine.setMuted(muted);
+        }
+      },
+      onAudioBusMuteToggle: (bus, muted) => {
+        if (bus === 'music') this.settings.musicMuted = muted;
+        else if (bus === 'sfx') this.settings.sfxMuted = muted;
+        else this.settings.ambienceMuted = muted;
+        savePersistedSettings(this.settings);
+        if (this.cb.onAudioBusMuteToggle) {
+          this.cb.onAudioBusMuteToggle(bus, muted);
+        } else {
+          audioEngine.setBusMuted(bus, muted);
+        }
       },
       onMusicTrackSelect: (trackId) => this.cb.onMusicTrackSelect?.(trackId),
       onMusicAutoToggle: (auto) => this.cb.onMusicAutoToggle?.(auto),
@@ -588,6 +624,21 @@ export class HudManager {
     });
 
     this.loginScreen.setMuted(this.settings.muted);
+    // Sync initial master + per-bus audio snapshot directly from AudioEngine
+    const initAudio = audioEngine.getState();
+    this.controlPanel.setAudioSnapshot({
+      muted: initAudio.muted,
+      masterVolume: initAudio.masterVolume,
+      musicVolume: initAudio.musicVolume,
+      sfxVolume: initAudio.sfxVolume,
+      ambienceVolume: initAudio.ambienceVolume,
+      musicMuted: initAudio.musicMuted,
+      sfxMuted: initAudio.sfxMuted,
+      ambienceMuted: initAudio.ambienceMuted,
+      currentTrackId: initAudio.currentTrackId,
+      autoMode: initAudio.autoMode,
+      unlockedTracks: initAudio.unlockedTracks,
+    });
     this.resizeHandler = () => this.applyLayoutMode();
     window.addEventListener('resize', this.resizeHandler);
     this.unsubUiMode = onUiModeChange((mode) => {
@@ -610,7 +661,7 @@ export class HudManager {
       if (this.spectatorState.spectator) {
         this.renderSpectatorBanner();
       }
-      if (this.activeBonusEvents.length > 0) {
+      if (this.activeBonusEvents.length > 0 || this.activeGravestone || this.deathOfficeCount > 0) {
         this.renderBonusEventsBar();
       }
       if (this.isFrozen) {
@@ -816,9 +867,30 @@ export class HudManager {
     this.activeBonusEvents = events.filter((ev) => ev && (ev.endsAt === 0 || ev.endsAt > now));
     this.adminPanel.setActiveEvents(this.activeBonusEvents);
     this.renderBonusEventsBar();
-    if (this.activeBonusEvents.length > 0 && !this.bonusEventsTickId) {
+    this.syncStatusPillsTimer();
+  }
+
+  private setGravestoneSyncState(
+    gravestone: GravestoneSummary | null,
+    deathOfficeCount: number,
+    cofferGp: number
+  ): void {
+    this.activeGravestone = gravestone;
+    this.gravestoneSyncAtMs = Date.now();
+    this.deathOfficeCount = Math.max(0, Math.floor(deathOfficeCount || 0));
+    this.modals.syncGravestone(gravestone);
+    this.minimap.setGravestone(gravestone);
+    this.worldMap.setGravestone(gravestone);
+    this.cb.onGravestoneSync?.(gravestone, this.deathOfficeCount, cofferGp);
+    this.renderBonusEventsBar();
+    this.syncStatusPillsTimer();
+  }
+
+  private syncStatusPillsTimer(): void {
+    const needsTick = this.activeBonusEvents.length > 0 || this.activeGravestone !== null;
+    if (needsTick && !this.bonusEventsTickId) {
       this.bonusEventsTickId = setInterval(() => this.renderBonusEventsBar(), 1000);
-    } else if (this.activeBonusEvents.length === 0 && this.bonusEventsTickId) {
+    } else if (!needsTick && this.bonusEventsTickId) {
       clearInterval(this.bonusEventsTickId);
       this.bonusEventsTickId = null;
     }
@@ -831,17 +903,39 @@ export class HudManager {
       this.activeBonusEvents = live;
       this.adminPanel.setActiveEvents(live);
     }
-    if (!this.inWorld || live.length === 0) {
+    const hasGrave = this.activeGravestone !== null;
+    const hasOffice = this.deathOfficeCount > 0;
+    if (!this.inWorld || (live.length === 0 && !hasGrave && !hasOffice)) {
       this.bonusEventsEl.classList.add('hidden');
       this.bonusEventsEl.innerHTML = '';
-      if (live.length === 0 && this.bonusEventsTickId) {
-        clearInterval(this.bonusEventsTickId);
-        this.bonusEventsTickId = null;
-      }
+      this.syncStatusPillsTimer();
       return;
     }
     const lang = getLang();
-    const pills = live.map((ev) => {
+    const pills: string[] = [];
+
+    if (this.activeGravestone) {
+      const g = this.activeGravestone;
+      const elapsed = Math.floor((now - this.gravestoneSyncAtMs) / 1000);
+      const remSec = Math.max(0, g.remainingSeconds - elapsed);
+      const urgent = remSec <= 180;
+      pills.push(
+        `<button type="button" class="osrs-bonus-pill osrs-gravestone-pill${urgent ? ' urgent' : ''}" data-gravestone-pill="true" title="${escapeHtml(t('death.gravestonePillClick'))}">` +
+          `${renderUiIcon('gravestone', 13)}` +
+          `<span>${escapeHtml(formatGravestoneTimer(remSec))} · ${escapeHtml(g.regionName)}</span>` +
+          `</button>`
+      );
+    }
+    if (this.deathOfficeCount > 0) {
+      pills.push(
+        `<button type="button" class="osrs-bonus-pill osrs-gravestone-pill" data-death-office-pill="true" title="${escapeHtml(t('death.deathsDomain'))} — Lumbridge Graveyard">` +
+          `${renderUiIcon('reaper', 13)}` +
+          `<span>${escapeHtml(t('death.officeCountBadge', { count: this.deathOfficeCount }))}</span>` +
+          `</button>`
+      );
+    }
+
+    for (const ev of live) {
       const kindIcon =
         ev.kind === 'drop_rate'
           ? renderHudIcon('lootBag', 12, 'osrs-hud-svg')
@@ -874,14 +968,30 @@ export class HudManager {
         remStr = h > 0 ? ` · ${h}:${pad(m)}:${pad(s)}` : ` · ${pad(m)}:${pad(s)}`;
       }
       const cls = `osrs-bonus-pill kind-${ev.kind}`;
-      return (
+      pills.push(
         `<span class="${cls}" title="${escapeHtml(ev.label || `${ev.multiplier}x ${kindLabel}`)}">` +
-        `${kindIcon}<span>${ev.multiplier}x ${escapeHtml(kindLabel)}${remStr}</span></span>`
+          `${kindIcon}<span>${ev.multiplier}x ${escapeHtml(kindLabel)}${remStr}</span></span>`
       );
-    });
+    }
     this.bonusEventsEl.classList.toggle('below-spectator', this.spectatorState.spectator);
     this.bonusEventsEl.innerHTML = pills.join('');
     this.bonusEventsEl.classList.remove('hidden');
+
+    const graveBtn = this.bonusEventsEl.querySelector<HTMLButtonElement>('[data-gravestone-pill="true"]');
+    if (graveBtn && this.activeGravestone) {
+      const target = this.activeGravestone;
+      graveBtn.addEventListener('click', () => {
+        this.cb.onSfx?.('ui_click');
+        this.plugins.setShortestPathTo(target.x, target.z, target.plane, `${t('death.gravestoneTitle')} (${target.regionName})`);
+      });
+    }
+    const officeBtn = this.bonusEventsEl.querySelector<HTMLButtonElement>('[data-death-office-pill="true"]');
+    if (officeBtn) {
+      officeBtn.addEventListener('click', () => {
+        this.cb.onSfx?.('ui_click');
+        this.plugins.setShortestPathTo(467, 837, 0, t('death.deathsDomain'));
+      });
+    }
   }
 
   showLoginScreen(
@@ -907,6 +1017,7 @@ export class HudManager {
     this.chatbox.clearOverlays();
     this.hideServerTitleBanner();
     this.setActiveBonusEvents([]);
+    this.setGravestoneSyncState(null, 0, 0);
     this.setFrozenState(false);
     this.loginScreen.showLogin(mode, message);
     this.applyLayoutMode();
@@ -1281,7 +1392,8 @@ export class HudManager {
     this.updateWildernessIndicator(state.x, state.z, state.plane, state.skulled);
     this.checkStationaryModalDistance(state.x, state.z, state.plane);
 
-    // Tutorial Island flashing tab highlight
+    // Tutorial Island flashing tab + item/spell/prayer highlight
+    this.controlPanel.setTutorialHighlights(state.hintArrow);
     this.setFlashingTab(state.hintArrow.type === 'tab' ? state.hintArrow.tab ?? null : null);
 
     if (this.inWorld) {
@@ -1297,6 +1409,15 @@ export class HudManager {
    * Direct S2CMessage router — handles every server UI/state packet automatically!
    */
   handleS2CMessage(msg: S2CMessage): void {
+    // Silent background bank sync on login (updates Quest Helper Bank awareness without opening Bank UI!)
+    const maybeBankSync = msg as S2CMessage | { t: 'bank_sync'; bank?: BankTabState };
+    if (maybeBankSync.t === 'bank_sync') {
+      if (maybeBankSync.bank) {
+        this.plugins.syncBank(maybeBankSync.bank);
+      }
+      return;
+    }
+
     switch (msg.t) {
       case 'auth_error':
         this.setLoginError(msg.message);
@@ -1506,6 +1627,17 @@ export class HudManager {
         break;
       case 'kept_on_death_open':
         this.modals.openItemsKeptOnDeath(msg);
+        break;
+      case 'gravestone_sync':
+        this.setGravestoneSyncState(msg.gravestone, msg.deathOfficeCount, msg.cofferGp);
+        break;
+      case 'gravestone_open':
+        this.recordModalOrigin();
+        this.modals.openGravestone(msg.gravestone);
+        break;
+      case 'death_office_open':
+        this.recordModalOrigin();
+        this.modals.openDeathOffice(msg.office);
         break;
       case 'stronghold_quiz_open':
         this.modals.openStrongholdQuiz(msg);
@@ -1806,6 +1938,7 @@ export class HudManager {
   applyHintArrow(hint: HintArrowState | null): void {
     this.minimap.setHintArrow(hint);
     this.chatbox.setTutorialHint(hint);
+    this.controlPanel.setTutorialHighlights(hint);
     this.setFlashingTab(hint?.type === 'tab' ? hint.tab ?? null : null);
   }
 

@@ -1841,6 +1841,47 @@ export const EXACT_MAP: ExactTranslationMap = {
     'pt-BR': 'Esse talismã não ressoa com estas ruínas misteriosas.',
     es: 'Ese talismán no resuena con estas ruinas misteriosas.',
   },
+  // Wave 18: Death (Grim Reaper) NPC Dialogues & Options (server/systems/death.ts)
+  'Greetings, mortal. I am Death — keeper of lost souls and misplaced belongings.': {
+    'pt-BR': 'Saudações, mortal. Eu sou Death — guardião das almas perdidas e dos pertences extraviados.',
+    es: 'Saludos, mortal. Soy Death — guardián de las almas perdidas y las pertenencias extraviadas.',
+  },
+  'Should you ever fall in battle, your belongings rest in a 15-minute gravestone — and anything left behind comes safely to me.': {
+    'pt-BR': 'Se você cair em batalha, seus pertences descansam em uma Lápide por 15 minutos — e tudo o que ficar para trás vem em segurança para mim.',
+    es: 'Si alguna vez caes en batalla, tus pertenencias descansan en una Lápida durante 15 minutos — y todo lo que quede atrás viene a salvo conmigo.',
+  },
+  "I'd like to reclaim my lost items.": {
+    'pt-BR': 'Gostaria de resgatar meus itens perdidos.',
+    es: 'Me gustaría recuperar mis objetos perdidos.',
+  },
+  "Bring my active gravestone to Death's Office.": {
+    'pt-BR': "Trazer minha Lápide ativa para Death's Office.",
+    es: "Traer mi Lápida activa a Death's Office.",
+  },
+  'How do gravestones and death fees work?': {
+    'pt-BR': 'Como funcionam as Lápides e as taxas de morte?',
+    es: '¿Cómo funcionan las Lápidas y las tarifas de muerte?',
+  },
+  'Nothing right now, thank you.': {
+    'pt-BR': 'Nada no momento, obrigado.',
+    es: 'Nada por ahora, gracias.',
+  },
+  'On a PvM death you keep your 3 most valuable items (+1 with Protect Item) plus untradeables. The rest rest inside a 15:00 Gravestone that only counts down while you are online.': {
+    'pt-BR': 'Em uma morte PvM, você mantém seus 3 itens mais valiosos (+1 com Protect Item) e itens inegociáveis. O restante fica em uma Lápide de 15:00 que só conta enquanto você está online.',
+    es: 'En una muerte PvM conservas tus 3 objetos más valiosos (+1 con Protect Item) más los no intercambiables. El resto permanece en una Lápida de 15:00 que solo descuenta tiempo mientras estás conectado.',
+  },
+  "Items worth under 100,000 gp are always FREE to reclaim! High-value items carry a modest 1% fee (capped at 100k per item, 500k total). Anything left after 15:00 is held permanently here in Death's Office.": {
+    'pt-BR': "Itens abaixo de 100.000 gp são sempre GRÁTIS para resgatar! Itens de alto valor têm uma taxa modesta de 1% (máximo 100k por item, 500k no total). O que sobrar após 15:00 fica guardado permanentemente aqui em Death's Office.",
+    es: "¡Los objetos de menos de 100.000 gp son siempre GRATIS de recuperar! Los objetos de alto valor tienen una modesta tarifa del 1% (tope de 100k por objeto y 500k en total). Todo lo que quede tras 15:00 se guarda permanentemente aquí en Death's Office.",
+  },
+  "Open Death's Office.": {
+    'pt-BR': "Abrir Death's Office.",
+    es: "Abrir Death's Office.",
+  },
+  'Got it, thanks!': {
+    'pt-BR': 'Entendi, obrigado!',
+    es: '¡Entendido, gracias!',
+  },
 };
 
 export const PATTERN_RULES: PatternTranslationRule[] = [
@@ -2047,5 +2088,20 @@ export const PATTERN_RULES: PatternTranslationRule[] = [
       `Você ergue o ${talisman} em direção às ruínas misteriosas e sente uma força poderosa puxá-lo para dentro...`,
     es: (_m, talisman) =>
       `Sostienes el ${talisman} hacia las ruinas misteriosas y sientes una fuerza poderosa que te atrae hacia adentro...`,
+  },
+  // death.ts:1273 & 1277 — Death NPC dynamic status lines
+  {
+    pattern: /^I am currently safeguarding (\d+) item stack\(s\) for you in my Office\.$/,
+    'pt-BR': (_m, count) =>
+      `No momento, estou guardando ${count} pilha(s) de itens para você em Death's Office.`,
+    es: (_m, count) =>
+      `Actualmente estoy resguardando ${count} pila(s) de objetos para ti en Death's Office.`,
+  },
+  {
+    pattern: /^Your gravestone currently stands in (.+) \((\d+), (\d+)\) with (\d+:\d+) remaining\.$/,
+    'pt-BR': (_m, reg, x, z, rem) =>
+      `Sua Lápide está neste momento em ${reg} (${x}, ${z}) com ${rem} restantes.`,
+    es: (_m, reg, x, z, rem) =>
+      `Tu Lápida se encuentra actualmente en ${reg} (${x}, ${z}) con ${rem} restantes.`,
   },
 ];

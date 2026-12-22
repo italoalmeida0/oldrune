@@ -23,10 +23,17 @@ import { getItem } from '../../../shared/items.js';
 import { getNpcArchetype } from '../../../shared/npcs.js';
 import { QUESTS, QuestId } from '../../../shared/quests.js';
 import {
+  getLocalizedGuidanceHint,
+  getLocalizedItemSourceHowToGet,
+  getLocalizedQuestStepTip,
   getLocalizedQuestStepTitle,
+  getLocalizedSubStepHint,
   getQuestHelperStep,
+  getQuestItemSource,
   QUEST_HELPER_DEFS,
+  resolveActiveQuestGuidance,
   type QuestHelperItemReq,
+  type ResolvedQuestGuidance,
 } from '../../../shared/questHelperData.js';
 import {
   SKILL_CALCULATOR_METHODS,
@@ -1050,11 +1057,19 @@ export class RuneLitePlugins {
   private readonly bossSessionKc = new Map<string, number>();
   private readonly bossEngageStartMs = new Map<number, number>();
 
-  // 8. Quest Helper state (with Bank item cache + QP!)
+  // 8. Quest Helper PRO MAX state (with Bank item cache, accordion sections & Auto-Path!)
   private questHelperOpen = false;
   private questHelperCollapsed = false;
   private questHelperQuestId: QuestId = 'cooks_assistant';
+  private lastRenderedQhQuestId: QuestId | '' = '';
+  private forceQuestHelperRender = false;
   private questHelperGuideActive = false;
+  private questHelperAutoPath = false;
+  private lastAutoPathKey = '';
+  private qhSecReqsOpen = true;
+  private qhSecItemsOpen = true;
+  private qhSecStepsOpen = true;
+  private readonly qhExpandedItemIds = new Set<string>();
   private questAutoStartedOnce = false;
   private selfQuests: Partial<Record<QuestId, number>> = {};
   private selfQuestPoints = 0;
@@ -1437,6 +1452,7 @@ export class RuneLitePlugins {
       this.clearShortestPath();
       this.closeQuestHelper();
       this.questAutoStartedOnce = false;
+      this.bankItemCounts.clear();
       this.groundSeeded = false;
       this.knownGroundIds.clear();
       this.lastKnownNpcAlive.clear();
@@ -1908,6 +1924,8 @@ export class RuneLitePlugins {
       this.clearShortestPath();
     }
     this.lastQuestHelperHtml = '';
+    this.lastRenderedQhQuestId = '';
+    this.forceQuestHelperRender = false;
     this.hideWidget(this.questHelperEl);
     this.refreshDynamicWidgets(true);
   }
@@ -1928,54 +1946,112 @@ export class RuneLitePlugins {
     return this.bankItemCounts.get(itemId) ?? 0;
   }
 
+  private buildOwnedItemCounts(): Map<string, number> {
+    const owned = new Map<string, number>();
+    for (let i = 0; i < this.selfInventory.length; i++) {
+      const st = this.selfInventory[i];
+      if (st && st.qty > 0) owned.set(st.itemId, (owned.get(st.itemId) ?? 0) + st.qty);
+    }
+    for (const st of Object.values(this.selfEquipment)) {
+      if (st && st.qty > 0) owned.set(st.itemId, (owned.get(st.itemId) ?? 0) + st.qty);
+    }
+    return owned;
+  }
+
+  private getActiveQuestGuidance(): ResolvedQuestGuidance | null {
+    const qId = this.questHelperQuestId;
+    if (!QUEST_HELPER_DEFS[qId]) return null;
+    const stage = this.selfQuests[qId] ?? 0;
+    return resolveActiveQuestGuidance(qId, stage, this.buildOwnedItemCounts(), this.bankItemCounts);
+  }
+
+  private formatCompassDir(dx: number, dz: number, lang: 'en' | 'pt-BR' | 'es'): string {
+    const angle = Math.atan2(dx, -dz);
+    const octant = (Math.round(angle / (Math.PI / 4)) + 8) % 8;
+    if (lang === 'pt-BR') {
+      return ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'][octant] ?? 'N';
+    }
+    if (lang === 'es') {
+      return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][octant] ?? 'N';
+    }
+    return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][octant] ?? 'N';
+  }
+
+  private formatQuestDistance(dx: number, dz: number, lang: 'en' | 'pt-BR' | 'es'): string {
+    const dist = Math.round(Math.hypot(dx, dz));
+    if (dist <= 0) return t('plugins.questHelper.here');
+    const dir = this.formatCompassDir(dx, dz, lang);
+    if (dist === 1) return t('plugins.questHelper.tileDirSingular', { dir });
+    return t('plugins.questHelper.tilesDir', { dist, dir });
+  }
+
   private syncQuestHelperSideEffects(): void {
     const enabled = !this.tutorialRawMode && this.settings.questHelper && this.questHelperOpen;
     if (!enabled) {
       this.cb.onQuestHelperTargetChange?.(null, { showArrows: false, showWorldMap: false });
       this.cb.onQuestDialogueHintsChange?.(null);
       this.cb.onQuestHighlightItemsChange?.(null);
+      this.lastAutoPathKey = '';
       return;
     }
     const qId = this.questHelperQuestId;
     const def = QUEST_HELPER_DEFS[qId];
     const qMeta = QUESTS.find((q) => q.id === qId);
-    const stage = this.selfQuests[qId] ?? 0;
-    const isComplete = !def || (qMeta ? stage >= qMeta.completeStage : false);
-    const step = !isComplete && def ? getQuestHelperStep(qId, stage) : null;
+    const guidance = this.getActiveQuestGuidance();
+    const isComplete = !def || !guidance || guidance.isComplete;
 
-    // 1. 3D Beacon + Minimap Arrow + World Map Pin
-    if (this.questHelperGuideActive && step) {
+    // 1. 3D Beacon + Minimap Arrow + World Map Pin (tracks exact active sub-step!)
+    if (this.questHelperGuideActive && !isComplete && guidance) {
       const qName = tQuest(qId)?.name ?? qMeta?.name ?? qId;
       this.cb.onQuestHelperTargetChange?.(
         {
-          x: step.x,
-          z: step.z,
-          plane: step.plane,
-          label: step.targetName || qName,
+          x: guidance.x,
+          z: guidance.z,
+          plane: guidance.plane,
+          label: guidance.targetName || qName,
+          color: guidance.neededItemInBank ? 'gold' : guidance.activeSubStep ? 'cyan' : 'gold',
         },
         {
           showArrows: this.settings.questHelperShowArrows,
           showWorldMap: this.settings.questHelperShowWorldMap,
         }
       );
+      if (this.questHelperAutoPath) {
+        const pathKey = `${qId}:${guidance.stage}:${guidance.x}:${guidance.z}:${guidance.plane}`;
+        if (pathKey !== this.lastAutoPathKey) {
+          this.lastAutoPathKey = pathKey;
+          this.setShortestPathTo(
+            guidance.x,
+            guidance.z,
+            guidance.plane,
+            guidance.targetName || qName
+          );
+          this.pathFromQuestHelper = true;
+        }
+      }
     } else {
       this.cb.onQuestHelperTargetChange?.(null, { showArrows: false, showWorldMap: false });
+      this.lastAutoPathKey = '';
     }
 
-    // 2. Dialogue Choice Highlight (Zoinkwiz Quest Helper gold option highlight!)
-    if (this.settings.questHelperHighlightDialog && step?.dialogueHint && step.dialogueHint.length > 0) {
-      this.cb.onQuestDialogueHintsChange?.(step.dialogueHint);
+    // 2. Dialogue Choice Highlight (Zoinkwiz Quest Helper blue/gold option highlight!)
+    if (
+      this.settings.questHelperHighlightDialog &&
+      !isComplete &&
+      guidance &&
+      guidance.dialogueHint.length > 0
+    ) {
+      this.cb.onQuestDialogueHintsChange?.(guidance.dialogueHint);
     } else {
       this.cb.onQuestDialogueHintsChange?.(null);
     }
 
-    // 3. Inventory Item Glow Highlight
-    if (this.settings.questHelperHighlightItems && !isComplete && def) {
-      const reqs =
-        step?.requiredItems && step.requiredItems.length > 0
-          ? step.requiredItems
-          : def.allRequiredItems;
-      const ids = new Set<string>(reqs.map((r) => r.itemId));
+    // 3. Inventory Item Glow Highlight (exact active sub-step items!)
+    if (this.settings.questHelperHighlightItems && !isComplete && guidance) {
+      const ids = new Set<string>(guidance.highlightItems);
+      if (ids.size === 0 && def) {
+        for (const r of def.allRequiredItems) ids.add(r.itemId);
+      }
       this.cb.onQuestHighlightItemsChange?.(ids.size > 0 ? ids : null);
     } else {
       this.cb.onQuestHighlightItemsChange?.(null);
@@ -2084,6 +2160,7 @@ export class RuneLitePlugins {
       this.bankItemCounts.set(it.itemId, (this.bankItemCounts.get(it.itemId) ?? 0) + it.qty);
     }
     if (this.questHelperOpen) {
+      this.syncQuestHelperSideEffects();
       this.lastQuestHelperHtml = '';
       this.refreshDynamicWidgets(true);
     }
@@ -2915,7 +2992,8 @@ export class RuneLitePlugins {
     const maxStage = qMeta?.completeStage ?? 1;
     const isComplete = stage >= maxStage;
     const pct = Math.min(100, Math.round((Math.min(stage, maxStage) / Math.max(1, maxStage)) * 100));
-    const step = !isComplete && def ? getQuestHelperStep(qId, stage) : null;
+    const guidance = !isComplete ? this.getActiveQuestGuidance() : null;
+    const step = guidance?.step ?? (!isComplete && def ? getQuestHelperStep(qId, stage) : null);
     const locQ = tQuest(qId);
     const qName = locQ?.name ?? qMeta?.name ?? qId;
 
@@ -2939,12 +3017,14 @@ export class RuneLitePlugins {
 
     let bodyHtml = '';
     if (!this.questHelperCollapsed) {
-      // Live Skill & QP Requirements check
-      const reqPills: string[] = [];
+      // 1. Collapsible Requirements Section (live green check / red X vs player Skills & QP)
+      const reqRows: string[] = [];
       if (def?.requiredQp && def.requiredQp > 0) {
         const ok = this.selfQuestPoints >= def.requiredQp;
-        reqPills.push(
-          `<span class="rl-qh-req ${ok ? 'have' : 'miss'}">${ok ? renderHudIcon('check', 10, 'rl-svg-icon') : renderHudIcon('cross', 10, 'rl-svg-icon')} ${def.requiredQp} QP</span>`
+        reqRows.push(
+          `<div class="rl-qh-req-row ${ok ? 'ok' : 'miss'}">` +
+            `<span class="osrs-inline-icon-lbl">${ok ? renderHudIcon('check', 10, 'rl-svg-icon') : renderHudIcon('cross', 10, 'rl-svg-icon')}<span>${escapeHtml(t('plugins.questHelper.qpReq', { cur: this.selfQuestPoints, req: def.requiredQp }))}</span></span>` +
+            `</div>`
         );
       }
       if (def?.requiredSkills) {
@@ -2952,104 +3032,225 @@ export class RuneLitePlugins {
           const cur = this.selfSkills?.[sid]?.level ?? 1;
           const ok = cur >= reqLvl;
           const skName = tSkill(sid) || SKILL_META[sid].name;
-          reqPills.push(
-            `<span class="rl-qh-req ${ok ? 'have' : 'miss'}">${ok ? renderHudIcon('check', 10, 'rl-svg-icon') : renderHudIcon('cross', 10, 'rl-svg-icon')} ${reqLvl} ${escapeHtml(skName)}</span>`
+          reqRows.push(
+            `<div class="rl-qh-req-row ${ok ? 'ok' : 'miss'}">` +
+              `<span class="osrs-inline-icon-lbl">${ok ? renderHudIcon('check', 10, 'rl-svg-icon') : renderHudIcon('cross', 10, 'rl-svg-icon')}<span>${escapeHtml(skName)}</span></span>` +
+              `<span>${cur}/${reqLvl}</span>` +
+              `</div>`
           );
         }
       }
-      const reqsHtml =
-        reqPills.length > 0 ? `<div class="rl-qh-reqs">${reqPills.join('')}</div>` : '';
-
-      // Full Step-by-Step Section List (completed green, active gold, upcoming muted)
-      const stepsHtml =
-        def && def.steps.length > 0
-          ? `<div class="rl-qh-steps">` +
-            def.steps
-              .map((s) => {
-                const doneStep = isComplete || s.stage < stage;
-                const activeStep = !isComplete && step && s.stage === step.stage;
-                const sTitle = getLocalizedQuestStepTitle(s, lang);
-                const cls = doneStep ? 'done' : activeStep ? 'active' : 'upcoming';
-                return (
-                  `<div class="rl-qh-step ${cls}">` +
-                  `${doneStep ? renderHudIcon('check', 10, 'rl-svg-icon') : activeStep ? renderHudIcon('chevronRight', 10, 'rl-svg-icon') : '<span class="rl-qh-dot"></span>'}` +
-                  `<span>${escapeHtml(sTitle)}</span>` +
-                  `</div>`
-                );
-              })
-              .join('') +
+      const reqsSectionHtml =
+        reqRows.length > 0
+          ? `<div class="rl-qh-section">` +
+            `<button type="button" class="rl-qh-sec-toggle" data-rl-qh-sec="reqs">` +
+            `<span>${escapeHtml(t('plugins.questHelper.requirements'))} (${reqRows.length})</span>` +
+            `${renderHudIcon(this.qhSecReqsOpen ? 'collapse' : 'expand', 9, 'rl-svg-icon')}` +
+            `</button>` +
+            (this.qhSecReqsOpen ? `<div>${reqRows.join('')}</div>` : '') +
             `</div>`
           : '';
 
-      // Live Inventory + Bank Item Checklist with REAL 20x18 Item Sprites + crisp SVG check/cross!
-      const reqItems: readonly QuestHelperItemReq[] =
-        step?.requiredItems && step.requiredItems.length > 0
-          ? step.requiredItems
-          : stage === 0 && def?.allRequiredItems
-            ? def.allRequiredItems
-            : [];
-
-      const checklistHtml =
-        reqItems.length > 0
-          ? `<div class="rl-qh-checklist">` +
-            reqItems
-              .map((req) => {
-                const haveInv = this.countPlayerItem(req.itemId);
-                const haveBank = this.countBankItem(req.itemId);
-                const okInv = haveInv >= req.qty;
-                const okBank = !okInv && haveInv + haveBank >= req.qty;
-                const cls = okInv ? 'have' : okBank ? 'bank' : 'miss';
-                const icon = okInv
-                  ? renderHudIcon('check', 11, 'rl-svg-icon')
-                  : okBank
-                    ? SVG_CHECK_BANK
-                    : renderHudIcon('cross', 11, 'rl-svg-icon');
-                const badge = okBank ? `[${c.inBank}]` : `${Math.min(haveInv, req.qty)}/${req.qty}`;
-                const spriteUrl = spriteAtlas.getItemIconUrl(req.itemId);
-                return (
-                  `<div class="rl-qh-item ${cls}" title="${escapeHtml(req.name)}">` +
-                  `<span class="rl-qh-item-lbl">` +
-                  `<img class="rl-qh-item-sprite osrs-crisp" src="${spriteUrl}" width="20" height="18" alt="" />` +
-                  `${icon}<span class="rl-qh-item-name">${escapeHtml(req.name)}</span>` +
-                  `</span>` +
-                  `<span class="rl-qh-item-qty">${escapeHtml(badge)}</span>` +
-                  `</div>`
-                );
-              })
-              .join('') +
-            `</div>`
-          : '';
-
+      // 2. Active Sub-Step Highlight Box + Live Tile Distance & Compass Direction + Tip
       const activeStepText = isComplete
         ? t('plugins.questHelper.questComplete')
-        : step
-          ? getLocalizedQuestStepTitle(step, lang)
-          : locQ?.stageJournal[stage]?.[0] ||
-            (qMeta?.stageJournal[stage]?.[0] ? tDialogue(qMeta.stageJournal[stage][0]) : '') ||
-            qMeta?.startLocation ||
-            '';
+        : guidance
+          ? getLocalizedGuidanceHint(guidance, lang)
+          : step
+            ? getLocalizedQuestStepTitle(step, lang)
+            : locQ?.stageJournal[stage]?.[0] ||
+              (qMeta?.stageJournal[stage]?.[0] ? tDialogue(qMeta.stageJournal[stage][0]) : '') ||
+              qMeta?.startLocation ||
+              '';
+
+      let distBadgeHtml = '';
+      if (!isComplete && guidance && this.hasSelfPos) {
+        const dx = guidance.x - this.lastSelfX;
+        const dz = guidance.z - this.lastSelfZ;
+        const planeTag = guidance.plane !== this.lastSelfPlane ? ` · F${guidance.plane}` : '';
+        distBadgeHtml = `<div class="rl-qh-substep-dist">${escapeHtml(this.formatQuestDistance(dx, dz, lang))}${escapeHtml(planeTag)}</div>`;
+      }
+
+      const bankNoticeHtml =
+        !isComplete && guidance?.neededItemInBank && guidance.missingBankItemName
+          ? `<div style="margin-top:3px;color:#FFD848;font-size:10px;font-weight:700">${SVG_CHECK_BANK} [${escapeHtml(t('plugins.questHelper.inBank'))}] ${escapeHtml(guidance.missingBankItemName)}</div>`
+          : '';
+
+      const tipText = !isComplete && step ? getLocalizedQuestStepTip(step, lang) : '';
+      const tipHtml = tipText
+        ? `<div style="margin-top:3px;color:#C9B992;font-size:9.5px;font-style:italic">${escapeHtml(tipText)}</div>`
+        : '';
+
+      const objBoxClass =
+        !isComplete && guidance?.neededItemInBank
+          ? 'rl-qh-substep-box bank-withdraw'
+          : !isComplete && guidance?.activeSubStep
+            ? 'rl-qh-substep-box'
+            : 'rl-qh-objective';
+
+      const objectiveBoxHtml =
+        `<div class="${objBoxClass}">` +
+        `<div style="font-weight:700">${escapeHtml(activeStepText)}</div>` +
+        (!isComplete && guidance?.targetName
+          ? `<div class="rl-qh-target">${escapeHtml(c.targetPrefix)}: ${escapeHtml(guidance.targetName)}</div>`
+          : '') +
+        distBadgeHtml +
+        bankNoticeHtml +
+        tipHtml +
+        `</div>`;
+
+      // 3. Collapsible Items Needed Section (Inv + Equip + Bank live tracking + expandable "Where to get"!)
+      // Always preserve all stage items (especially during Bank withdrawal!) and append any extra active sub-step tools.
+      const baseReqItems: readonly QuestHelperItemReq[] =
+        step?.requiredItems && step.requiredItems.length > 0
+          ? step.requiredItems
+          : def?.allRequiredItems ?? [];
+      const reqItems: QuestHelperItemReq[] = [...baseReqItems];
+      if (!guidance?.neededItemInBank && guidance?.activeSubStep?.requiredItems) {
+        const seen = new Set(reqItems.map((r) => r.itemId));
+        for (const subReq of guidance.activeSubStep.requiredItems) {
+          if (!seen.has(subReq.itemId)) {
+            seen.add(subReq.itemId);
+            reqItems.push(subReq);
+          }
+        }
+      }
+
+      const itemsSectionHtml =
+        reqItems.length > 0
+          ? `<div class="rl-qh-section">` +
+            `<button type="button" class="rl-qh-sec-toggle" data-rl-qh-sec="items">` +
+            `<span>${escapeHtml(t('plugins.questHelper.itemsNeeded'))} (${reqItems.length})</span>` +
+            `${renderHudIcon(this.qhSecItemsOpen ? 'collapse' : 'expand', 9, 'rl-svg-icon')}` +
+            `</button>` +
+            (this.qhSecItemsOpen
+              ? `<div class="rl-qh-checklist">` +
+                reqItems
+                  .map((req) => {
+                    const haveInv = this.countPlayerItem(req.itemId);
+                    const haveBank = this.countBankItem(req.itemId);
+                    const okInv = haveInv >= req.qty;
+                    const okBank = !okInv && haveInv + haveBank >= req.qty;
+                    const cls = okInv ? 'have' : okBank ? 'bank' : 'miss';
+                    const icon = okInv
+                      ? renderHudIcon('check', 11, 'rl-svg-icon')
+                      : okBank
+                        ? SVG_CHECK_BANK
+                        : renderHudIcon('cross', 11, 'rl-svg-icon');
+                    const badgeCls = okInv ? 'carried' : okBank ? 'bank' : 'missing';
+                    const badgeTxt = okInv
+                      ? `${Math.min(haveInv, req.qty)}/${req.qty}`
+                      : okBank
+                        ? t('plugins.questHelper.inBank')
+                        : `${haveInv}/${req.qty}`;
+                    const spriteUrl = spriteAtlas.getItemIconUrl(req.itemId);
+                    const src = getQuestItemSource(qId, req.itemId);
+                    const srcText = src ? getLocalizedItemSourceHowToGet(src, lang) : '';
+                    const isExpanded = this.qhExpandedItemIds.has(req.itemId);
+                    const hasSrc = Boolean(srcText);
+                    return (
+                      `<div>` +
+                      `<div class="rl-qh-item ${cls}" ${hasSrc ? `data-rl-qh-item="${escapeHtml(req.itemId)}" style="cursor:pointer"` : ''} title="${escapeHtml(srcText || req.name)}">` +
+                      `<span class="rl-qh-item-lbl">` +
+                      `<img class="rl-qh-item-sprite osrs-crisp" src="${spriteUrl}" width="20" height="18" alt="" />` +
+                      `${icon}<span class="rl-qh-item-name">${escapeHtml(req.name)}</span>` +
+                      `</span>` +
+                      `<span class="rl-qh-badge ${badgeCls}">${escapeHtml(badgeTxt)}</span>` +
+                      `</div>` +
+                      (hasSrc && isExpanded
+                        ? `<div class="rl-qh-item-src">` +
+                          `<span>${escapeHtml(t('plugins.questHelper.whereToGet'))}: ${escapeHtml(srcText)}</span>` +
+                          (src?.x !== undefined && src?.z !== undefined
+                            ? ` <button type="button" class="osrs-stone-btn" style="padding:0 4px;font-size:9px;margin-left:3px" data-rl-qh-src-path="${escapeHtml(req.itemId)}">${escapeHtml(t('plugins.questHelper.plotPath'))}</button>`
+                            : '') +
+                          `</div>`
+                        : '') +
+                      `</div>`
+                    );
+                  })
+                  .join('') +
+                `</div>`
+              : '') +
+            `</div>`
+          : '';
+
+      // 4. Collapsible Full Step-by-Step Accordion Checklist (with live Sub-Steps inside active stage!)
+      const stepsSectionHtml =
+        def && def.steps.length > 0
+          ? `<div class="rl-qh-section">` +
+            `<button type="button" class="rl-qh-sec-toggle" data-rl-qh-sec="steps">` +
+            `<span>${escapeHtml(t('plugins.questHelper.walkthrough'))} (${def.steps.length})</span>` +
+            `${renderHudIcon(this.qhSecStepsOpen ? 'collapse' : 'expand', 9, 'rl-svg-icon')}` +
+            `</button>` +
+            (this.qhSecStepsOpen
+              ? `<div class="rl-qh-steps">` +
+                def.steps
+                  .map((s) => {
+                    const doneStep = isComplete || s.stage < stage;
+                    const activeStep = !isComplete && step && s.stage === step.stage;
+                    const sTitle = getLocalizedQuestStepTitle(s, lang);
+                    const cls = doneStep ? 'done' : activeStep ? 'active' : 'upcoming';
+                    let subStepsHtml = '';
+                    if (activeStep && guidance && guidance.subStepStatuses.length > 0) {
+                      subStepsHtml = guidance.subStepStatuses
+                        .map((st) => {
+                          const subCls = st.completed
+                            ? 'done'
+                            : st.active
+                              ? 'active'
+                              : 'upcoming';
+                          const subIcon = st.completed
+                            ? renderHudIcon('check', 9, 'rl-svg-icon')
+                            : st.inBankOnly
+                              ? SVG_CHECK_BANK
+                              : st.active
+                                ? renderHudIcon('chevronRight', 9, 'rl-svg-icon')
+                                : '<span class="rl-qh-dot"></span>';
+                          const subText = getLocalizedSubStepHint(st.subStep, lang);
+                          const colorStyle = st.active
+                            ? 'color:#66EEFF;font-weight:700'
+                            : st.inBankOnly
+                              ? 'color:#FFD848'
+                              : '';
+                          return (
+                            `<div class="rl-qh-step ${subCls}" style="padding-left:14px;font-size:9.5px;${colorStyle}">` +
+                            `${subIcon}<span>${escapeHtml(subText)}</span>` +
+                            `</div>`
+                          );
+                        })
+                        .join('');
+                    }
+                    return (
+                      `<div class="rl-qh-step ${cls}">` +
+                      `${doneStep ? renderHudIcon('check', 10, 'rl-svg-icon') : activeStep ? renderHudIcon('chevronRight', 10, 'rl-svg-icon') : '<span class="rl-qh-dot"></span>'}` +
+                      `<span>${escapeHtml(sTitle)}</span>` +
+                      `</div>` +
+                      subStepsHtml
+                    );
+                  })
+                  .join('') +
+                `</div>`
+              : '') +
+            `</div>`
+          : '';
 
       const scrollBodyHtml =
         `<div class="rl-qh-body">` +
         `<select class="osrs-input rl-qh-select" data-rl-action="qh-select">${groupedSelectHtml}</select>` +
         `<div class="rl-qh-progress"><span>${escapeHtml(c.stageLabel)} ${Math.min(stage, maxStage)}/${maxStage}</span><span>${pct}%</span></div>` +
         `<div class="rl-mini-bar"><div class="rl-mini-fill" style="width:${pct}%"></div></div>` +
-        reqsHtml +
-        `<div class="rl-qh-objective">` +
-        `<div>${escapeHtml(activeStepText)}</div>` +
-        (step?.targetName
-          ? `<div class="rl-qh-target">${escapeHtml(c.targetPrefix)}: ${escapeHtml(step.targetName)}</div>`
-          : '') +
-        `</div>` +
-        checklistHtml +
-        stepsHtml +
+        objectiveBoxHtml +
+        reqsSectionHtml +
+        itemsSectionHtml +
+        stepsSectionHtml +
         `</div>`;
 
       const footerActionsHtml =
-        !isComplete && step
+        !isComplete && guidance
           ? `<div class="rl-qh-actions">` +
-            `<button type="button" class="osrs-stone-btn osrs-btn-with-icon green" data-rl-action="qh-guide" title="${escapeHtml(c.guidePath)}">${renderHudIcon('pathRoute', 11, 'rl-svg-icon')}<span>${escapeHtml(c.guidePath)}</span></button>` +
-            `<button type="button" class="osrs-stone-btn osrs-btn-with-icon" data-rl-action="qh-clear" title="${escapeHtml(c.clearBeacon)}">${renderHudIcon('close', 10, 'rl-svg-icon')}<span>${escapeHtml(c.clearBeacon)}</span></button>` +
+            `<button type="button" class="osrs-stone-btn osrs-btn-with-icon green" data-rl-action="qh-guide" title="${escapeHtml(t('plugins.questHelper.plotPath'))}">${renderHudIcon('pathRoute', 11, 'rl-svg-icon')}<span>${escapeHtml(t('plugins.questHelper.plotPath'))}</span></button>` +
+            `<button type="button" class="osrs-stone-btn${this.questHelperAutoPath ? ' active' : ''}" data-rl-action="qh-autopath" title="${escapeHtml(t('plugins.questHelper.autoPath'))}">${escapeHtml(t('plugins.questHelper.autoPath'))}</button>` +
+            `<button type="button" class="osrs-stone-btn osrs-btn-with-icon" data-rl-action="qh-clear" title="${escapeHtml(c.clearBeacon)}">${renderHudIcon('close', 10, 'rl-svg-icon')}</button>` +
             `</div>`
           : '';
 
@@ -3082,6 +3283,22 @@ export class RuneLitePlugins {
       (bodyHtml ? bodyHtml : '');
 
     if (html !== this.lastQuestHelperHtml) {
+      const activeEl = document.activeElement;
+      const selectFocused =
+        activeEl instanceof HTMLSelectElement && this.questHelperEl.contains(activeEl);
+      const questChanged = this.lastRenderedQhQuestId !== qId;
+      if (selectFocused && !this.forceQuestHelperRender && !questChanged) {
+        const distEl = this.questHelperEl.querySelector<HTMLElement>('.rl-qh-substep-dist');
+        if (distEl && !isComplete && guidance && this.hasSelfPos) {
+          const dx = guidance.x - this.lastSelfX;
+          const dz = guidance.z - this.lastSelfZ;
+          const planeTag = guidance.plane !== this.lastSelfPlane ? ` · F${guidance.plane}` : '';
+          distEl.textContent = `${this.formatQuestDistance(dx, dz, lang)}${planeTag}`;
+        }
+        return;
+      }
+      this.forceQuestHelperRender = false;
+      this.lastRenderedQhQuestId = qId;
       const qhSnap = captureUiPreservation(this.questHelperEl);
       this.lastQuestHelperHtml = html;
       this.questHelperEl.innerHTML = html;
@@ -3103,25 +3320,80 @@ export class RuneLitePlugins {
       sel?.addEventListener('change', () => {
         this.cb.onSfx?.('ui_click');
         const nextId = sel.value as QuestId;
+        sel.blur();
         if (QUEST_HELPER_DEFS[nextId]) {
           this.questHelperQuestId = nextId;
+          this.qhExpandedItemIds.clear();
           this.questHelperGuideActive = true;
+          this.forceQuestHelperRender = true;
           this.syncQuestHelperSideEffects();
           this.lastQuestHelperHtml = '';
           this.refreshDynamicWidgets(true);
         }
       });
+      this.questHelperEl.querySelectorAll<HTMLElement>('[data-rl-qh-sec]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.cb.onSfx?.('ui_click');
+          const sec = btn.dataset.rlQhSec;
+          if (sec === 'reqs') this.qhSecReqsOpen = !this.qhSecReqsOpen;
+          else if (sec === 'items') this.qhSecItemsOpen = !this.qhSecItemsOpen;
+          else if (sec === 'steps') this.qhSecStepsOpen = !this.qhSecStepsOpen;
+          this.lastQuestHelperHtml = '';
+          this.refreshDynamicWidgets(true);
+        });
+      });
+      this.questHelperEl.querySelectorAll<HTMLElement>('[data-rl-qh-item]').forEach((row) => {
+        row.addEventListener('click', () => {
+          const itemId = row.dataset.rlQhItem;
+          if (!itemId) return;
+          this.cb.onSfx?.('ui_click');
+          if (this.qhExpandedItemIds.has(itemId)) this.qhExpandedItemIds.delete(itemId);
+          else this.qhExpandedItemIds.add(itemId);
+          this.lastQuestHelperHtml = '';
+          this.refreshDynamicWidgets(true);
+        });
+      });
+      this.questHelperEl.querySelectorAll<HTMLElement>('[data-rl-qh-src-path]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const itemId = btn.dataset.rlQhSrcPath;
+          if (!itemId) return;
+          const src = getQuestItemSource(qId, itemId);
+          if (!src || src.x === undefined || src.z === undefined) return;
+          this.cb.onSfx?.('ui_click');
+          this.setShortestPathTo(src.x, src.z, src.plane ?? 0, src.name);
+          this.pathFromQuestHelper = true;
+        });
+      });
       this.questHelperEl.querySelector('[data-rl-action="qh-guide"]')?.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
-        if (!step) return;
+        if (!guidance || guidance.isComplete) return;
         this.questHelperGuideActive = true;
         this.syncQuestHelperSideEffects();
-        this.setShortestPathTo(step.x, step.z, step.plane, step.targetName || qName);
+        this.setShortestPathTo(
+          guidance.x,
+          guidance.z,
+          guidance.plane,
+          guidance.targetName || qName
+        );
         this.pathFromQuestHelper = true;
+      });
+      this.questHelperEl.querySelector('[data-rl-action="qh-autopath"]')?.addEventListener('click', () => {
+        this.cb.onSfx?.('ui_click');
+        this.questHelperAutoPath = !this.questHelperAutoPath;
+        this.lastAutoPathKey = '';
+        if (this.questHelperAutoPath && guidance && !guidance.isComplete) {
+          this.questHelperGuideActive = true;
+        }
+        this.syncQuestHelperSideEffects();
+        this.lastQuestHelperHtml = '';
+        this.refreshDynamicWidgets(true);
       });
       this.questHelperEl.querySelector('[data-rl-action="qh-clear"]')?.addEventListener('click', () => {
         this.cb.onSfx?.('ui_click');
         this.questHelperGuideActive = false;
+        this.questHelperAutoPath = false;
+        this.lastAutoPathKey = '';
         this.syncQuestHelperSideEffects();
         this.clearShortestPath();
       });

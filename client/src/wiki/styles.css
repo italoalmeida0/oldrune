@@ -1449,10 +1449,11 @@ a:hover {
     top: 64px;
     bottom: 0;
     height: auto;
+    background: #14100c;
     transform: translateX(-100%);
     transition: transform 0.2s ease;
     z-index: 35;
-    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.7);
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.78);
   }
 
   .wiki-sidebar.open {
@@ -1461,6 +1462,8 @@ a:hover {
 
   .wiki-sidebar-backdrop.open {
     display: block;
+    background: rgba(8, 6, 4, 0.78);
+    backdrop-filter: blur(2px);
   }
 
   .wiki-main {
@@ -1591,5 +1594,520 @@ a:hover {
 
   .wiki-side-lang-wrap {
     display: flex;
+  }
+}
+
+/* ==========================================================================
+   Authentic OSRS Wiki Article Enhancements (TOC, Rarity Badges, Locations,
+   Bidirectional Auto-Links, Facilities, Skill Roadmaps & Quest Steps)
+   ========================================================================== */
+
+.wiki-article-main {
+  min-width: 0;
+}
+
+.wiki-article-main h2[id],
+.wiki-prose h2[id] {
+  scroll-margin-top: 84px;
+}
+
+.wiki-infobox-v {
+  overflow-wrap: anywhere;
+}
+
+/* Collapsible Table of Contents ("Contents [hide/show]") */
+.wiki-toc {
+  display: inline-block;
+  min-width: 250px;
+  max-width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 10px 14px;
+  margin: 0 0 20px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22);
+}
+
+.wiki-toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.wiki-toc-title {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 0.02em;
+}
+
+.wiki-toc-toggle {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: var(--gold-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.wiki-toc-toggle:hover {
+  color: #f7da8b;
+  background: rgba(216, 178, 90, 0.12);
+}
+
+.wiki-toc-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(59, 48, 34, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wiki-toc.collapsed .wiki-toc-list {
+  display: none;
+}
+
+.wiki-toc-link {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--text-main);
+  font-size: 13.5px;
+  line-height: 1.35;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.wiki-toc-link:hover {
+  background: rgba(216, 178, 90, 0.12);
+  color: var(--gold);
+}
+
+.wiki-toc-num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--gold-soft);
+  min-width: 16px;
+  flex-shrink: 0;
+}
+
+/* Classic OSRS Wiki Drop Table Rarity Color Badges */
+.wiki-rarity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+}
+
+.wiki-rarity.rarity-always {
+  color: #9ec5fe;
+  background: rgba(158, 197, 254, 0.14);
+  border-color: rgba(158, 197, 254, 0.42);
+}
+
+.wiki-rarity.rarity-common {
+  color: #7ee787;
+  background: rgba(126, 231, 135, 0.14);
+  border-color: rgba(126, 231, 135, 0.42);
+}
+
+.wiki-rarity.rarity-uncommon {
+  color: #f2cc60;
+  background: rgba(242, 204, 96, 0.14);
+  border-color: rgba(242, 204, 96, 0.44);
+}
+
+.wiki-rarity.rarity-rare {
+  color: #ffa657;
+  background: rgba(255, 166, 87, 0.15);
+  border-color: rgba(255, 166, 87, 0.46);
+}
+
+.wiki-rarity.rarity-very-rare {
+  color: #ff7b72;
+  background: rgba(255, 123, 114, 0.16);
+  border-color: rgba(255, 123, 114, 0.48);
+}
+
+/* Bidirectional Inline Auto-Links */
+.wiki-inline-link {
+  color: #eccb74;
+  text-decoration: underline;
+  text-decoration-color: rgba(226, 190, 104, 0.36);
+  text-underline-offset: 2px;
+  font-weight: 500;
+  transition: color 0.12s ease, text-decoration-color 0.12s ease;
+}
+
+.wiki-inline-link:hover {
+  color: #ffe7a1;
+  text-decoration-color: #ffe7a1;
+}
+
+/* Article Typography & Coordinates */
+.wiki-lead {
+  margin: 0 0 14px;
+  color: var(--text-main);
+  font-size: 15px;
+  line-height: 1.62;
+}
+
+.wiki-examine-quote {
+  margin: 8px 0 0;
+  padding: 6px 11px;
+  border-left: 2px solid var(--border-gold);
+  background: rgba(216, 178, 90, 0.06);
+  border-radius: 0 6px 6px 0;
+  font-style: italic;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
+.wiki-sublabel {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+
+.wiki-coord {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--gold-soft);
+  background: #14100c;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.wiki-bullet-list {
+  margin: 8px 0 18px;
+  padding-left: 22px;
+  color: var(--text-main);
+}
+
+.wiki-bullet-list li {
+  margin-bottom: 6px;
+}
+
+/* Location & Dungeon Facilities Grid */
+.wiki-facility-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.wiki-facility-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.wiki-facility-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.wiki-facility-coords {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+/* Entity Chip Grid (NPCs, Connected Locations, Related Quests, Used in Spells) */
+.wiki-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(235px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.wiki-entity-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-main);
+  min-width: 0;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.wiki-entity-chip:hover {
+  border-color: var(--border-gold);
+  background: var(--bg-panel-hover);
+  text-decoration: none;
+}
+
+.wiki-entity-chip > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.wiki-entity-chip > strong {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki-entity-chip > .wiki-badge {
+  flex-shrink: 0;
+}
+
+.wiki-chip-sub {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki-entity-chip > .wiki-chip-sub {
+  flex-shrink: 0;
+  margin-top: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.wiki-mini-skill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+/* Skill 1–99 Training Roadmap Cards */
+.wiki-roadmap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.wiki-roadmap-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-gold);
+  border-radius: 8px;
+  padding: 13px 15px;
+}
+
+.wiki-roadmap-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.wiki-roadmap-head strong {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--gold);
+}
+
+.wiki-roadmap-card p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+/* Quest Walkthrough Stage Polish */
+.quest-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.quest-stage-head .quest-stage-num {
+  margin-bottom: 0;
+}
+
+.quest-stage-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quest-step-title {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 5px;
+}
+
+.quest-dialogue-hint {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: rgba(108, 184, 240, 0.08);
+  border: 1px solid rgba(108, 184, 240, 0.28);
+  font-size: 13px;
+  color: #c7e5ff;
+  overflow-wrap: anywhere;
+}
+
+.quest-stage-tip {
+  margin: 6px 0 8px;
+  padding: 7px 11px;
+  border-left: 3px solid var(--border-gold);
+  border-radius: 0 6px 6px 0;
+  background: rgba(216, 178, 90, 0.08);
+  font-size: 13.5px;
+  color: var(--text-main);
+  line-height: 1.5;
+}
+
+.quest-stage-tip strong {
+  color: var(--gold);
+}
+
+.quest-journal-line {
+  margin: 4px 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.quest-substeps {
+  list-style: none;
+  margin: 10px 0 2px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quest-substep-item {
+  background: rgba(20, 16, 12, 0.72);
+  border: 1px solid rgba(59, 48, 34, 0.85);
+  border-radius: 7px;
+  padding: 9px 11px;
+  min-width: 0;
+}
+
+.quest-substep-top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.48;
+  color: var(--text-main);
+}
+
+.quest-substep-num {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold);
+  background: rgba(216, 178, 90, 0.14);
+  border: 1px solid rgba(216, 178, 90, 0.35);
+  border-radius: 4px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.quest-substep-verb {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8fd0ff;
+  background: rgba(108, 184, 240, 0.13);
+  border: 1px solid rgba(108, 184, 240, 0.35);
+  border-radius: 4px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.quest-substep-hint {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quest-substep-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.quest-substep-obj {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.quest-meta-sep {
+  opacity: 0.6;
+}
+
+/* Location Card Footer Stats */
+.wiki-loc-card-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+@media (max-width: 560px) {
+  .wiki-toc {
+    display: block;
+    min-width: 0;
+    width: 100%;
   }
 }

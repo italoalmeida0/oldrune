@@ -606,7 +606,8 @@ export const TUTORIAL_COORDS = {
   guide: { x: 717, z: 966, plane: 0 as Plane },
   guideDoor: { x: 720, z: 968, plane: 0 as Plane },
   survivalExpert: { x: 729, z: 980, plane: 0 as Plane },
-  tree: { x: 725, z: 974, plane: 0 as Plane },
+  tree: { x: 724, z: 974, plane: 0 as Plane },
+  campfire: { x: 731, z: 980, plane: 0 as Plane },
   fishingSpot: { x: 733, z: 984, plane: 0 as Plane },
   survivalGate: { x: 720, z: 984, plane: 0 as Plane },
   chef: { x: 712, z: 982, plane: 0 as Plane },
@@ -655,35 +656,41 @@ export interface TutorialStepMeta {
   z?: number;
   plane?: Plane;
   tab?: HudTabId;
+  highlightItems?: readonly string[];
+  highlightSpell?: string;
+  highlightPrayer?: string;
+  focusNpcTypeId?: string;
+  focusX?: number;
+  focusZ?: number;
 }
 
 export const TUTORIAL_STEPS: readonly TutorialStepMeta[] = [
-  { step: 0, stage: 1, title: 'Design Your Character', instruction: 'Customize your appearance and click Accept to begin your adventure on Tutorial Island.', hintType: 'none' },
-  { step: 1, stage: 1, title: 'Getting Started', instruction: 'Talk to the Gielinor Guide standing in front of you.', hintType: 'npc', npcTypeId: 'gielinor_guide', ...TUTORIAL_COORDS.guide },
-  { step: 2, stage: 1, title: 'Options Menu', instruction: 'Click the flashing Settings wrench icon, then talk to the Gielinor Guide and exit through the east door.', hintType: 'tab', tab: 'settings', ...TUTORIAL_COORDS.guideDoor },
+  { step: 0, stage: 1, title: 'Design Your Character', instruction: 'Customize your appearance and click Accept to begin your adventure on Tutorial Island.', hintType: 'none', focusNpcTypeId: 'gielinor_guide', focusX: TUTORIAL_COORDS.guide.x, focusZ: TUTORIAL_COORDS.guide.z },
+  { step: 1, stage: 1, title: 'Getting Started', instruction: 'Talk to the Gielinor Guide standing in front of you.', hintType: 'npc', npcTypeId: 'gielinor_guide', ...TUTORIAL_COORDS.guide, focusNpcTypeId: 'gielinor_guide', focusX: TUTORIAL_COORDS.guide.x, focusZ: TUTORIAL_COORDS.guide.z },
+  { step: 2, stage: 1, title: 'Options Menu', instruction: 'Click the flashing Settings wrench icon, then talk to the Gielinor Guide and exit through the east door.', hintType: 'tab', tab: 'settings', ...TUTORIAL_COORDS.guideDoor, focusNpcTypeId: 'gielinor_guide', focusX: TUTORIAL_COORDS.guide.x, focusZ: TUTORIAL_COORDS.guide.z },
   { step: 3, stage: 2, title: 'Survival Expert', instruction: 'Walk east and talk to the Survival Expert to receive your Bronze Axe and Tinderbox.', hintType: 'npc', npcTypeId: 'survival_expert', ...TUTORIAL_COORDS.survivalExpert },
-  { step: 4, stage: 2, title: 'Woodcutting & Firemaking', instruction: 'Chop down a Tree to get Logs, then Use your Tinderbox on the Logs to light a fire.', hintType: 'object', ...TUTORIAL_COORDS.tree },
+  { step: 4, stage: 2, title: 'Woodcutting & Firemaking', instruction: 'Chop down a Tree to get Logs, then Use your Tinderbox on the Logs to light a fire.', hintType: 'object', ...TUTORIAL_COORDS.tree, highlightItems: ['bronze_axe', 'tinderbox', 'logs'] },
   { step: 5, stage: 2, title: 'Your Skills', instruction: 'Click the flashing Skills tab, then speak to the Survival Expert again for a Small Fishing Net.', hintType: 'tab', tab: 'skills', ...TUTORIAL_COORDS.survivalExpert },
-  { step: 6, stage: 2, title: 'Fishing & Cooking', instruction: 'Click the Net Fishing Spot to catch Raw Shrimps, then Use them on your fire to cook them.', hintType: 'object', ...TUTORIAL_COORDS.fishingSpot },
-  { step: 7, stage: 2, title: 'Moving On', instruction: "Open the wooden gate south of the glade and follow the path to the Master Chef's kitchen.", hintType: 'tile', ...TUTORIAL_COORDS.survivalGate },
-  { step: 8, stage: 3, title: 'Master Chef', instruction: 'Talk to the Master Chef inside the kitchen to learn how to bake bread.', hintType: 'npc', npcTypeId: 'master_chef', ...TUTORIAL_COORDS.chef },
-  { step: 9, stage: 3, title: 'Making Dough & Baking', instruction: 'Use the Pot of Flour on the Bucket of Water to make Bread Dough, then bake it on the Cooking Range.', hintType: 'object', ...TUTORIAL_COORDS.chefRange },
-  { step: 10, stage: 3, title: 'Running & Emotes', instruction: "Toggle Run ON (or click the Emotes tab), then exit the south kitchen door and head to the Quest Guide's house.", hintType: 'tab', tab: 'emotes', ...TUTORIAL_COORDS.chefSouthDoor },
-  { step: 11, stage: 4, title: 'Quest Guide', instruction: 'Talk to the Quest Guide, open the flashing Quests tab, then talk to him again.', hintType: 'npc', npcTypeId: 'quest_guide', ...TUTORIAL_COORDS.questGuide },
-  { step: 12, stage: 4, title: 'Into the Cavern', instruction: "Climb down the ladder inside the Quest Guide's house to reach the mining cavern.", hintType: 'object', ...TUTORIAL_COORDS.cavernLadderDown },
+  { step: 6, stage: 2, title: 'Fishing & Cooking', instruction: 'Click the Net Fishing Spot to catch Raw Shrimps, then Use them on your fire to cook them.', hintType: 'object', ...TUTORIAL_COORDS.fishingSpot, highlightItems: ['small_fishing_net', 'raw_shrimps'] },
+  { step: 7, stage: 2, title: 'Moving On', instruction: "Open the wooden gate west of the glade and follow the path to the Master Chef's kitchen.", hintType: 'tile', ...TUTORIAL_COORDS.survivalGate, focusNpcTypeId: 'master_chef', focusX: TUTORIAL_COORDS.chef.x, focusZ: TUTORIAL_COORDS.chef.z },
+  { step: 8, stage: 3, title: 'Master Chef', instruction: 'Talk to the Master Chef inside the kitchen to learn how to bake bread.', hintType: 'npc', npcTypeId: 'master_chef', ...TUTORIAL_COORDS.chef, focusNpcTypeId: 'master_chef', focusX: TUTORIAL_COORDS.chef.x, focusZ: TUTORIAL_COORDS.chef.z },
+  { step: 9, stage: 3, title: 'Making Dough & Baking', instruction: 'Use the Pot of Flour on the Bucket of Water to make Bread Dough, then bake it on the Cooking Range.', hintType: 'object', ...TUTORIAL_COORDS.chefRange, highlightItems: ['pot_of_flour', 'bucket_of_water', 'bread_dough'], focusNpcTypeId: 'master_chef', focusX: TUTORIAL_COORDS.chef.x, focusZ: TUTORIAL_COORDS.chef.z },
+  { step: 10, stage: 3, title: 'Running & Emotes', instruction: "Toggle Run ON (or click the Emotes tab), then exit the west kitchen door and head to the Quest Guide's house.", hintType: 'tab', tab: 'emotes', ...TUTORIAL_COORDS.chefSouthDoor, focusNpcTypeId: 'master_chef', focusX: TUTORIAL_COORDS.chef.x, focusZ: TUTORIAL_COORDS.chef.z },
+  { step: 11, stage: 4, title: 'Quest Guide', instruction: 'Talk to the Quest Guide, open the flashing Quests tab, then talk to him again.', hintType: 'npc', npcTypeId: 'quest_guide', ...TUTORIAL_COORDS.questGuide, focusNpcTypeId: 'quest_guide', focusX: TUTORIAL_COORDS.questGuide.x, focusZ: TUTORIAL_COORDS.questGuide.z },
+  { step: 12, stage: 4, title: 'Into the Cavern', instruction: "Climb down the ladder inside the Quest Guide's house to reach the mining cavern.", hintType: 'object', ...TUTORIAL_COORDS.cavernLadderDown, focusNpcTypeId: 'quest_guide', focusX: TUTORIAL_COORDS.questGuide.x, focusZ: TUTORIAL_COORDS.questGuide.z },
   { step: 13, stage: 5, title: 'Prospecting Rocks', instruction: 'Talk to the Mining Instructor, then right-click Prospect on both a Tin rock and a Copper rock.', hintType: 'npc', npcTypeId: 'mining_instructor', ...TUTORIAL_COORDS.miningInstructor },
-  { step: 14, stage: 5, title: 'Mining Ore', instruction: 'Talk to the Mining Instructor for a Bronze Pickaxe, then mine 1 Tin Ore and 1 Copper Ore.', hintType: 'object', ...TUTORIAL_COORDS.tinRock },
-  { step: 15, stage: 5, title: 'Smelting Bronze', instruction: 'Smelt your Tin and Copper ores into a Bronze Bar at the Furnace, then talk to the Mining Instructor.', hintType: 'object', ...TUTORIAL_COORDS.furnace },
-  { step: 16, stage: 5, title: 'Smithing a Dagger', instruction: 'Use your Bronze Bar on the Anvil to smith a Bronze Dagger, then pass through the east cavern gate.', hintType: 'object', ...TUTORIAL_COORDS.anvil },
-  { step: 17, stage: 6, title: 'Worn Equipment', instruction: 'Talk to the Combat Instructor, open the Worn Equipment tab, and equip your Bronze Dagger.', hintType: 'npc', npcTypeId: 'combat_instructor', ...TUTORIAL_COORDS.combatInstructor },
-  { step: 18, stage: 6, title: 'Sword, Shield & Styles', instruction: 'Talk to the Combat Instructor for a Bronze Sword and Wooden Shield, equip them, and view the Combat Options tab.', hintType: 'tab', tab: 'combat', ...TUTORIAL_COORDS.combatInstructor },
+  { step: 14, stage: 5, title: 'Mining Ore', instruction: 'Talk to the Mining Instructor for a Bronze Pickaxe, then mine 1 Tin Ore and 1 Copper Ore.', hintType: 'object', ...TUTORIAL_COORDS.tinRock, highlightItems: ['bronze_pickaxe'] },
+  { step: 15, stage: 5, title: 'Smelting Bronze', instruction: 'Smelt your Tin and Copper ores into a Bronze Bar at the Furnace, then talk to the Mining Instructor.', hintType: 'object', ...TUTORIAL_COORDS.furnace, highlightItems: ['tin_ore', 'copper_ore'] },
+  { step: 16, stage: 5, title: 'Smithing a Dagger', instruction: 'Use your Bronze Bar on the Anvil to smith a Bronze Dagger, then pass through the east cavern gate.', hintType: 'object', ...TUTORIAL_COORDS.anvil, highlightItems: ['bronze_bar', 'hammer'] },
+  { step: 17, stage: 6, title: 'Worn Equipment', instruction: 'Talk to the Combat Instructor, open the Worn Equipment tab, and equip your Bronze Dagger.', hintType: 'npc', npcTypeId: 'combat_instructor', ...TUTORIAL_COORDS.combatInstructor, highlightItems: ['bronze_dagger'] },
+  { step: 18, stage: 6, title: 'Sword, Shield & Styles', instruction: 'Talk to the Combat Instructor for a Bronze Sword and Wooden Shield, equip them, and view the Combat Options tab.', hintType: 'tab', tab: 'combat', ...TUTORIAL_COORDS.combatInstructor, highlightItems: ['bronze_sword', 'wooden_shield'] },
   { step: 19, stage: 6, title: 'Melee Combat', instruction: 'Enter the Rat Cage gate and slay a Giant Rat with Melee, then return to the Combat Instructor.', hintType: 'tile', ...TUTORIAL_COORDS.ratGate },
-  { step: 20, stage: 6, title: 'Ranged Safespotting', instruction: 'Equip your Shortbow and Bronze Arrows, shoot a Giant Rat from OUTSIDE the cage fence, then climb the exit ladder.', hintType: 'object', ...TUTORIAL_COORDS.cavernLadderUp },
-  { step: 21, stage: 7, title: 'Banking & Account Guide', instruction: 'Click a Bank Booth to inspect your 400-slot Bank, then pass the east door and talk to the Account Guide.', hintType: 'object', ...TUTORIAL_COORDS.bankBooth },
-  { step: 22, stage: 7, title: 'To the Chapel', instruction: 'Exit the Bank building south and walk to the Prayer Chapel.', hintType: 'tile', ...TUTORIAL_COORDS.brotherBrace },
-  { step: 23, stage: 8, title: 'Prayer & Friends', instruction: 'Talk to Brother Brace, inspect both the Prayer and Friends tabs, then exit via the south-west chapel door.', hintType: 'npc', npcTypeId: 'brother_brace', ...TUTORIAL_COORDS.brotherBrace },
-  { step: 24, stage: 9, title: 'Magic & Wind Strike', instruction: 'Talk to the Magic Instructor, open the Magic Spellbook, and cast Wind Strike on a Chicken across the fence!', hintType: 'npc', npcTypeId: 'magic_instructor', ...TUTORIAL_COORDS.magicInstructor },
-  { step: 25, stage: 9, title: 'Welcome to Gielinor!', instruction: 'Tutorial Island complete! Explore the massive 1024x1024 F2P Gielinor continent, train 13+ skills, complete 12 classic quests, dig up Clue Scrolls, and trade at the Grand Exchange.', hintType: 'none' },
+  { step: 20, stage: 6, title: 'Ranged Safespotting', instruction: 'Equip your Shortbow and Bronze Arrows, shoot a Giant Rat from OUTSIDE the cage fence, then climb the exit ladder.', hintType: 'object', ...TUTORIAL_COORDS.cavernLadderUp, highlightItems: ['shortbow', 'bronze_arrow'] },
+  { step: 21, stage: 7, title: 'Banking & Account Guide', instruction: 'Click a Bank Booth to inspect your 400-slot Bank, then pass the east door and talk to the Account Guide.', hintType: 'object', ...TUTORIAL_COORDS.bankBooth, focusNpcTypeId: 'account_guide', focusX: TUTORIAL_COORDS.accountGuide.x, focusZ: TUTORIAL_COORDS.accountGuide.z },
+  { step: 22, stage: 7, title: 'To the Chapel', instruction: 'Exit the Bank building south and walk to the Prayer Chapel.', hintType: 'tile', ...TUTORIAL_COORDS.brotherBrace, focusNpcTypeId: 'brother_brace', focusX: TUTORIAL_COORDS.brotherBrace.x, focusZ: TUTORIAL_COORDS.brotherBrace.z },
+  { step: 23, stage: 8, title: 'Prayer & Friends', instruction: 'Talk to Brother Brace, inspect both the Prayer and Friends tabs, then exit via the south-west chapel door.', hintType: 'npc', npcTypeId: 'brother_brace', ...TUTORIAL_COORDS.brotherBrace, highlightPrayer: 'thick_skin', focusNpcTypeId: 'brother_brace', focusX: TUTORIAL_COORDS.brotherBrace.x, focusZ: TUTORIAL_COORDS.brotherBrace.z },
+  { step: 24, stage: 9, title: 'Magic & Wind Strike', instruction: 'Talk to the Magic Instructor, open the Magic Spellbook, and cast Wind Strike on a Chicken across the fence!', hintType: 'npc', npcTypeId: 'magic_instructor', ...TUTORIAL_COORDS.magicInstructor, highlightSpell: 'wind_strike', highlightItems: ['air_rune', 'mind_rune'], focusNpcTypeId: 'magic_instructor', focusX: TUTORIAL_COORDS.magicInstructor.x, focusZ: TUTORIAL_COORDS.magicInstructor.z },
+  { step: 25, stage: 9, title: 'Welcome to Gielinor!', instruction: 'Tutorial Island complete! Explore the massive 1024x1024 F2P Gielinor continent, train 20 skills, complete 25 classic quests, dig up Clue Scrolls, and trade at the Grand Exchange.', hintType: 'none' },
 ] as const;
 
 export function getTutorialHintArrow(step: TutorialStep): HintArrowState {
@@ -699,6 +706,12 @@ export function getTutorialHintArrow(step: TutorialStep): HintArrowState {
     instruction: meta.instruction,
     step,
     progressPct: Math.min(100, Math.round((step / 25) * 100)),
+    highlightItems: meta.highlightItems ? [...meta.highlightItems] : undefined,
+    highlightSpell: meta.highlightSpell,
+    highlightPrayer: meta.highlightPrayer,
+    focusNpcTypeId: meta.focusNpcTypeId,
+    focusX: meta.focusX,
+    focusZ: meta.focusZ,
   };
 }
 

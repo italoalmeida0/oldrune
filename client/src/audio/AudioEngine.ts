@@ -3,7 +3,8 @@
  * Features:
  * - Browser autoplay-safe unlocking with pre-unlock queuing
  * - Sample-accurate lookahead MIDI-SoundFont sequencer with seamless looping & crossfades
- * - 3 independent OSRS volume buses (Music, SFX, Ambience/Area Sounds) + Master Mute
+ * - Fine-grained 0–100% Master + 3 independent OSRS volume buses (Music, SFX, Ambience) + per-bus & global Mute
+ * - Click-free setTargetAtTime gain smoothing for live 0–100% slider dragging
  * - Auto-zone music & ambience switching + Manual Music Player selection
  * - OSRS Track Unlock registry persisted to localStorage + unlock notifications
  * - 250-player burst & polyphony protection (per-SFX cooldowns, category caps, priority bypass, master limiter)
@@ -80,6 +81,7 @@ export interface PlaySfxOptions {
 }
 
 export type MusicAreaMode = 'classic' | 'modern';
+export type AudioBus = 'master' | 'music' | 'sfx' | 'ambience';
 
 export interface SpatialAudioResult {
   /** Distance-attenuated gain in [0.12, 1.0] (or 0 if out of range). */
@@ -124,6 +126,10 @@ export function computeSpatialPan(
 export interface AudioEngineState {
   unlocked: boolean;
   muted: boolean;
+  musicMuted: boolean;
+  sfxMuted: boolean;
+  ambienceMuted: boolean;
+  masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
   ambienceVolume: number;
@@ -146,10 +152,14 @@ export type AudioStateListener = (state: AudioEngineState) => void;
 export type TrackUnlockListener = (track: MusicTrackMeta) => void;
 
 interface PersistedPrefs {
+  masterVolume?: number;
   musicVolume?: number;
   sfxVolume?: number;
   ambienceVolume?: number;
   muted?: boolean;
+  musicMuted?: boolean;
+  sfxMuted?: boolean;
+  ambienceMuted?: boolean;
   ambienceEnabled?: boolean;
   loopMode?: boolean;
   shuffleMode?: boolean;
@@ -255,6 +265,26 @@ function perceptualGain(sliderValue: number): number {
   const v = clamp(sliderValue, 0, 1);
   if (v <= 0.0005) return 0;
   return Math.pow(v, 1.45);
+}
+
+/**
+ * Click-free AudioParam smoothing via RC exponential approach (`setTargetAtTime`).
+ * Starts seamlessly from the true audio-thread interpolated sample value so continuous
+ * 0–100% slider drags and mute toggles produce zero clicks, pops, or zipper noise.
+ */
+function smoothGainRamp(
+  param: AudioParam,
+  target: number,
+  now: number,
+  timeConstant = 0.015,
+): void {
+  param.cancelScheduledValues(now);
+  if (typeof param.setTargetAtTime === 'function') {
+    param.setTargetAtTime(target, now, timeConstant);
+    return;
+  }
+  param.setValueAtTime(param.value, now);
+  param.linearRampToValueAtTime(target, now + timeConstant * 2);
 }
 
 function getAudioContextConstructor(): typeof AudioContext | null {
@@ -544,10 +574,14 @@ export class AudioEngine {
   private readonly fadingPlayers = new Set<TrackPlayer>();
   private ambience: AmbienceController | null = null;
 
+  private _masterVolume = 0.85;
   private _musicVolume = 0.5;
   private _sfxVolume = 0.72;
   private _ambienceVolume = 0.65;
   private _muted = false;
+  private _musicMuted = false;
+  private _sfxMuted = false;
+  private _ambienceMuted = false;
   private _unlocked = false;
   private _autoMode = true;
   private _loopMode = true;
@@ -591,8 +625,16 @@ export class AudioEngine {
   }
 
   // -------------------------------------------------------------------------
-  // Independent Volume Controls (Music / SFX / Ambience) & Mute
+  // Independent Volume Controls (Master / Music / SFX / Ambience) & Mutes
   // -------------------------------------------------------------------------
+
+  get masterVolume(): number {
+    return this._masterVolume;
+  }
+
+  set masterVolume(value: number) {
+    this.setMasterVolume(value);
+  }
 
   get musicVolume(): number {
     return this._musicVolume;
@@ -626,12 +668,49 @@ export class AudioEngine {
     this.setMuted(value);
   }
 
+  get musicMuted(): boolean {
+    return this._musicMuted;
+  }
+
+  set musicMuted(value: boolean) {
+    this.setMusicMuted(value);
+  }
+
+  get sfxMuted(): boolean {
+    return this._sfxMuted;
+  }
+
+  set sfxMuted(value: boolean) {
+    this.setSfxMuted(value);
+  }
+
+  get ambienceMuted(): boolean {
+    return this._ambienceMuted;
+  }
+
+  set ambienceMuted(value: boolean) {
+    this.setAmbienceMuted(value);
+  }
+
   get ambienceEnabled(): boolean {
     return this._ambienceEnabled;
   }
 
   set ambienceEnabled(enabled: boolean) {
     this.setAmbienceEnabled(enabled);
+  }
+
+  getMasterVolume(): number {
+    return this._masterVolume;
+  }
+
+  setMasterVolume(value: number): void {
+    const next = clamp(value, 0, 1);
+    if (Math.abs(next - this._masterVolume) < 0.0005) return;
+    this._masterVolume = next;
+    this.applyGainParameters();
+    this.savePreferences();
+    this.emitState();
   }
 
   getMusicVolume(): number {
@@ -690,6 +769,126 @@ export class AudioEngine {
   toggleMute(): boolean {
     this.setMuted(!this._muted);
     return this._muted;
+  }
+
+  isMusicMuted(): boolean {
+    return this._musicMuted;
+  }
+
+  setMusicMuted(muted: boolean): void {
+    const next = Boolean(muted);
+    if (next === this._musicMuted) return;
+    this._musicMuted = next;
+    this.applyGainParameters();
+    this.savePreferences();
+    this.emitState();
+  }
+
+  toggleMusicMute(): boolean {
+    this.setMusicMuted(!this._musicMuted);
+    return this._musicMuted;
+  }
+
+  isSfxMuted(): boolean {
+    return this._sfxMuted;
+  }
+
+  setSfxMuted(muted: boolean): void {
+    const next = Boolean(muted);
+    if (next === this._sfxMuted) return;
+    this._sfxMuted = next;
+    this.applyGainParameters();
+    this.savePreferences();
+    this.emitState();
+  }
+
+  toggleSfxMute(): boolean {
+    this.setSfxMuted(!this._sfxMuted);
+    return this._sfxMuted;
+  }
+
+  isAmbienceMuted(): boolean {
+    return this._ambienceMuted;
+  }
+
+  setAmbienceMuted(muted: boolean): void {
+    const next = Boolean(muted);
+    if (next === this._ambienceMuted) return;
+    this._ambienceMuted = next;
+    this.applyGainParameters();
+    this.savePreferences();
+    this.emitState();
+  }
+
+  toggleAmbienceMute(): boolean {
+    this.setAmbienceMuted(!this._ambienceMuted);
+    return this._ambienceMuted;
+  }
+
+  getBusVolume(bus: AudioBus): number {
+    switch (bus) {
+      case 'master':
+        return this._masterVolume;
+      case 'music':
+        return this._musicVolume;
+      case 'sfx':
+        return this._sfxVolume;
+      case 'ambience':
+        return this._ambienceVolume;
+    }
+  }
+
+  setBusVolume(bus: AudioBus, value: number): void {
+    switch (bus) {
+      case 'master':
+        this.setMasterVolume(value);
+        break;
+      case 'music':
+        this.setMusicVolume(value);
+        break;
+      case 'sfx':
+        this.setSfxVolume(value);
+        break;
+      case 'ambience':
+        this.setAmbienceVolume(value);
+        break;
+    }
+  }
+
+  isBusMuted(bus: AudioBus): boolean {
+    switch (bus) {
+      case 'master':
+        return this._muted;
+      case 'music':
+        return this._musicMuted;
+      case 'sfx':
+        return this._sfxMuted;
+      case 'ambience':
+        return this._ambienceMuted;
+    }
+  }
+
+  setBusMuted(bus: AudioBus, muted: boolean): void {
+    switch (bus) {
+      case 'master':
+        this.setMuted(muted);
+        break;
+      case 'music':
+        this.setMusicMuted(muted);
+        break;
+      case 'sfx':
+        this.setSfxMuted(muted);
+        break;
+      case 'ambience':
+        this.setAmbienceMuted(muted);
+        break;
+    }
+  }
+
+  toggleBusMute(bus: AudioBus): boolean {
+    const next = !this.isBusMuted(bus);
+    this.setBusMuted(bus, next);
+    return next;
   }
 
   isAutoMode(): boolean {
@@ -766,6 +965,7 @@ export class AudioEngine {
     if (next === this._ambienceEnabled) return;
     this._ambienceEnabled = next;
     this.ambience?.setEnabled(next);
+    this.applyGainParameters();
     this.savePreferences();
     this.emitState();
   }
@@ -1067,7 +1267,14 @@ export class AudioEngine {
   playSfx(rawName: SfxName | (string & {}), options?: PlaySfxOptions): boolean {
     const name = resolveSfxName(rawName);
     if (!name) return false;
-    if (this._muted || this._sfxVolume <= 0.0005) return false;
+    if (
+      this._muted ||
+      this._sfxMuted ||
+      this._masterVolume <= 0.0005 ||
+      this._sfxVolume <= 0.0005
+    ) {
+      return false;
+    }
 
     if (!this.ctx) {
       if (!this.ensureAudioGraph()) return false;
@@ -1208,6 +1415,10 @@ export class AudioEngine {
     return {
       unlocked: this._unlocked,
       muted: this._muted,
+      musicMuted: this._musicMuted,
+      sfxMuted: this._sfxMuted,
+      ambienceMuted: this._ambienceMuted,
+      masterVolume: this._masterVolume,
       musicVolume: this._musicVolume,
       sfxVolume: this._sfxVolume,
       ambienceVolume: this._ambienceVolume,
@@ -1459,10 +1670,10 @@ export class AudioEngine {
       return;
     }
     const now = this.ctx.currentTime;
-    const targetMaster = this._muted ? 0 : 0.92;
-    const targetMusic = perceptualGain(this._musicVolume) * 0.78;
-    const targetSfx = perceptualGain(this._sfxVolume) * 0.95;
-    const targetAmbience = this._ambienceEnabled ? 1.0 : 0.0;
+    const targetMaster = this._muted ? 0 : perceptualGain(this._masterVolume) * 0.92;
+    const targetMusic = this._musicMuted ? 0 : perceptualGain(this._musicVolume) * 0.78;
+    const targetSfx = this._sfxMuted ? 0 : perceptualGain(this._sfxVolume) * 0.95;
+    const targetAmbience = this._ambienceEnabled && !this._ambienceMuted ? 1.0 : 0.0;
 
     if (immediate) {
       this.masterGain.gain.setValueAtTime(targetMaster, now);
@@ -1472,22 +1683,12 @@ export class AudioEngine {
       return;
     }
 
-    const rampSec = 0.025;
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-    this.masterGain.gain.linearRampToValueAtTime(targetMaster, now + rampSec);
-
-    this.musicMasterGain.gain.cancelScheduledValues(now);
-    this.musicMasterGain.gain.setValueAtTime(this.musicMasterGain.gain.value, now);
-    this.musicMasterGain.gain.linearRampToValueAtTime(targetMusic, now + rampSec);
-
-    this.sfxMasterGain.gain.cancelScheduledValues(now);
-    this.sfxMasterGain.gain.setValueAtTime(this.sfxMasterGain.gain.value, now);
-    this.sfxMasterGain.gain.linearRampToValueAtTime(targetSfx, now + rampSec);
-
-    this.ambienceMasterGain.gain.cancelScheduledValues(now);
-    this.ambienceMasterGain.gain.setValueAtTime(this.ambienceMasterGain.gain.value, now);
-    this.ambienceMasterGain.gain.linearRampToValueAtTime(targetAmbience, now + rampSec);
+    // 15ms RC exponential smoothing via setTargetAtTime — zero clicks/pops while dragging 0-100% sliders!
+    const timeConstant = 0.015;
+    smoothGainRamp(this.masterGain.gain, targetMaster, now, timeConstant);
+    smoothGainRamp(this.musicMasterGain.gain, targetMusic, now, timeConstant);
+    smoothGainRamp(this.sfxMasterGain.gain, targetSfx, now, timeConstant);
+    smoothGainRamp(this.ambienceMasterGain.gain, targetAmbience, now, timeConstant);
   }
 
   private attachAutoUnlockListeners(): void {
@@ -1528,6 +1729,9 @@ export class AudioEngine {
       const raw = window.localStorage?.getItem(STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as PersistedPrefs;
+      if (typeof parsed.masterVolume === 'number') {
+        this._masterVolume = clamp(parsed.masterVolume, 0, 1);
+      }
       if (typeof parsed.musicVolume === 'number') {
         this._musicVolume = clamp(parsed.musicVolume, 0, 1);
       }
@@ -1539,6 +1743,15 @@ export class AudioEngine {
       }
       if (typeof parsed.muted === 'boolean') {
         this._muted = parsed.muted;
+      }
+      if (typeof parsed.musicMuted === 'boolean') {
+        this._musicMuted = parsed.musicMuted;
+      }
+      if (typeof parsed.sfxMuted === 'boolean') {
+        this._sfxMuted = parsed.sfxMuted;
+      }
+      if (typeof parsed.ambienceMuted === 'boolean') {
+        this._ambienceMuted = parsed.ambienceMuted;
       }
       if (typeof parsed.ambienceEnabled === 'boolean') {
         this._ambienceEnabled = parsed.ambienceEnabled;
@@ -1568,10 +1781,14 @@ export class AudioEngine {
     if (typeof window === 'undefined') return;
     try {
       const payload: PersistedPrefs = {
+        masterVolume: this._masterVolume,
         musicVolume: this._musicVolume,
         sfxVolume: this._sfxVolume,
         ambienceVolume: this._ambienceVolume,
         muted: this._muted,
+        musicMuted: this._musicMuted,
+        sfxMuted: this._sfxMuted,
+        ambienceMuted: this._ambienceMuted,
         ambienceEnabled: this._ambienceEnabled,
         loopMode: this._loopMode,
         shuffleMode: this._shuffleMode,

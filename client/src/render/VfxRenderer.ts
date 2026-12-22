@@ -16,6 +16,7 @@ import {
 } from '@pixi/3d';
 import type { BaseMaterial3D } from '@pixi/3d';
 import {
+  GravestoneSummary,
   HintArrowState,
   Plane,
   ProjectileEvent,
@@ -101,7 +102,16 @@ export interface QuestBeaconTarget {
   x: number;
   z: number;
   plane: Plane;
-  label: string;
+  label?: string;
+  color?: 'cyan' | 'gold';
+}
+
+export interface HintArrowWorldTarget {
+  x: number;
+  y: number;
+  z: number;
+  plane: Plane;
+  label?: string;
 }
 
 export interface TileIndicatorsConfig {
@@ -188,7 +198,8 @@ const _partQuat = new Quaternion();
 const _partScale = new Vector3();
 
 function buildQuestBeaconGeometry(): Geometry3D {
-  // Single merged golden pulsing ring + subtle translucent upward-fading light column (strictly 1 draw call!)
+  // Single merged pure-white vertex-alpha tile border + inner halo ring + vertical upward-fading guide beam (strictly 1 DC!)
+  // Tinted dynamically via questBeaconMat.baseColor to crisp cyan (#00E5FF) or gold (#FFD54F) with zero rebuild!
   const pos: number[] = [];
   const norm: number[] = [];
   const uv: number[] = [];
@@ -196,56 +207,77 @@ function buildQuestBeaconGeometry(): Geometry3D {
   const idx: number[] = [];
   let vBase = 0;
 
-  const goldRgb: [number, number, number] = [1, 0.85, 0.25];
-  hexToLinearTuple('#FFD54F', goldRgb);
-  const brightRgb: [number, number, number] = [1, 0.94, 0.55];
-  hexToLinearTuple('#FFF0A0', brightRgb);
-
   const pushTri = (
     a: [number, number, number, number],
     b: [number, number, number, number],
     c: [number, number, number, number],
-    rgb: readonly [number, number, number]
+    tint = 1.0
   ) => {
     pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
     uv.push(0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
     col.push(
-      rgb[0], rgb[1], rgb[2], a[3],
-      rgb[0], rgb[1], rgb[2], b[3],
-      rgb[0], rgb[1], rgb[2], c[3]
+      tint, tint, tint, a[3],
+      tint, tint, tint, b[3],
+      tint, tint, tint, c[3]
     );
     idx.push(vBase, vBase + 1, vBase + 2);
     vBase += 3;
   };
 
-  // 1. Crisp golden ground target ring (innerR=0.40, outerR=0.54, y=0.075)
+  const pushFlatQuad = (
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    y: number,
+    alpha: number,
+    tint = 1.0
+  ) => {
+    const p0: [number, number, number, number] = [x0, y, z0, alpha];
+    const p1: [number, number, number, number] = [x0, y, z1, alpha];
+    const p2: [number, number, number, number] = [x1, y, z1, alpha];
+    const p3: [number, number, number, number] = [x1, y, z0, alpha];
+    pushTri(p0, p1, p2, tint);
+    pushTri(p0, p2, p3, tint);
+  };
+
+  // 1. Crisp square RuneLite tile border frame (-0.47..+0.47 outer, -0.38..+0.38 inner) + subtle inner tile fill
+  const o = 0.47;
+  const inn = 0.38;
+  const by = 0.08;
+  pushFlatQuad(-o, -o, o, -inn, by, 0.96, 1.0); // North
+  pushFlatQuad(-o, inn, o, o, by, 0.96, 1.0); // South
+  pushFlatQuad(-o, -inn, -inn, inn, by, 0.96, 1.0); // West
+  pushFlatQuad(inn, -inn, o, inn, by, 0.96, 1.0); // East
+  pushFlatQuad(-inn, -inn, inn, inn, by - 0.005, 0.14, 1.0); // Translucent inner tile fill
+
+  // 2. Crisp inner beacon ring (innerR=0.26, outerR=0.33, y=0.092)
   const ringSegs = 20;
   for (let i = 0; i < ringSegs; i++) {
     const a0 = (i / ringSegs) * Math.PI * 2;
     const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
     const c0 = Math.cos(a0), s0 = Math.sin(a0);
     const c1 = Math.cos(a1), s1 = Math.sin(a1);
-    const p0: [number, number, number, number] = [c0 * 0.4, 0.075, s0 * 0.4, 0.92];
-    const p1: [number, number, number, number] = [c1 * 0.4, 0.075, s1 * 0.4, 0.92];
-    const p2: [number, number, number, number] = [c1 * 0.54, 0.075, s1 * 0.54, 0.92];
-    const p3: [number, number, number, number] = [c0 * 0.54, 0.075, s0 * 0.54, 0.92];
-    pushTri(p0, p2, p1, goldRgb);
-    pushTri(p0, p3, p2, goldRgb);
+    const p0: [number, number, number, number] = [c0 * 0.26, 0.092, s0 * 0.26, 0.82];
+    const p1: [number, number, number, number] = [c1 * 0.26, 0.092, s1 * 0.26, 0.82];
+    const p2: [number, number, number, number] = [c1 * 0.33, 0.092, s1 * 0.33, 0.82];
+    const p3: [number, number, number, number] = [c0 * 0.33, 0.092, s0 * 0.33, 0.82];
+    pushTri(p0, p2, p1, 1.0);
+    pushTri(p0, p3, p2, 1.0);
   }
 
-  // 2. Subtle vertical upward-fading golden light beam (3 stacked bands -> smooth fade to 0.0!)
+  // 3. Subtle vertical upward-fading guide beam (3 stacked bands -> smooth fade to 0.0!)
   const beamSegs = 14;
   const levels: readonly [number, number, number][] = [
-    [0.08, 0.3, 0.34],
-    [1.35, 0.22, 0.22],
-    [3.1, 0.14, 0.09],
-    [5.1, 0.08, 0.0],
+    [0.09, 0.27, 0.36],
+    [1.45, 0.2, 0.22],
+    [3.3, 0.13, 0.09],
+    [5.4, 0.07, 0.0],
   ];
   for (let l = 0; l < levels.length - 1; l++) {
     const [y0, r0, al0] = levels[l];
     const [y1, r1, al1] = levels[l + 1];
-    const rgb = l === 0 ? brightRgb : goldRgb;
     for (let i = 0; i < beamSegs; i++) {
       const a0 = (i / beamSegs) * Math.PI * 2;
       const a1 = ((i + 1) / beamSegs) * Math.PI * 2;
@@ -255,8 +287,8 @@ function buildQuestBeaconGeometry(): Geometry3D {
       const b1: [number, number, number, number] = [c1 * r0, y0, s1 * r0, al0];
       const t1: [number, number, number, number] = [c1 * r1, y1, s1 * r1, al1];
       const t0: [number, number, number, number] = [c0 * r1, y1, s0 * r1, al1];
-      pushTri(b0, b1, t1, rgb);
-      pushTri(b0, t1, t0, rgb);
+      pushTri(b0, b1, t1, 1.0);
+      pushTri(b0, t1, t0, 1.0);
     }
   }
 
@@ -267,6 +299,238 @@ function buildQuestBeaconGeometry(): Geometry3D {
     colors: new Float32Array(col),
     indices: new Uint16Array(idx),
   });
+}
+
+function buildGravestoneMonumentGeometries(): {
+  stoneGeo: Geometry3D;
+  auraGeo: Geometry3D;
+  wispsGeo: Geometry3D;
+} {
+  // 1. Sculpted OSRS/HDOS Medieval Gravestone: two-tier stepped cobblestone plinth + arched headstone + Celtic cross & skull crest!
+  const stoneParts: RawMeshBuffers[] = [
+    // Lower weathered stone plinth with mossy footing tint
+    createPrimitiveBuffers('cube', {
+      width: 0.92,
+      height: 0.14,
+      depth: 0.62,
+      ty: 0.07,
+      hex: '#4A5252',
+      topLift: 0.08,
+      bottomDarken: 0.2,
+    }),
+    // Upper stepped plinth
+    createPrimitiveBuffers('cube', {
+      width: 0.74,
+      height: 0.12,
+      depth: 0.46,
+      ty: 0.2,
+      hex: '#5D646D',
+      topLift: 0.1,
+      bottomDarken: 0.16,
+    }),
+    // Main carved headstone slab (slight weathered lean for authentic graveyard silhouette!)
+    createPrimitiveBuffers('cube', {
+      width: 0.58,
+      height: 0.9,
+      depth: 0.18,
+      ty: 0.71,
+      rz: 0.025,
+      hex: '#6E7680',
+      topLift: 0.14,
+      bottomDarken: 0.16,
+    }),
+    // Gothic arched crown (2 beveled shoulder stones + pointed finial cap)
+    createPrimitiveBuffers('cube', {
+      width: 0.44,
+      height: 0.18,
+      depth: 0.175,
+      ty: 1.2,
+      rz: 0.025,
+      hex: '#78808A',
+      topLift: 0.14,
+      bottomDarken: 0.12,
+    }),
+    createPrimitiveBuffers('cone', {
+      radius: 0.18,
+      height: 0.22,
+      radialSegments: 4,
+      ty: 1.36,
+      ry: Math.PI * 0.25,
+      rz: 0.025,
+      hex: '#828B96',
+    }),
+    // Side carved pilasters framing the tablet
+    createPrimitiveBuffers('cube', {
+      width: 0.08,
+      height: 0.86,
+      depth: 0.21,
+      tx: -0.29,
+      ty: 0.69,
+      rz: 0.025,
+      hex: '#596068',
+    }),
+    createPrimitiveBuffers('cube', {
+      width: 0.08,
+      height: 0.86,
+      depth: 0.21,
+      tx: 0.29,
+      ty: 0.69,
+      rz: 0.025,
+      hex: '#596068',
+    }),
+    // Embossed Celtic Cross + Skull Crest relief on BOTH front (+Z) and back (-Z) faces
+    createPrimitiveBuffers('cube', {
+      width: 0.09,
+      height: 0.46,
+      depth: 0.225,
+      ty: 0.86,
+      rz: 0.025,
+      hex: '#9BA4AE',
+    }),
+    createPrimitiveBuffers('cube', {
+      width: 0.34,
+      height: 0.085,
+      depth: 0.225,
+      ty: 0.96,
+      rz: 0.025,
+      hex: '#9BA4AE',
+    }),
+    // Central carved skull medallion
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.082,
+      detail: 0,
+      ty: 0.96,
+      tz: 0.115,
+      hex: '#B4BCC6',
+    }),
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.082,
+      detail: 0,
+      ty: 0.96,
+      tz: -0.115,
+      hex: '#B4BCC6',
+    }),
+    // Decorative mossy stone corner block at plinth
+    createPrimitiveBuffers('icosahedron', {
+      radius: 0.11,
+      detail: 0,
+      tx: -0.34,
+      ty: 0.18,
+      tz: 0.22,
+      hex: '#465A48',
+    }),
+  ];
+
+  // 2. Luminous cyan/gold base rune ring + ethereal upward aura cone (1 DC!)
+  const auraPos: number[] = [];
+  const auraNorm: number[] = [];
+  const auraUv: number[] = [];
+  const auraCol: number[] = [];
+  const auraIdx: number[] = [];
+  let aBase = 0;
+  const cyanRgb: [number, number, number] = [0.25, 0.92, 1.0];
+  const goldRgb: [number, number, number] = [1.0, 0.84, 0.31];
+  hexToLinearTuple('#4CE8FF', cyanRgb);
+  hexToLinearTuple('#FFD54F', goldRgb);
+
+  const pushAuraTri = (
+    a: [number, number, number, number],
+    b: [number, number, number, number],
+    c: [number, number, number, number],
+    rgb: readonly [number, number, number]
+  ) => {
+    auraPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    auraNorm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    auraUv.push(0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
+    auraCol.push(
+      rgb[0], rgb[1], rgb[2], a[3],
+      rgb[0], rgb[1], rgb[2], b[3],
+      rgb[0], rgb[1], rgb[2], c[3]
+    );
+    auraIdx.push(aBase, aBase + 1, aBase + 2);
+    aBase += 3;
+  };
+
+  // Outer golden-cyan ground halo ring around plinth
+  const ringSegs = 20;
+  for (let i = 0; i < ringSegs; i++) {
+    const a0 = (i / ringSegs) * Math.PI * 2;
+    const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0);
+    const c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const rgb = i % 2 === 0 ? cyanRgb : goldRgb;
+    pushAuraTri(
+      [c0 * 0.54, 0.06, s0 * 0.54, 0.82],
+      [c1 * 0.68, 0.06, s1 * 0.68, 0.38],
+      [c1 * 0.54, 0.06, s1 * 0.54, 0.82],
+      rgb
+    );
+    pushAuraTri(
+      [c0 * 0.54, 0.06, s0 * 0.54, 0.82],
+      [c0 * 0.68, 0.06, s0 * 0.68, 0.38],
+      [c1 * 0.68, 0.06, s1 * 0.68, 0.38],
+      rgb
+    );
+  }
+
+  // Subtle translucent upward soul mist column (y = 0.14..2.35)
+  const colSegs = 12;
+  const colLevels: readonly [number, number, number][] = [
+    [0.14, 0.46, 0.28],
+    [1.15, 0.32, 0.16],
+    [2.35, 0.14, 0.0],
+  ];
+  for (let l = 0; l < colLevels.length - 1; l++) {
+    const [y0, r0, al0] = colLevels[l];
+    const [y1, r1, al1] = colLevels[l + 1];
+    for (let i = 0; i < colSegs; i++) {
+      const a0 = (i / colSegs) * Math.PI * 2;
+      const a1 = ((i + 1) / colSegs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+      pushAuraTri(
+        [c0 * r0, y0, s0 * r0, al0],
+        [c1 * r0, y0, s1 * r0, al0],
+        [c1 * r1, y1, s1 * r1, al1],
+        cyanRgb
+      );
+      pushAuraTri(
+        [c0 * r0, y0, s0 * r0, al0],
+        [c1 * r1, y1, s1 * r1, al1],
+        [c0 * r1, y1, s0 * r1, al1],
+        cyanRgb
+      );
+    }
+  }
+
+  // 3. Orbiting ring of 6 ethereal cyan/gold spirit motes (1 DC!)
+  const wispParts: RawMeshBuffers[] = [];
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    const rad = 0.44 + (i % 2) * 0.14;
+    wispParts.push(
+      createPrimitiveBuffers('icosahedron', {
+        radius: i % 2 === 0 ? 0.055 : 0.044,
+        detail: 0,
+        tx: Math.cos(ang) * rad,
+        ty: 0.48 + (i % 3) * 0.38,
+        tz: Math.sin(ang) * rad,
+        hex: i % 2 === 0 ? '#68F4FF' : '#FFE066',
+      })
+    );
+  }
+
+  return {
+    stoneGeo: buffersToGeometry3D(mergeRawBuffers(stoneParts), { quantizeNormals: false }),
+    auraGeo: new Geometry3D({
+      positions: new Float32Array(auraPos),
+      normals: new Float32Array(auraNorm),
+      uvs: new Float32Array(auraUv),
+      colors: new Float32Array(auraCol),
+      indices: new Uint16Array(auraIdx),
+    }),
+    wispsGeo: buffersToGeometry3D(mergeRawBuffers(wispParts), { quantizeNormals: false }),
+  };
 }
 
 function getProjectileColor(kind: ProjectileKindCode): number {
@@ -768,10 +1032,26 @@ export class VfxRenderer {
   private readonly worldMap: WorldMapData;
   private readonly assets: AssetLoader;
 
-  // Tutorial Island 3D Bouncing Yellow Hint Arrow
+  // Tutorial Island / Quest Bouncing Yellow 3D Hint Arrow (always-visible depth-piercing xray pass + gold tile halo!)
   private hintState: HintArrowState | null = null;
+  private hintResolvedTarget: HintArrowWorldTarget | null = null;
   private readonly hintNode: Container3D;
   private readonly hintMat: FlatMaterial;
+  private readonly hintXrayMat: FlatMaterial;
+  private readonly hintHaloMat: FlatMaterial;
+  private readonly hintHaloMesh: Mesh3D;
+
+  // Wave 18 3D Sculpted Medieval Gravestone Monument (lazy-built, 0 DC when player has no gravestone!)
+  private gravestoneState: GravestoneSummary | null = null;
+  private gravestoneSyncedAtMs = 0;
+  private gravestoneNode: Container3D | null = null;
+  private gravestoneWispsMesh: Mesh3D | null = null;
+  private gravestoneStoneGeo: Geometry3D | null = null;
+  private gravestoneAuraGeo: Geometry3D | null = null;
+  private gravestoneWispsGeo: Geometry3D | null = null;
+  private gravestoneStoneMat: Material3D | null = null;
+  private gravestoneAuraMat: FlatMaterial | null = null;
+  private gravestoneWispsMat: Material3D | null = null;
 
   // Shared VFX geometries & cached materials (zero per-projectile / per-stun-rig material churn!)
   private readonly arrowGeo: Geometry3D;
@@ -846,15 +1126,50 @@ export class VfxRenderer {
     this.worldMap = worldMap;
     this.assets = assets;
 
-    // Hint arrow container (unlit vibrant OSRS golden yellow #FFE600)
+    // Hint arrow container: solid faceted golden arrow + depth-piercing xray pass so roofs/walls/trees NEVER clip it!
     this.hintMat = createUnlitMaterial({
       label: 'VFX_HintArrowMat',
       baseColor: 0xffe600,
       vertexColors: true,
       fog: false,
     });
+    this.hintXrayMat = createUnlitMaterial({
+      label: 'VFX_HintArrowXrayMat',
+      baseColor: 0xffe600,
+      vertexColors: true,
+      alphaMode: 'blend',
+      alpha: 0.8,
+      fog: false,
+    });
+    this.hintXrayMat.state.depthTest = false;
+    this.hintXrayMat.state.depthMask = false;
+
     this.hintNode = new Container3D({ label: 'Tutorial_HintArrow', visible: false, parent: this.group });
     this.populateHintArrow(this.assets.getWorldModelSync('hint_arrow'));
+
+    // Subtle glowing golden halo ring on the Hint Arrow target tile (depth-piercing, 0 DC when idle!)
+    this.hintHaloMat = createUnlitMaterial({
+      label: 'VFX_HintHaloMat',
+      baseColor: 0xffe042,
+      vertexColors: false,
+      doubleSided: true,
+      alphaMode: 'blend',
+      alpha: 0.72,
+      fog: false,
+    });
+    this.hintHaloMat.state.depthTest = false;
+    this.hintHaloMat.state.depthMask = false;
+    this.ringGeo = buildHollowRingGeometry(0.46, 0.53, 0.032, 24);
+    this.hintHaloMesh = new Mesh3D({
+      label: 'Tutorial_HintHalo',
+      geometry: this.ringGeo,
+      material: this.hintHaloMat,
+      castShadow: false,
+      receiveShadow: false,
+      visible: false,
+      parent: this.group,
+    });
+    this.hintHaloMesh.renderOrder = 940;
 
     const makeTileOutline = (
       label: string,
@@ -914,13 +1229,14 @@ export class VfxRenderer {
 
     this.questBeaconMat = createUnlitMaterial({
       label: 'RL_QuestBeaconMat',
-      baseColor: 0xffffff,
+      baseColor: 0xffd54f,
       vertexColors: true,
       doubleSided: true,
       alphaMode: 'blend',
       alpha: 1.0,
-      fog: true,
+      fog: false,
     });
+    this.questBeaconMat.state.depthTest = false;
     this.questBeaconMat.state.depthMask = false;
     this.questBeaconGeo = buildQuestBeaconGeometry();
     this.questBeaconMesh = new Mesh3D({
@@ -932,6 +1248,7 @@ export class VfxRenderer {
       visible: false,
       parent: this.group,
     });
+    this.questBeaconMesh.renderOrder = 930;
 
     this.unsubAssets = this.assets.onWorldModelLoaded((modelId, asset) => {
       if (modelId === 'hint_arrow') this.populateHintArrow(asset);
@@ -960,8 +1277,6 @@ export class VfxRenderer {
         tz: 0.65,
       })
     );
-    // Sleek true-hollow open energy ring (ZERO solid plastic disc!) for teleport swirls & prayer/bury halos (#591 P1-3)
-    this.ringGeo = buildHollowRingGeometry(0.46, 0.53, 0.032, 24);
 
     // Authentic 3-phase OSRS Home Teleport Ritual shared procedural geometries (shared across all players, zero leak!)
     const arcStep = (Math.PI * 2) / HOME_TP_ARC_COUNT;
@@ -1008,7 +1323,8 @@ export class VfxRenderer {
     for (let i = 0; i < asset.parts.length; i++) {
       const part = asset.parts[i];
       part.localMatrix.decompose(_partPos, _partQuat, _partScale);
-      const mesh = new Mesh3D({
+      const solidMesh = new Mesh3D({
+        label: `Tutorial_HintArrow_Solid_${i}`,
         geometry: part.geometry,
         material: this.hintMat,
         position: _partPos,
@@ -1017,7 +1333,21 @@ export class VfxRenderer {
         castShadow: false,
         receiveShadow: false,
       });
-      this.hintNode.addChild(mesh);
+      this.hintNode.addChild(solidMesh);
+
+      // Depth-piercing xray pass so roofs, walls, doors, fences, trees, or NPCs NEVER half-occlude the Hint Arrow!
+      const xrayMesh = new Mesh3D({
+        label: `Tutorial_HintArrow_Xray_${i}`,
+        geometry: part.geometry,
+        material: this.hintXrayMat,
+        position: _partPos,
+        quaternion: _partQuat,
+        scale: _partScale,
+        castShadow: false,
+        receiveShadow: false,
+      });
+      xrayMesh.renderOrder = 950;
+      this.hintNode.addChild(xrayMesh);
     }
   }
 
@@ -1708,6 +2038,143 @@ export class VfxRenderer {
     this.hintState = hint;
     if (!hint || hint.type === 'none' || hint.type === 'tab') {
       this.hintNode.visible = false;
+      this.hintHaloMesh.visible = false;
+      this.hintResolvedTarget = null;
+    }
+  }
+
+  public getHintArrowWorldTarget(): HintArrowWorldTarget | null {
+    return this.hintResolvedTarget;
+  }
+
+  /**
+   * Wave 18 3D Sculpted Medieval Gravestone Monument (0 DC when null, <= 3 DC when active!).
+   */
+  public setGravestone(gravestone: GravestoneSummary | null): void {
+    this.gravestoneState = gravestone;
+    this.gravestoneSyncedAtMs = performance.now();
+    if (!gravestone) {
+      if (this.gravestoneNode) this.gravestoneNode.visible = false;
+      return;
+    }
+    this.ensureGravestoneVisual();
+  }
+
+  public getActiveGravestone(): GravestoneSummary | null {
+    return this.gravestoneState;
+  }
+
+  public getGravestoneRemainingSeconds(): number {
+    if (!this.gravestoneState) return 0;
+    const elapsedSec = Math.max(0, (performance.now() - this.gravestoneSyncedAtMs) / 1000);
+    return Math.max(0, Math.floor(this.gravestoneState.remainingSeconds - elapsedSec));
+  }
+
+  public getGravestoneWorldPos(): { x: number; y: number; z: number; plane: Plane } | null {
+    const g = this.gravestoneState;
+    if (!g) return null;
+    const wx = g.x + 0.5;
+    const wz = g.z + 0.5;
+    const wy = getTileHeight(this.worldMap, g.plane, wx, wz);
+    return { x: wx, y: wy, z: wz, plane: g.plane };
+  }
+
+  private ensureGravestoneVisual(): void {
+    if (this.gravestoneNode || this.disposed) return;
+    const geos = buildGravestoneMonumentGeometries();
+    this.gravestoneStoneGeo = geos.stoneGeo;
+    this.gravestoneAuraGeo = geos.auraGeo;
+    this.gravestoneWispsGeo = geos.wispsGeo;
+
+    this.gravestoneStoneMat = createHdosPbrMaterial({
+      label: 'VFX_Gravestone_StoneMat',
+      baseColor: 0xffffff,
+      vertexColors: true,
+      roughness: 0.84,
+      metallic: 0.08,
+    });
+    this.gravestoneAuraMat = createUnlitMaterial({
+      label: 'VFX_Gravestone_AuraMat',
+      baseColor: 0xffffff,
+      vertexColors: true,
+      doubleSided: true,
+      alphaMode: 'blend',
+      alpha: 0.85,
+      fog: true,
+    });
+    this.gravestoneAuraMat.state.depthMask = false;
+    this.gravestoneWispsMat = createHdosPbrMaterial({
+      label: 'VFX_Gravestone_WispsMat',
+      baseColor: 0xffffff,
+      vertexColors: true,
+      roughness: 0.2,
+      alphaMode: 'blend',
+      alpha: 0.9,
+      emissiveColor: 0x62f0ff,
+      emissiveStrength: 2.8,
+      fog: false,
+    });
+    this.gravestoneWispsMat.state.depthMask = false;
+
+    const root = new Container3D({
+      label: 'VFX_PlayerGravestone',
+      visible: false,
+      parent: this.group,
+    });
+    new Mesh3D({
+      label: 'Gravestone_Monument',
+      geometry: this.gravestoneStoneGeo,
+      material: this.gravestoneStoneMat,
+      castShadow: true,
+      receiveShadow: true,
+      parent: root,
+    });
+    new Mesh3D({
+      label: 'Gravestone_Aura',
+      geometry: this.gravestoneAuraGeo,
+      material: this.gravestoneAuraMat,
+      castShadow: false,
+      receiveShadow: false,
+      parent: root,
+    });
+    this.gravestoneWispsMesh = new Mesh3D({
+      label: 'Gravestone_Wisps',
+      geometry: this.gravestoneWispsGeo,
+      material: this.gravestoneWispsMat,
+      castShadow: false,
+      receiveShadow: false,
+      parent: root,
+    });
+    this.gravestoneNode = root;
+  }
+
+  private updateGravestone(focusX: number, focusZ: number, elapsedSec: number): void {
+    const g = this.gravestoneState;
+    if (!g || !this.gravestoneNode) {
+      if (this.gravestoneNode) this.gravestoneNode.visible = false;
+      return;
+    }
+    if (g.plane > this.activePlane) {
+      this.gravestoneNode.visible = false;
+      return;
+    }
+    const wx = g.x + 0.5;
+    const wz = g.z + 0.5;
+    const dx = wx - focusX;
+    const dz = wz - focusZ;
+    if (dx * dx + dz * dz > 68 * 68) {
+      this.gravestoneNode.visible = false;
+      return;
+    }
+    const wy = getTileHeight(this.worldMap, g.plane, wx, wz);
+    this.gravestoneNode.visible = true;
+    this.gravestoneNode.position.set(wx, wy, wz);
+    if (this.gravestoneAuraMat) {
+      this.gravestoneAuraMat.alpha = 0.72 + Math.sin(elapsedSec * 2.8) * 0.16;
+    }
+    if (this.gravestoneWispsMesh) {
+      this.gravestoneWispsMesh.rotation.y = elapsedSec * 1.15;
+      this.gravestoneWispsMesh.position.y = Math.sin(elapsedSec * 2.4) * 0.12;
     }
   }
 
@@ -2042,8 +2509,9 @@ export class VfxRenderer {
     this.frameCounter++;
     this.lastElapsedSec = elapsedSec;
 
-    // 1. Update Tutorial Island Bouncing Yellow 3D Hint Arrow & Wave 15 RuneLite 3D Plugins
+    // 1. Update Tutorial Island Bouncing Yellow 3D Hint Arrow, 3D Gravestone & Wave 15 RuneLite 3D Plugins
     this.updateHintArrow(elapsedSec, npcs, selfX, selfZ);
+    this.updateGravestone(selfX, selfZ, elapsedSec);
     this.syncGroundMarkers(selfX, selfZ);
     this.syncShortestPath(selfX, selfZ, elapsedSec);
     this.updateQuestBeacon(selfX, selfZ, elapsedSec);
@@ -2323,21 +2791,25 @@ export class VfxRenderer {
     const h = this.hintState;
     if (!h || h.type === 'none' || h.type === 'tab') {
       this.hintNode.visible = false;
+      this.hintHaloMesh.visible = false;
+      this.hintResolvedTarget = null;
       return;
     }
 
     let tx: number | null = null;
     let ty = 0;
     let tz: number | null = null;
-    let hoverOffset = 0.65;
+    let targetPlane: Plane = h.plane ?? 0;
+    let hoverOffset = 0.85;
 
     if (h.type === 'npc') {
       let bestDistSq = Infinity;
+      const matchTypeId = h.npcTypeId ?? h.focusNpcTypeId;
       for (const n of npcs) {
         if (n.state.dead) continue;
         const match =
           (h.npcId !== undefined && n.state.id === h.npcId) ||
-          (h.npcTypeId !== undefined && n.archetype.typeId === h.npcTypeId);
+          (matchTypeId !== undefined && n.archetype.typeId === matchTypeId);
         if (!match) continue;
         const dSq = (n.worldX - selfX) ** 2 + (n.worldZ - selfZ) ** 2;
         if (dSq < bestDistSq) {
@@ -2345,15 +2817,24 @@ export class VfxRenderer {
           tx = n.worldX;
           ty = n.worldY;
           tz = n.worldZ;
-          hoverOffset = n.archetype.modelId === 'chicken' ? 1.1 : n.archetype.size === 2 ? 2.6 : 2.25;
+          targetPlane = n.plane;
+          hoverOffset =
+            n.archetype.modelId === 'chicken' || n.archetype.modelId === 'rat' || n.archetype.modelId === 'frog'
+              ? 1.32
+              : n.archetype.size === 2
+                ? 2.85
+                : 2.48;
         }
       }
       // Fallback to hint coordinates if target NPC isn't currently in AOI
-      if (tx === null && h.x !== undefined && h.z !== undefined) {
-        tx = h.x + 0.5;
-        tz = h.z + 0.5;
-        ty = getTileHeight(this.worldMap, h.plane ?? 0, tx, tz);
-        hoverOffset = 2.2;
+      const fx = h.x ?? h.focusX;
+      const fz = h.z ?? h.focusZ;
+      if (tx === null && fx !== undefined && fz !== undefined) {
+        tx = fx + 0.5;
+        tz = fz + 0.5;
+        targetPlane = h.plane ?? 0;
+        ty = getTileHeight(this.worldMap, targetPlane, tx, tz);
+        hoverOffset = 2.45;
       }
     } else if (h.type === 'object') {
       if (h.objectId !== undefined) {
@@ -2361,50 +2842,81 @@ export class VfxRenderer {
         if (obj) {
           tx = obj.x + obj.width * 0.5;
           tz = obj.z + obj.depth * 0.5;
+          targetPlane = obj.plane;
           ty = getTileHeight(this.worldMap, obj.plane, tx, tz);
           hoverOffset =
             obj.category === 'tree'
-              ? 4.1
+              ? 4.35
               : obj.category === 'fishing_spot'
-                ? 1.15
+                ? 1.35
                 : obj.category === 'mole_hill'
-                  ? 1.05
+                  ? 1.25
                   : obj.category === 'fairy_ring'
-                    ? 1.35
+                    ? 1.55
                     : obj.category === 'sarcophagus' || obj.category === 'barrows_chest'
-                      ? 1.75
+                      ? 1.95
                       : obj.category === 'tzhaar_vent'
-                        ? 1.95
+                        ? 2.15
                         : obj.category === 'godsword_altar'
-                          ? 2.15
+                          ? 2.35
                           : obj.category === 'slayer_pillar'
-                            ? 3.05
-                            : 2.15;
+                            ? 3.25
+                            : 2.45;
         }
       }
-      if (tx === null && h.x !== undefined && h.z !== undefined) {
-        tx = h.x + 0.5;
-        tz = h.z + 0.5;
-        ty = getTileHeight(this.worldMap, h.plane ?? 0, tx, tz);
-        hoverOffset = 2.0;
+      const fx = h.x ?? h.focusX;
+      const fz = h.z ?? h.focusZ;
+      if (tx === null && fx !== undefined && fz !== undefined) {
+        tx = fx + 0.5;
+        tz = fz + 0.5;
+        targetPlane = h.plane ?? 0;
+        ty = getTileHeight(this.worldMap, targetPlane, tx, tz);
+        hoverOffset = 2.35;
       }
-    } else if (h.type === 'tile' && h.x !== undefined && h.z !== undefined) {
-      tx = h.x + 0.5;
-      tz = h.z + 0.5;
-      ty = getTileHeight(this.worldMap, h.plane ?? 0, tx, tz);
-      hoverOffset = 1.35;
+    } else if (h.type === 'tile') {
+      const fx = h.x ?? h.focusX;
+      const fz = h.z ?? h.focusZ;
+      if (fx !== undefined && fz !== undefined) {
+        tx = fx + 0.5;
+        tz = fz + 0.5;
+        targetPlane = h.plane ?? 0;
+        ty = getTileHeight(this.worldMap, targetPlane, tx, tz);
+        hoverOffset = 1.55;
+      }
     }
 
     if (tx === null || tz === null) {
       this.hintNode.visible = false;
+      this.hintHaloMesh.visible = false;
+      this.hintResolvedTarget = null;
       return;
+    }
+
+    // Track live world coordinates for OverlayCanvas off-screen golden badge & smart auto-roof hiding!
+    if (!this.hintResolvedTarget) {
+      this.hintResolvedTarget = { x: tx, y: ty, z: tz, plane: targetPlane, label: h.title };
+    } else {
+      this.hintResolvedTarget.x = tx;
+      this.hintResolvedTarget.y = ty;
+      this.hintResolvedTarget.z = tz;
+      this.hintResolvedTarget.plane = targetPlane;
+      this.hintResolvedTarget.label = h.title;
     }
 
     // Bob +/-0.18m @ 2.0 Hz and spin 45 deg/s per OSRS_VISUAL_HUD_SPEC.md!
     const bob = Math.sin(elapsedSec * Math.PI * 2 * 2.0) * 0.18;
-    this.hintNode.visible = true;
+    const onVisiblePlane = targetPlane <= this.activePlane;
+    this.hintNode.visible = onVisiblePlane;
     this.hintNode.position.set(tx, ty + hoverOffset + bob, tz);
     this.hintNode.rotation.y = elapsedSec * ((45 * Math.PI) / 180);
+
+    // Subtle pulsing gold ground halo ring on the target tile (depth-piercing so fences/walls never cut it off!)
+    const haloScale = 1.0 + Math.sin(elapsedSec * 3.6) * 0.11;
+    this.hintHaloMesh.visible = onVisiblePlane;
+    this.hintHaloMesh.position.set(tx, ty + 0.08, tz);
+    this.hintHaloMesh.scale.set(haloScale, 1, haloScale);
+    this.hintHaloMesh.rotation.y = -elapsedSec * 0.6;
+    this.hintHaloMat.alpha = 0.62 + Math.sin(elapsedSec * 3.6) * 0.18;
   }
 
   public setTileIndicatorsConfig(cfg: Partial<TileIndicatorsConfig>): void {
@@ -2609,7 +3121,10 @@ export class VfxRenderer {
     this.questBeaconTarget = target;
     if (!target) {
       this.questBeaconMesh.visible = false;
+      return;
     }
+    // Crisp cyan (#00E5FF) or gold (#FFD54F) tint with zero geometry rebuild!
+    this.questBeaconMat.baseColor = target.color === 'cyan' ? 0x00e5ff : 0xffd54f;
   }
 
   /** Returns active draw-call count across Ground Markers + Shortest Path + Quest Beacon (0 when idle, strictly <= 3). */
@@ -2896,11 +3411,13 @@ export class VfxRenderer {
       return;
     }
     const wy = getTileHeight(this.worldMap, t.plane, wx, wz);
-    const pulse = 0.94 + Math.sin(elapsedSec * 3.4) * 0.1;
+    const pulse = 0.98 + Math.sin(elapsedSec * 3.4) * 0.035;
     this.questBeaconMesh.visible = true;
     this.questBeaconMesh.position.set(wx, wy, wz);
     this.questBeaconMesh.scale.set(pulse, 1, pulse);
-    this.questBeaconMesh.rotation.y = elapsedSec * 0.55;
+    // Keep square RuneLite tile border pixel-aligned to the OSRS tile grid!
+    this.questBeaconMesh.rotation.y = 0;
+    this.questBeaconMat.alpha = 0.86 + Math.sin(elapsedSec * 3.4) * 0.14;
   }
 
   public dispose(): void {
@@ -2970,6 +3487,28 @@ export class VfxRenderer {
     this.questBeaconMesh.destroy();
     this.questBeaconGeo.destroy(true);
     this.questBeaconMat.destroy();
+    this.group.removeChild(this.hintHaloMesh);
+    this.hintHaloMesh.destroy();
+    this.hintHaloMat.destroy();
+    this.hintXrayMat.destroy();
+    if (this.gravestoneNode) {
+      this.group.removeChild(this.gravestoneNode);
+      this.gravestoneNode.destroy({ children: true });
+      this.gravestoneNode = null;
+      this.gravestoneWispsMesh = null;
+    }
+    this.gravestoneStoneGeo?.destroy(true);
+    this.gravestoneAuraGeo?.destroy(true);
+    this.gravestoneWispsGeo?.destroy(true);
+    this.gravestoneStoneMat?.destroy();
+    this.gravestoneAuraMat?.destroy();
+    this.gravestoneWispsMat?.destroy();
+    this.gravestoneStoneGeo = null;
+    this.gravestoneAuraGeo = null;
+    this.gravestoneWispsGeo = null;
+    this.gravestoneStoneMat = null;
+    this.gravestoneAuraMat = null;
+    this.gravestoneWispsMat = null;
     this.stunStarMat.destroy();
     this.hintMat.destroy();
     this.arrowGeo.destroy(true);

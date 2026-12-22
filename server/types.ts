@@ -10,6 +10,8 @@ import type {
   DialogueState,
   EquipmentMap,
   GeOfferState,
+  GravestoneItem,
+  GravestoneSummary,
   HintArrowState,
   HitsplatEvent,
   HitsplatType,
@@ -223,6 +225,26 @@ export interface AdminAuditLogRow {
   details: string;
 }
 
+export interface PersistedGravestoneRow {
+  account_id: number;
+  gravestone_id: string;
+  plane: Plane;
+  x: number;
+  z: number;
+  region_name: string;
+  remaining_seconds: number;
+  max_seconds: number;
+  items_json: string;
+  created_at: number;
+}
+
+export interface PersistedDeathOfficeRow {
+  account_id: number;
+  items_json: string;
+  coffer_gp: number;
+  updated_at: number;
+}
+
 export interface AdminActionPayload {
   action: AdminActionName;
   target?: string;
@@ -389,6 +411,12 @@ export interface GameDatabase {
   getGuidePrice(itemId: string): number;
   updateGuidePrice(itemId: string, execPrice: number, qty: number): number;
   getAllGuidePrices(): Record<string, number>;
+  // Wave 18: Gravestone & Death's Office persistence
+  loadGravestone(accountId: number): PersistedGravestoneRow | null;
+  saveGravestone(row: PersistedGravestoneRow): void;
+  deleteGravestone(accountId: number): void;
+  loadDeathOffice(accountId: number): PersistedDeathOfficeRow | null;
+  saveDeathOffice(row: PersistedDeathOfficeRow): void;
   close(): void;
 }
 
@@ -595,6 +623,11 @@ export interface ServerPlayer {
   bindUntilTick: number;
   dead: boolean;
   deathTick: number;
+  // Wave 18: Gravestone & Death's Office runtime state
+  activeGravestone?: GravestoneSummary | null;
+  deathOfficeItems?: GravestoneItem[];
+  deathCofferGp?: number;
+  gravestoneTickAccum?: number;
   homeTpReadyAt: number;
   pendingTeleport: { plane: Plane; x: number; z: number; arriveTick: number; message?: string } | null;
 

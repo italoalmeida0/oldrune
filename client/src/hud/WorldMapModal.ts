@@ -8,6 +8,7 @@
 
 import {
   CAVERN_REGION_BOUNDS,
+  GravestoneSummary,
   isInsideCavernBounds,
   LUMBRIDGE_SPAWN,
   OVERLAY_COLORS,
@@ -31,6 +32,7 @@ import {
 } from '../../../shared/worldMap.js';
 import { getLang, onLangChange, t, tQuest } from '../i18n/index.js';
 import type { ContextMenuOption, QuestBeaconTarget } from './hudTypes.js';
+import { formatGravestoneTimer } from './F2pModalsExtra.js';
 import { drawMapFacilityIcon, MapFacilityKind } from './spriteAtlas.js';
 import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import { isMobileMode } from './uiMode.js';
@@ -152,6 +154,8 @@ export class WorldMapModal {
   private shortestPath: readonly { x: number; z: number; plane: Plane }[] = [];
   private shortestPathColor = '#00E5FF';
   private questHelperTarget: QuestBeaconTarget | null = null;
+  private activeGravestone: GravestoneSummary | null = null;
+  private gravestoneSyncAtMs = 0;
   private tutorialRawMode = false;
   private shortestPathEnabled = true;
 
@@ -578,6 +582,11 @@ export class WorldMapModal {
 
   setQuestHelperTarget(target: QuestBeaconTarget | null): void {
     this.questHelperTarget = target;
+  }
+
+  setGravestone(gravestone: GravestoneSummary | null): void {
+    this.activeGravestone = gravestone;
+    this.gravestoneSyncAtMs = Date.now();
   }
 
   setTutorialRawMode(active: boolean): void {
@@ -1844,6 +1853,83 @@ export class WorldMapModal {
             const qPrefix =
               getLang() === 'pt-BR' ? 'Missão' : getLang() === 'es' ? 'Misión' : 'Quest';
             this.hoveredTooltip = `${qPrefix}: ${qt.label}`;
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    // 2e. Death's Domain Permanent Landmark Marker (Lumbridge Church Graveyard: 467, 836)
+    if (isSurface && this.activePlane === 0) {
+      const dx = Math.round(toScreenX(467.5));
+      const dy = Math.round(toScreenY(836.5));
+      if (dx >= -20 && dx <= w + 20 && dy >= -20 && dy <= h + 20) {
+        ctx.save();
+        ctx.fillStyle = '#1b1824';
+        ctx.strokeStyle = '#78E8FF';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - 3.6);
+        ctx.lineTo(dx, dy + 3.6);
+        ctx.moveTo(dx - 2.8, dy - 0.8);
+        ctx.lineTo(dx + 2.8, dy - 0.8);
+        ctx.stroke();
+        if (
+          this.hoverMouseX >= 0 &&
+          Math.hypot(this.hoverMouseX - dx, this.hoverMouseY - dy) <= 11
+        ) {
+          this.hoveredTooltip = `${t('death.deathsDomain')} — Lumbridge Graveyard`;
+        }
+        ctx.restore();
+      }
+    }
+
+    // 2f. Active Gravestone Pulsing Marker + Countdown Tooltip
+    if (this.activeGravestone) {
+      const g = this.activeGravestone;
+      const showG = !isSurface || !this.isInsideUndergroundMask(g.x, g.z);
+      if (showG) {
+        const gx = Math.round(toScreenX(g.x + 0.5));
+        const gy = Math.round(toScreenY(g.z + 0.5));
+        if (gx >= -24 && gx <= w + 24 && gy >= -24 && gy <= h + 24) {
+          const elapsed = Math.floor((Date.now() - this.gravestoneSyncAtMs) / 1000);
+          const remStr = formatGravestoneTimer(Math.max(0, g.remainingSeconds - elapsed));
+          ctx.save();
+          const pulseR = 8 + Math.sin(timeSec * 6) * 3;
+          ctx.strokeStyle = '#78E8FF';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(gx, gy, pulseR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#9BA4AD';
+          ctx.strokeStyle = '#0E0C09';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(gx, gy - 2, 5, Math.PI, 0);
+          ctx.lineTo(gx + 5, gy + 5);
+          ctx.lineTo(gx - 5, gy + 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = '#78E8FF';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy - 4);
+          ctx.lineTo(gx, gy + 3);
+          ctx.moveTo(gx - 2.6, gy - 1.2);
+          ctx.lineTo(gx + 2.6, gy - 1.2);
+          ctx.stroke();
+          if (
+            this.hoverMouseX >= 0 &&
+            Math.hypot(this.hoverMouseX - gx, this.hoverMouseY - gy) <= 13
+          ) {
+            this.hoveredTooltip = `${t('death.gravestoneTitle')} (${remStr}) — ${g.regionName}`;
           }
           ctx.restore();
         }

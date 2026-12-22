@@ -9,11 +9,19 @@
 // - Charter Ship Animated Sailing Map Overlay
 // - Classic OSRS Report Abuse Modal
 
-import type { C2SMessage, EquipmentMap, ItemStack } from '../../../shared/index.js';
+import type {
+  C2SMessage,
+  DeathOfficeSummary,
+  EquipmentMap,
+  GravestoneItem,
+  GravestoneSummary,
+  ItemStack,
+} from '../../../shared/index.js';
 import { CLUE_I18N } from '../../../shared/i18n.js';
 import { getItem } from '../../../shared/items.js';
 import type { SkillId } from '../../../shared/skills.js';
 import { getLang, t, tClue, tDialogue, tSkill } from '../i18n/index.js';
+import { renderUiIcon } from '../shared/customSvgIcons.js';
 import { renderHudIcon } from '../shared/hudSvgIcons.js';
 import { escapeHtml } from './hudTypes.js';
 import { formatGp, formatOsrsStack, spriteAtlas } from './spriteAtlas.js';
@@ -480,6 +488,28 @@ export interface KeptOnDeathViewData {
   kept?: ItemStack[];
   lost?: ItemStack[];
   riskValueGp?: number;
+  gravestoneFeeGp?: number;
+  isSafeArea?: boolean;
+  goesToGravestone?: boolean;
+}
+
+export function formatGravestoneTimer(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function estimateLocalGravestoneFee(lost: readonly ItemStack[]): number {
+  let total = 0;
+  for (const st of lost) {
+    const unitVal = getItem(st.itemId)?.value ?? 1;
+    if (unitVal >= 100_000) {
+      const perItem = Math.min(100_000, Math.floor(unitVal * 0.01));
+      total += perItem * Math.max(1, st.qty);
+    }
+  }
+  return Math.min(500_000, total);
 }
 
 export function buildItemsKeptOnDeathBody(
@@ -521,6 +551,7 @@ export function buildItemsKeptOnDeathBody(
       state.protectItem = !state.protectItem;
       state.kept = undefined;
       state.lost = undefined;
+      state.gravestoneFeeGp = undefined;
     })
   );
   toggleRow.appendChild(
@@ -528,18 +559,26 @@ export function buildItemsKeptOnDeathBody(
       state.skulled = !state.skulled;
       state.kept = undefined;
       state.lost = undefined;
+      state.gravestoneFeeGp = undefined;
     })
   );
   toggleRow.appendChild(
     mkChk(t('death.deepWildy'), state.wildernessLevel > 20, () => {
       state.wildernessLevel = state.wildernessLevel > 20 ? 0 : 25;
+      state.isSafeArea = false;
+      state.goesToGravestone = state.wildernessLevel <= 20;
       state.kept = undefined;
       state.lost = undefined;
+      state.gravestoneFeeGp = undefined;
     })
   );
   wrap.appendChild(toggleRow);
 
   // Compute kept vs lost locally if user toggled simulation or server didn't send lists yet
+  const isSafe = Boolean(state.isSafeArea) && state.wildernessLevel === 0;
+  const isPvpWildy = state.wildernessLevel > 20 || (state.wildernessLevel > 0 && state.skulled);
+  const goesToGrave = !isSafe && !isPvpWildy && state.goesToGravestone !== false;
+
   let keptList: ItemStack[] = state.kept ? [...state.kept] : [];
   let lostList: ItemStack[] = state.lost ? [...state.lost] : [];
   let riskGp = state.riskValueGp ?? 0;
@@ -558,27 +597,72 @@ export function buildItemsKeptOnDeathBody(
     }
     allUnits.sort((a, b) => b.unitVal - a.unitVal);
 
-    let keepSlots = (state.skulled ? 0 : 3) + (state.protectItem ? 1 : 0);
-    keptList = [];
-    lostList = [];
-    riskGp = 0;
+    if (isSafe) {
+      keptList = allUnits.map((u) => ({ itemId: u.itemId, qty: u.qty, noted: u.noted }));
+      lostList = [];
+      riskGp = 0;
+    } else {
+      let keepSlots = (state.skulled ? 0 : 3) + (state.protectItem ? 1 : 0);
+      keptList = [];
+      lostList = [];
+      riskGp = 0;
 
-    for (const entry of allUnits) {
-      if (keepSlots > 0 && entry.qty > 0) {
-        const take = Math.min(keepSlots, entry.qty);
-        keptList.push({ itemId: entry.itemId, qty: take, noted: entry.noted });
-        keepSlots -= take;
-        const rem = entry.qty - take;
-        if (rem > 0) {
-          lostList.push({ itemId: entry.itemId, qty: rem, noted: entry.noted });
-          riskGp += rem * entry.unitVal;
+      for (const entry of allUnits) {
+        if (keepSlots > 0 && entry.qty > 0) {
+          const take = Math.min(keepSlots, entry.qty);
+          keptList.push({ itemId: entry.itemId, qty: take, noted: entry.noted });
+          keepSlots -= take;
+          const rem = entry.qty - take;
+          if (rem > 0) {
+            lostList.push({ itemId: entry.itemId, qty: rem, noted: entry.noted });
+            riskGp += rem * entry.unitVal;
+          }
+        } else {
+          lostList.push({ itemId: entry.itemId, qty: entry.qty, noted: entry.noted });
+          riskGp += entry.qty * entry.unitVal;
         }
-      } else {
-        lostList.push({ itemId: entry.itemId, qty: entry.qty, noted: entry.noted });
-        riskGp += entry.qty * entry.unitVal;
       }
     }
   }
+
+  const graveFeeGp =
+    state.gravestoneFeeGp !== undefined
+      ? state.gravestoneFeeGp
+      : goesToGrave
+        ? estimateLocalGravestoneFee(lostList)
+        : 0;
+
+  // Clear Death-Type Status Banner (Safe vs Gravestone vs Wilderness PvP)
+  const modeBanner = document.createElement('div');
+  modeBanner.className = 'osrs-p11 osrs-shadow osrs-death-mode-banner';
+  if (isSafe) {
+    modeBanner.style.borderColor = '#2e7d32';
+    modeBanner.style.background = 'rgba(20, 68, 28, 0.55)';
+    modeBanner.style.color = '#7ef59b';
+    modeBanner.textContent = t('death.keptSafeArea');
+  } else if (goesToGrave) {
+    modeBanner.style.borderColor = '#4aa8c2';
+    modeBanner.style.background = 'rgba(20, 44, 56, 0.62)';
+    modeBanner.style.color = '#9beeff';
+    const feeLabel =
+      graveFeeGp <= 0
+        ? t('death.gravestoneFree')
+        : t('death.gravestoneFee', { gp: formatGp(graveFeeGp) });
+    modeBanner.innerHTML =
+      `<span class="osrs-inline-icon-lbl">${renderUiIcon('gravestone', 14)}<span>${escapeHtml(t('death.sentToGravestone'))}</span></span>` +
+      `<span style="color:${graveFeeGp <= 0 ? '#7ef59b' : '#ffd848'};font-weight:700">${escapeHtml(t('death.gravestoneFeeEst', { gp: graveFeeGp <= 0 ? feeLabel : formatGp(graveFeeGp) }))}</span>`;
+    if (graveFeeGp <= 0) {
+      modeBanner.innerHTML =
+        `<span class="osrs-inline-icon-lbl">${renderUiIcon('gravestone', 14)}<span>${escapeHtml(t('death.sentToGravestone'))}</span></span>` +
+        `<span style="color:#7ef59b;font-weight:700">${escapeHtml(t('death.gravestoneFree'))}</span>`;
+    }
+  } else {
+    modeBanner.style.borderColor = '#a52a2a';
+    modeBanner.style.background = 'rgba(72, 16, 16, 0.62)';
+    modeBanner.style.color = '#ff8a80';
+    modeBanner.textContent = t('death.pvpWildyRisk');
+  }
+  wrap.appendChild(modeBanner);
 
   const mkBox = (title: string, color: string, list: readonly ItemStack[]) => {
     const box = document.createElement('div');
@@ -634,15 +718,231 @@ export function buildItemsKeptOnDeathBody(
   };
 
   wrap.appendChild(mkBox(t('death.keptHeading'), '#00FF00', keptList));
-  wrap.appendChild(mkBox(t('death.lostHeading'), '#FF4040', lostList));
+  wrap.appendChild(
+    mkBox(
+      goesToGrave ? t('death.sentToGravestone') : t('death.lostHeading'),
+      goesToGrave ? '#78E8FF' : '#FF4040',
+      lostList
+    )
+  );
 
   const footer = document.createElement('div');
   footer.className = 'osrs-b12 osrs-shadow';
   footer.style.display = 'flex';
   footer.style.justifyContent = 'space-between';
   footer.style.color = '#FFFF00';
-  footer.innerHTML = `<span>${escapeHtml(t('death.riskValue', { gp: formatGp(riskGp) }))}</span><span style="color:#C9B992;font-size:10px">${escapeHtml(state.wildernessLevel > 20 ? t('death.deepWildyShort') : t('death.standardDeath'))}</span>`;
+  footer.innerHTML = `<span>${escapeHtml(t('death.riskValue', { gp: formatGp(riskGp) }))}</span><span style="color:#C9B992;font-size:10px">${escapeHtml(isSafe ? t('death.gravestoneFree') : isPvpWildy ? t('death.deepWildyShort') : t('death.standardDeath'))}</span>`;
   wrap.appendChild(footer);
+
+  return wrap;
+}
+
+// ============================================================================
+// 2B. GRAVESTONE RECOVERY MODAL & DEATH'S OFFICE MODAL (Wave 18)
+// ============================================================================
+function renderReclaimItemGrid(
+  items: readonly GravestoneItem[],
+  emptyText: string,
+  onTakeItem: (index: number) => void
+): HTMLDivElement {
+  const grid = document.createElement('div');
+  grid.className = 'osrs-death-items-grid osrs-scroll';
+
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'osrs-p12 osrs-shadow osrs-death-items-empty';
+    empty.style.gridColumn = '1 / -1';
+    empty.textContent = emptyText;
+    grid.appendChild(empty);
+    return grid;
+  }
+
+  items.forEach((it, idx) => {
+    const def = getItem(it.itemId);
+    const name = def?.name ?? it.itemId;
+    const isFree = it.reclaimFeeGp <= 0;
+    const feeStr = isFree
+      ? t('death.gravestoneFree')
+      : t('death.gravestoneFee', { gp: formatGp(it.reclaimFeeGp) });
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'osrs-death-item-cell';
+    btn.dataset.reclaimIndex = String(idx);
+    btn.title = `${name}${it.qty > 1 ? ` x${formatGp(it.qty)}` : ''} — ${t('death.gravestoneClickItem', { fee: feeStr })}`;
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'osrs-death-item-icon';
+    const img = document.createElement('img');
+    img.className = 'osrs-item-icon osrs-crisp';
+    img.src = spriteAtlas.getItemIconUrl(it.itemId, { qty: it.qty, noted: !!it.noted });
+    iconWrap.appendChild(img);
+
+    const badge = formatOsrsStack(it.qty, Boolean(def?.stackable || it.noted));
+    if (badge) {
+      const sp = document.createElement('span');
+      sp.className = 'osrs-stack-qty';
+      sp.style.color = badge.color;
+      sp.textContent = badge.text;
+      iconWrap.appendChild(sp);
+    }
+
+    const feePill = document.createElement('div');
+    feePill.className = `osrs-death-fee-pill${isFree ? ' free' : ''}`;
+    feePill.textContent = feeStr;
+
+    btn.append(iconWrap, feePill);
+    btn.addEventListener('click', () => onTakeItem(idx));
+    grid.appendChild(btn);
+  });
+
+  return grid;
+}
+
+export function buildGravestoneBody(
+  gravestone: GravestoneSummary,
+  cb: {
+    onTake: (index: number, autoEquip: boolean) => void;
+    onTakeAll: (autoEquip: boolean) => void;
+  }
+): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'osrs-death-modal-body';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'osrs-death-summary-bar';
+  const timerStr = formatGravestoneTimer(gravestone.remainingSeconds);
+  const feeStr =
+    gravestone.totalFeeGp <= 0
+      ? t('death.gravestoneFree')
+      : t('death.gravestoneFee', { gp: formatGp(gravestone.totalFeeGp) });
+  hdr.innerHTML =
+    `<div class="osrs-inline-icon-lbl">` +
+    `${renderUiIcon('gravestone', 18)}` +
+    `<div>` +
+    `<div class="osrs-b12 osrs-shadow" style="color:#78E8FF">${escapeHtml(gravestone.regionName)}</div>` +
+    `<div class="osrs-p11 osrs-shadow" style="color:#E6D8B5" data-gravestone-timer="true">${escapeHtml(t('death.gravestoneRemaining', { time: timerStr }))}</div>` +
+    `</div></div>` +
+    `<div class="osrs-p11 osrs-shadow" style="text-align:right;color:${gravestone.totalFeeGp <= 0 ? '#7ef59b' : '#ffd848'};font-weight:700">` +
+    `${escapeHtml(gravestone.totalFeeGp <= 0 ? feeStr : t('death.gravestoneTotalFee', { gp: formatGp(gravestone.totalFeeGp) }))}` +
+    `</div>`;
+  wrap.appendChild(hdr);
+
+  wrap.appendChild(
+    renderReclaimItemGrid(gravestone.items, t('death.gravestoneEmpty'), (idx) =>
+      cb.onTake(idx, true)
+    )
+  );
+
+  const actions = document.createElement('div');
+  actions.className = 'osrs-death-actions-row';
+
+  const lootEquipBtn = document.createElement('button');
+  lootEquipBtn.type = 'button';
+  lootEquipBtn.className = 'osrs-stone-btn gold';
+  lootEquipBtn.dataset.gravestoneAction = 'loot-equip';
+  lootEquipBtn.disabled = gravestone.items.length === 0;
+  lootEquipBtn.textContent = t('death.lootAllEquip');
+  lootEquipBtn.addEventListener('click', () => cb.onTakeAll(true));
+
+  const lootAllBtn = document.createElement('button');
+  lootAllBtn.type = 'button';
+  lootAllBtn.className = 'osrs-stone-btn';
+  lootAllBtn.dataset.gravestoneAction = 'loot-all';
+  lootAllBtn.disabled = gravestone.items.length === 0;
+  lootAllBtn.textContent = t('death.lootAll');
+  lootAllBtn.addEventListener('click', () => cb.onTakeAll(false));
+
+  actions.append(lootEquipBtn, lootAllBtn);
+  wrap.appendChild(actions);
+
+  return wrap;
+}
+
+export function buildDeathOfficeBody(
+  office: DeathOfficeSummary,
+  cb: {
+    onTake: (index: number, autoEquip: boolean) => void;
+    onTakeAll: (autoEquip: boolean) => void;
+    onSummonGravestone: () => void;
+    onDepositCoffer: () => void;
+  }
+): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'osrs-death-modal-body';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'osrs-death-summary-bar';
+
+  const leftInfo = document.createElement('div');
+  leftInfo.className = 'osrs-inline-icon-lbl';
+  leftInfo.innerHTML =
+    `${renderUiIcon('reaper', 18)}` +
+    `<div>` +
+    `<div class="osrs-b12 osrs-shadow" style="color:#FFD848">${escapeHtml(t('death.cofferBalance', { gp: formatGp(office.cofferGp) }))}</div>` +
+    `<div class="osrs-p11 osrs-shadow" style="color:${office.totalFeeGp <= 0 ? '#7ef59b' : '#E6D8B5'}">${escapeHtml(
+      office.totalFeeGp <= 0
+        ? t('death.gravestoneFree')
+        : t('death.gravestoneTotalFee', { gp: formatGp(office.totalFeeGp) })
+    )}</div>` +
+    `</div>`;
+
+  const depositBtn = document.createElement('button');
+  depositBtn.type = 'button';
+  depositBtn.className = 'osrs-stone-btn';
+  depositBtn.dataset.deathOfficeAction = 'deposit-coffer';
+  depositBtn.textContent = t('death.cofferDeposit');
+  depositBtn.addEventListener('click', () => cb.onDepositCoffer());
+
+  hdr.append(leftInfo, depositBtn);
+  wrap.appendChild(hdr);
+
+  if (office.hasActiveGravestone) {
+    const summonBtn = document.createElement('button');
+    summonBtn.type = 'button';
+    summonBtn.className = 'osrs-stone-btn osrs-death-summon-btn';
+    summonBtn.dataset.deathOfficeAction = 'summon-gravestone';
+    const summonLbl =
+      office.gravestoneSummonFeeGp <= 0
+        ? t('death.summonGravestoneFree')
+        : t('death.summonGravestone', { gp: formatGp(office.gravestoneSummonFeeGp) });
+    summonBtn.innerHTML = `${renderUiIcon('gravestone', 14)}<span>${escapeHtml(summonLbl)}</span>`;
+    summonBtn.addEventListener('click', () => cb.onSummonGravestone());
+    wrap.appendChild(summonBtn);
+  }
+
+  const hintEl = document.createElement('div');
+  hintEl.className = 'osrs-p11 osrs-shadow';
+  hintEl.style.color = '#C9B992';
+  hintEl.style.fontSize = '10px';
+  hintEl.textContent = t('death.officeHint');
+  wrap.appendChild(hintEl);
+
+  wrap.appendChild(
+    renderReclaimItemGrid(office.items, t('death.officeEmpty'), (idx) => cb.onTake(idx, true))
+  );
+
+  const actions = document.createElement('div');
+  actions.className = 'osrs-death-actions-row';
+
+  const reclaimEquipBtn = document.createElement('button');
+  reclaimEquipBtn.type = 'button';
+  reclaimEquipBtn.className = 'osrs-stone-btn gold';
+  reclaimEquipBtn.dataset.deathOfficeAction = 'reclaim-equip';
+  reclaimEquipBtn.disabled = office.items.length === 0;
+  reclaimEquipBtn.textContent = t('death.reclaimAllEquip');
+  reclaimEquipBtn.addEventListener('click', () => cb.onTakeAll(true));
+
+  const reclaimAllBtn = document.createElement('button');
+  reclaimAllBtn.type = 'button';
+  reclaimAllBtn.className = 'osrs-stone-btn';
+  reclaimAllBtn.dataset.deathOfficeAction = 'reclaim-all';
+  reclaimAllBtn.disabled = office.items.length === 0;
+  reclaimAllBtn.textContent = t('death.reclaimAll');
+  reclaimAllBtn.addEventListener('click', () => cb.onTakeAll(false));
+
+  actions.append(reclaimEquipBtn, reclaimAllBtn);
+  wrap.appendChild(actions);
 
   return wrap;
 }

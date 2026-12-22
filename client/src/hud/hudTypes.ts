@@ -4,6 +4,7 @@ import type {
   C2SMessage,
   ChatMessageEvent,
   FullPlayerSyncPayload,
+  GravestoneSummary,
   GroundItemState,
   NpcPublicState,
   Plane,
@@ -39,10 +40,14 @@ export interface HudSettings {
   acceptAid: boolean;
   brightness: number; // 1 .. 4
   cameraSpeed: number; // 0.5 .. 2.0
+  masterVolume: number; // 0 .. 1
   musicVolume: number; // 0 .. 1
   sfxVolume: number; // 0 .. 1
   ambienceVolume: number; // 0 .. 1
   muted: boolean;
+  musicMuted: boolean;
+  sfxMuted: boolean;
+  ambienceMuted: boolean;
 }
 
 export const DEFAULT_HUD_SETTINGS: HudSettings = {
@@ -59,10 +64,14 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   acceptAid: true,
   brightness: 3,
   cameraSpeed: 1.0,
+  masterVolume: 0.85,
   musicVolume: 0.65,
   sfxVolume: 0.75,
   ambienceVolume: 0.55,
   muted: false,
+  musicMuted: false,
+  sfxMuted: false,
+  ambienceMuted: false,
 };
 
 export type ContextTargetKind = 'scenery' | 'npc' | 'item' | 'player' | 'ground' | 'none';
@@ -203,6 +212,7 @@ export interface QuestBeaconTarget {
   z: number;
   plane: Plane;
   label: string;
+  color?: 'cyan' | 'gold';
 }
 
 export interface HudCallbacks {
@@ -224,7 +234,14 @@ export interface HudCallbacks {
   onSetCameraYaw?: (yawRad: number) => void;
   onSettingsChange?: (settings: HudSettings) => void;
   onAudioVolumeChange?: (bus: 'music' | 'sfx' | 'ambience', value: number) => void;
+  onAudioMasterVolumeChange?: (value: number) => void;
   onAudioMuteToggle?: (muted: boolean) => void;
+  onAudioBusMuteToggle?: (bus: 'music' | 'sfx' | 'ambience', muted: boolean) => void;
+  onGravestoneSync?: (
+    gravestone: GravestoneSummary | null,
+    deathOfficeCount: number,
+    cofferGp: number
+  ) => void;
   onMusicTrackSelect?: (trackId: string) => void;
   onMusicAutoToggle?: (auto: boolean) => void;
   onStressBots?: (count: number) => void;
@@ -260,7 +277,17 @@ export interface WelcomeAccountSummary {
 
 export type HudAudioSnapshot = Pick<
   AudioEngineState,
-  'muted' | 'musicVolume' | 'sfxVolume' | 'ambienceVolume' | 'currentTrackId' | 'autoMode' | 'unlockedTracks'
+  | 'muted'
+  | 'masterVolume'
+  | 'musicVolume'
+  | 'sfxVolume'
+  | 'ambienceVolume'
+  | 'musicMuted'
+  | 'sfxMuted'
+  | 'ambienceMuted'
+  | 'currentTrackId'
+  | 'autoMode'
+  | 'unlockedTracks'
 >;
 
 export type HudPlayerState = FullPlayerSyncPayload;

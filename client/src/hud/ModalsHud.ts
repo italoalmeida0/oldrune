@@ -11,10 +11,12 @@ import {
   BANK_SIZE,
   BankTabState,
   C2SMessage,
+  DeathOfficeSummary,
   EquipmentMap,
   EquipmentSlot,
   GeOfferSide,
   GeOfferState,
+  GravestoneSummary,
   ItemStack,
   ShopViewState,
   TradeScreenState,
@@ -41,6 +43,8 @@ import {
 import {
   buildCanoeBody,
   buildClueScrollBody,
+  buildDeathOfficeBody,
+  buildGravestoneBody,
   buildItemsKeptOnDeathBody,
   buildJewelleryBody,
   buildPriceCheckerBody,
@@ -51,6 +55,7 @@ import {
   CanoeOpenPayload,
   ClueScrollModalPayload,
   F2P_SKILL_GUIDES,
+  formatGravestoneTimer,
   JewelleryOpenPayload,
   KeptOnDeathViewData,
   StrongholdQuizPayload,
@@ -103,6 +108,8 @@ type ActiveModalType =
   | 'quest_complete'
   | 'equip_stats'
   | 'kept_on_death'
+  | 'gravestone'
+  | 'death_office'
   | 'price_checker'
   | 'jewellery'
   | 'clue_scroll'
@@ -168,6 +175,10 @@ export class ModalsHud {
 
   // Extra F2P modal states
   private keptData: KeptOnDeathViewData = { skulled: false, protectItem: false, wildernessLevel: 0 };
+  private gravestoneState: GravestoneSummary | null = null;
+  private gravestoneSyncAtMs = 0;
+  private gravestoneTickId: ReturnType<typeof setInterval> | null = null;
+  private deathOfficeState: DeathOfficeSummary | null = null;
   private priceCheckItems: ItemStack[] = [];
   private jewelleryState: JewelleryOpenPayload | null = null;
   private jewelleryQty = 1;
@@ -347,9 +358,59 @@ export class ModalsHud {
       kept: data?.kept,
       lost: data?.lost,
       riskValueGp: data?.riskValueGp,
+      gravestoneFeeGp: data?.gravestoneFeeGp,
+      isSafeArea: data?.isSafeArea,
+      goesToGravestone: data?.goesToGravestone,
     };
     this.activeModal = 'kept_on_death';
     this.render();
+  }
+
+  openGravestone(gravestone: GravestoneSummary): void {
+    this.gravestoneState = gravestone;
+    this.gravestoneSyncAtMs = Date.now();
+    this.activeModal = 'gravestone';
+    this.ensureGravestoneModalTick();
+    this.render();
+  }
+
+  syncGravestone(gravestone: GravestoneSummary | null): void {
+    this.gravestoneState = gravestone;
+    this.gravestoneSyncAtMs = Date.now();
+    if (this.activeModal === 'gravestone') {
+      if (!gravestone || gravestone.items.length === 0) {
+        this.closeModal(false);
+      } else {
+        this.render();
+      }
+    }
+  }
+
+  openDeathOffice(office: DeathOfficeSummary): void {
+    this.deathOfficeState = office;
+    this.activeModal = 'death_office';
+    this.render();
+  }
+
+  private ensureGravestoneModalTick(): void {
+    if (this.gravestoneTickId) return;
+    this.gravestoneTickId = setInterval(() => {
+      if (this.activeModal !== 'gravestone' || !this.gravestoneState) {
+        if (this.gravestoneTickId) {
+          clearInterval(this.gravestoneTickId);
+          this.gravestoneTickId = null;
+        }
+        return;
+      }
+      const elapsed = Math.floor((Date.now() - this.gravestoneSyncAtMs) / 1000);
+      const rem = Math.max(0, this.gravestoneState.remainingSeconds - elapsed);
+      const timerEl = this.container.querySelector<HTMLElement>('[data-gravestone-timer="true"]');
+      if (timerEl) {
+        timerEl.textContent = t('death.gravestoneRemaining', {
+          time: formatGravestoneTimer(rem),
+        });
+      }
+    }, 1000);
   }
 
   openPriceChecker(): void {
@@ -595,6 +656,12 @@ export class ModalsHud {
         break;
       case 'kept_on_death':
         this.renderKeptOnDeath();
+        break;
+      case 'gravestone':
+        if (this.gravestoneState) this.renderGravestone(this.gravestoneState);
+        break;
+      case 'death_office':
+        if (this.deathOfficeState) this.renderDeathOffice(this.deathOfficeState);
         break;
       case 'price_checker':
         this.renderPriceChecker();
@@ -2789,6 +2856,75 @@ export class ModalsHud {
     this.container.appendChild(win);
   }
 
+  private renderGravestone(gravestone: GravestoneSummary): void {
+    const elapsed = Math.floor((Date.now() - this.gravestoneSyncAtMs) / 1000);
+    const liveGrave: GravestoneSummary = {
+      ...gravestone,
+      remainingSeconds: Math.max(0, gravestone.remainingSeconds - elapsed),
+    };
+    const win = document.createElement('div');
+    win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal osrs-death-modal';
+    win.appendChild(
+      this.makeTitlebar(
+        t('death.gravestoneTitle'),
+        `${liveGrave.items.length} · ${liveGrave.regionName}`
+      )
+    );
+    win.appendChild(
+      buildGravestoneBody(liveGrave, {
+        onTake: (index, autoEquip) => {
+          this.cb.onSfx?.('ui_click');
+          this.cb.onSend({ t: 'gravestone_take', index, autoEquip });
+        },
+        onTakeAll: (autoEquip) => {
+          this.cb.onSfx?.('ui_click');
+          this.cb.onSend({ t: 'gravestone_take_all', autoEquip });
+        },
+      })
+    );
+    this.container.appendChild(win);
+  }
+
+  private renderDeathOffice(office: DeathOfficeSummary): void {
+    const win = document.createElement('div');
+    win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal osrs-death-modal';
+    win.appendChild(
+      this.makeTitlebar(t('death.officeTitle'), `${office.items.length}`)
+    );
+    win.appendChild(
+      buildDeathOfficeBody(office, {
+        onTake: (index, autoEquip) => {
+          this.cb.onSfx?.('ui_click');
+          this.cb.onSend({ t: 'death_office_take', index, autoEquip });
+        },
+        onTakeAll: (autoEquip) => {
+          this.cb.onSfx?.('ui_click');
+          this.cb.onSend({ t: 'death_office_take_all', autoEquip });
+        },
+        onSummonGravestone: () => {
+          this.cb.onSfx?.('ui_click');
+          this.cb.onSend({ t: 'death_office_summon_gravestone' });
+        },
+        onDepositCoffer: () => {
+          this.cb.onSfx?.('ui_click');
+          this.cb.onRequestChatPrompt?.({
+            title: t('death.cofferDepositPrompt'),
+            resolveTitle: () => t('death.cofferDepositPrompt'),
+            numeric: true,
+            defaultValue: '10000',
+            onSubmit: (v) => {
+              const amountGp = Math.max(1, Math.floor(Number(v) || 0));
+              if (amountGp > 0) {
+                this.cb.onSend({ t: 'death_coffer_deposit', amountGp });
+              }
+            },
+          });
+        },
+      })
+    );
+    this.container.appendChild(win);
+  }
+
   private renderReportAbuse(): void {
     const win = document.createElement('div');
     win.className = 'osrs-modal-window osrs-modal-surface osrs-info-modal';
@@ -2807,6 +2943,10 @@ export class ModalsHud {
   }
 
   destroy(): void {
+    if (this.gravestoneTickId) {
+      clearInterval(this.gravestoneTickId);
+      this.gravestoneTickId = null;
+    }
     this.unsubLang();
     window.removeEventListener('keydown', this.keyHandler);
     this.container.remove();

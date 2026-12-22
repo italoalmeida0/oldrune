@@ -1386,17 +1386,29 @@ export class AssetLoader {
     return promise;
   }
 
+  private static readonly PROCEDURAL_ONLY_NPC_MODELS = new Set<string>(['death_reaper']);
+
   public getNpcModelSync(modelId: string): NpcModelAsset {
     const existing = this.npcModels.get(modelId);
     if (existing) return existing;
 
     const fb = createNpcFallback(modelId);
     this.npcModels.set(modelId, fb);
-    void this.loadNpcModel(modelId, true);
+    if (!AssetLoader.PROCEDURAL_ONLY_NPC_MODELS.has(modelId)) {
+      void this.loadNpcModel(modelId, true);
+    }
     return fb;
   }
 
   public async loadNpcModel(modelId: string, highPriority = false): Promise<NpcModelAsset> {
+    if (AssetLoader.PROCEDURAL_ONLY_NPC_MODELS.has(modelId)) {
+      let existing = this.npcModels.get(modelId);
+      if (!existing) {
+        existing = createNpcFallback(modelId);
+        this.npcModels.set(modelId, existing);
+      }
+      return existing;
+    }
     const cached = this.npcModels.get(modelId);
     if (cached && !cached.isFallback) return cached;
     const inflight = this.npcPromises.get(modelId);

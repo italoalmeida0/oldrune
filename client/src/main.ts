@@ -6,6 +6,7 @@ import {
   BuildingMeta,
   C2SMessage,
   FullPlayerSyncPayload,
+  GravestoneSummary,
   PlayerAppearance,
   QuestId,
   SkillId,
@@ -118,6 +119,14 @@ function bootstrap(): void {
   let makeoverPreview: MakeoverPreviewController | null = null;
   let pendingAuthState: FullPlayerSyncPayload | null = null;
   let pendingTickFrame: TickFrame | null = null;
+  let pendingGravestone: GravestoneSummary | null = null;
+  let lastInteractedNpc: {
+    npcId?: number;
+    npcTypeId?: string;
+    x?: number;
+    z?: number;
+    plane?: 0 | 1 | 2;
+  } | null = null;
   let lastZoneMusicKey = '';
   let lastTutorialStep = -1;
   let lastHintArrowKey = '';
@@ -564,7 +573,36 @@ function bootstrap(): void {
     const examineQueue: ContextMenuOption[] = [];
 
     for (const hit of hits) {
-      if (hit.kind === 'npc') {
+      if (hit.kind === 'gravestone') {
+        const lang = getLang();
+        const gravestoneLabel = lang === 'pt-BR' ? 'Lápide' : lang === 'es' ? 'Lápida' : 'Gravestone';
+        options.push({
+          verb: 'Loot',
+          targetName: gravestoneLabel,
+          targetKind: 'scenery',
+          onSelect: () => {
+            hud.setWalkFlag(hit.tileX, hit.tileZ, hit.plane);
+            syncRendererDestination({ x: hit.tileX, z: hit.tileZ, plane: hit.plane });
+            client.send({ t: 'gravestone_interact', action: 'loot' });
+          },
+        });
+        options.push({
+          verb: 'Check',
+          targetName: gravestoneLabel,
+          targetKind: 'scenery',
+          onSelect: () => {
+            client.send({ t: 'gravestone_interact', action: 'check' });
+          },
+        });
+        examineQueue.push({
+          verb: 'Examine',
+          targetName: gravestoneLabel,
+          targetKind: 'scenery',
+          onSelect: () => {
+            client.send({ t: 'gravestone_interact', action: 'examine' });
+          },
+        });
+      } else if (hit.kind === 'npc') {
         for (const action of hit.actions) {
           if (action === 'Examine') {
             examineQueue.push({
@@ -598,6 +636,13 @@ function bootstrap(): void {
                 }
                 hud.setWalkFlag(hit.tileX, hit.tileZ, hit.plane);
                 syncRendererDestination({ x: hit.tileX, z: hit.tileZ, plane: hit.plane });
+                lastInteractedNpc = {
+                  npcId: hit.npcId,
+                  npcTypeId: hit.typeId,
+                  x: hit.tileX,
+                  z: hit.tileZ,
+                  plane: hit.plane,
+                };
                 client.send({ t: 'interact_npc', npcId: hit.npcId, action });
               },
             });
@@ -1141,6 +1186,7 @@ function bootstrap(): void {
       void audioEngine.unlock();
       if (msg.t === 'walk') {
         syncRendererDestination({ x: msg.x, z: msg.z, plane: store.plane });
+        renderer?.setDialogueFocusNpc(null);
         renderer?.notifyLocalWalkClick(msg.x, msg.z, store.runEnabled);
       } else if (msg.t === 'toggle_spectator') {
         const isExiting =
@@ -1278,7 +1324,11 @@ function bootstrap(): void {
       });
       store.apiToken = null;
       disposeMakeover3dPreview();
+      pendingGravestone = null;
+      lastInteractedNpc = null;
       renderer?.setHintArrow(null);
+      renderer?.setGravestone(null);
+      renderer?.setDialogueFocusNpc(null);
       client.disconnect();
       syncRendererSpectator(renderer, false, 0, 2, true);
       syncRendererSkillingToolTiers(renderer, { clear: true, force: true });
@@ -1323,8 +1373,18 @@ function bootstrap(): void {
       else if (bus === 'sfx') audioEngine.setSfxVolume(value);
       else audioEngine.setAmbienceVolume(value);
     },
+    onAudioMasterVolumeChange: (value) => {
+      audioEngine.setMasterVolume(value);
+    },
     onAudioMuteToggle: (muted) => {
       audioEngine.setMuted(muted);
+    },
+    onAudioBusMuteToggle: (bus, muted) => {
+      audioEngine.setBusMuted(bus, muted);
+    },
+    onGravestoneSync: (gravestone) => {
+      pendingGravestone = gravestone;
+      renderer?.setGravestone(gravestone);
     },
     onMusicTrackSelect: (trackId) => {
       void audioEngine.unlock();
@@ -1537,6 +1597,19 @@ function bootstrap(): void {
       liveRenderer.applyTickFrame(pendingTickFrame);
       pendingTickFrame = null;
     }
+    if (pendingGravestone) {
+      liveRenderer.setGravestone(pendingGravestone);
+    }
+    if (store.dialogue) {
+      liveRenderer.setDialogueFocusNpc({
+        npcId: lastInteractedNpc?.npcId,
+        npcTypeId: lastInteractedNpc?.npcTypeId,
+        npcName: store.dialogue.npcName,
+        x: lastInteractedNpc?.x,
+        z: lastInteractedNpc?.z,
+        plane: lastInteractedNpc?.plane,
+      });
+    }
     if (store.inWorld) {
       liveRenderer.setActivePlane(store.plane);
       liveRenderer.setHintArrow(store.hintArrow.type !== 'none' ? store.hintArrow : null);
@@ -1561,10 +1634,14 @@ function bootstrap(): void {
   // =========================================================================
   // 4. INITIALIZE AUDIO ENGINE (SYNC PERSISTED VOLUMES + LOGIN MUSIC)
   // =========================================================================
+  audioEngine.setMasterVolume(initHudSettings.masterVolume);
   audioEngine.setMusicVolume(initHudSettings.musicVolume);
   audioEngine.setSfxVolume(initHudSettings.sfxVolume);
   audioEngine.setAmbienceVolume(initHudSettings.ambienceVolume);
   audioEngine.setMuted(initHudSettings.muted);
+  audioEngine.setMusicMuted(initHudSettings.musicMuted);
+  audioEngine.setSfxMuted(initHudSettings.sfxMuted);
+  audioEngine.setAmbienceMuted(initHudSettings.ambienceMuted);
   audioEngine.setZone('login', { forceAuto: true });
   hud.setAudioSnapshot(audioEngine.getState());
 
@@ -1671,6 +1748,24 @@ function bootstrap(): void {
 
     hud.handleS2CMessage(msg);
 
+    if (msg.t === 'gravestone_sync') {
+      pendingGravestone = msg.gravestone;
+      renderer?.setGravestone(msg.gravestone);
+    } else if (msg.t === 'dialogue') {
+      if (msg.dialogue) {
+        renderer?.setDialogueFocusNpc({
+          npcId: lastInteractedNpc?.npcId,
+          npcTypeId: lastInteractedNpc?.npcTypeId,
+          npcName: msg.dialogue.npcName,
+          x: lastInteractedNpc?.x,
+          z: lastInteractedNpc?.z,
+          plane: lastInteractedNpc?.plane,
+        });
+      } else {
+        renderer?.setDialogueFocusNpc(null);
+      }
+    }
+
     if (msg.t === 'inventory_sync' || msg.t === 'equipment_sync') {
       syncRendererSkillingToolTiers(renderer);
     }
@@ -1742,7 +1837,11 @@ function bootstrap(): void {
       disposeMakeover3dPreview();
       syncRendererSpectator(renderer, false, 0, 2, true);
       syncRendererSkillingToolTiers(renderer, { clear: true, force: true });
+      pendingGravestone = null;
+      lastInteractedNpc = null;
       renderer?.setHintArrow(null);
+      renderer?.setGravestone(null);
+      renderer?.setDialogueFocusNpc(null);
       lastZoneMusicKey = '';
       lastTutorialStep = -1;
       lastHintArrowKey = '';
@@ -1753,6 +1852,13 @@ function bootstrap(): void {
       audioEngine.setWindmillProximity(0);
       audioEngine.setZone('login', { forceAuto: true });
       startHealthPolling();
+    }
+  });
+
+  // Restore auto-hidden dialogue roof immediately whenever dialogue closes via Escape, walk, or server clear!
+  store.subscribeSection('modal', () => {
+    if (!store.dialogue) {
+      renderer?.setDialogueFocusNpc(null);
     }
   });
 
@@ -1767,7 +1873,11 @@ function bootstrap(): void {
       store.apiToken = null;
       store.resetSession();
       disposeMakeover3dPreview();
+      pendingGravestone = null;
+      lastInteractedNpc = null;
       renderer?.setHintArrow(null);
+      renderer?.setGravestone(null);
+      renderer?.setDialogueFocusNpc(null);
       syncRendererSpectator(renderer, false, 0, 2, true);
       syncRendererSkillingToolTiers(renderer, { clear: true, force: true });
       hud.showLoginScreen('login', reasonMsg);
@@ -1781,6 +1891,13 @@ function bootstrap(): void {
       audioEngine.setWindmillProximity(0);
       audioEngine.setZone('login', { forceAuto: true });
       startHealthPolling();
+    }
+  });
+
+  // Restore auto-hidden dialogue roof immediately whenever dialogue closes via Escape, walk, or server clear!
+  store.subscribeSection('modal', () => {
+    if (!store.dialogue) {
+      renderer?.setDialogueFocusNpc(null);
     }
   });
 
@@ -2022,6 +2139,8 @@ function bootstrap(): void {
     getLang: () => getLang(),
     setLang: (lang: string) => setLang(lang),
     getSpectatorState: () => hud.getSpectatorState(),
+    getGravestone: () => renderer?.getActiveGravestone() ?? pendingGravestone,
+    getFocusBuildingIds: () => Array.from(renderer?.getFocusBuildingIds() ?? []),
   };
 
   (

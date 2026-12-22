@@ -440,6 +440,7 @@ export class ArchitectureRenderer {
   private distantHorizonsActive = false;
   private readonly hiddenRoofBuildingIds = new Set<number>();
   private readonly occludedBuildingIds = new Set<number>();
+  private readonly focusBuildingIds = new Set<number>();
   private hiddenRoofRevision = 0;
   private graphicsQuality: GraphicsQuality = 'hdos_ultra';
   private unsubAssets: (() => void) | null = null;
@@ -3029,6 +3030,34 @@ export class ArchitectureRenderer {
     return this.hiddenRoofRevision;
   }
 
+  public getFocusBuildingIds(): ReadonlySet<number> {
+    return this.focusBuildingIds;
+  }
+
+  /**
+   * Wave 18 Smart Auto-Roof Hiding: hides roofs (and upper floors above activePlane)
+   * for buildings containing an active dialogue NPC or nearby Tutorial/Quest Helper target,
+   * restoring roofs automatically the instant the building leaves `ids`.
+   */
+  public setFocusBuildingIds(ids: ReadonlySet<number>): void {
+    if (ids.size === this.focusBuildingIds.size) {
+      let same = true;
+      for (const id of ids) {
+        if (!this.focusBuildingIds.has(id)) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    this.focusBuildingIds.clear();
+    for (const id of ids) {
+      if (id > 0) this.focusBuildingIds.add(id);
+    }
+    this.hiddenRoofRevision++;
+    this.updateVisibility(this.activePlane, this.activeBuildingId, this.hideAllRoofs);
+  }
+
   public updateVisibility(activePlane: Plane, activeBuildingId: number, hideAllRoofs: boolean): void {
     this.activePlane = activePlane;
     this.activeBuildingId = activeBuildingId;
@@ -3040,10 +3069,12 @@ export class ArchitectureRenderer {
 
     for (const [bId, layer] of this.buildings) {
       const isInside = activeBuildingId !== 0 && bId === activeBuildingId;
-      layer.roofGroup.visible = !hideAllRoofs && !isInside;
+      const isFocused = this.focusBuildingIds.has(bId);
+      const revealInterior = isInside || isFocused;
+      layer.roofGroup.visible = !hideAllRoofs && !revealInterior;
       // Keep closed battlement castles (e.g. Lumbridge Castle b7, White Knights' Castle b33) culled outdoors!
       // Genuine open-veranda buildings (roofStyle==='none' / Tutorial b4,b6) are handled by WorldPropRenderer.openVerandaBuildingIds!
-      const roofHidden = hideAllRoofs || isInside;
+      const roofHidden = hideAllRoofs || revealInterior;
       if (roofHidden) {
         if (!this.hiddenRoofBuildingIds.has(bId)) {
           this.hiddenRoofBuildingIds.add(bId);
@@ -3053,18 +3084,25 @@ export class ArchitectureRenderer {
         this.hiddenRoofRevision++;
       }
       for (let p = 0; p < 3; p++) {
-        layer.planeGroups[p].visible = isInside ? p <= activePlane : true;
+        layer.planeGroups[p].visible = revealInterior ? p <= activePlane : true;
       }
       for (let p = 1; p <= 2; p++) {
-        layer.upperFloorGroups[p - 1].visible = isInside
+        layer.upperFloorGroups[p - 1].visible = revealInterior
           ? p <= activePlane
           : hideAllRoofs || activePlane >= p || (layer.hasOpenUpperDeck && p === layer.building.maxPlane);
       }
     }
     for (let i = 0; i < this.sectorRoofGroups.length; i++) {
       const sr = this.sectorRoofGroups[i];
-      const hasInside = activeBuildingId !== 0 && sr.buildingIds.includes(activeBuildingId);
-      const useMerged = !hideAllRoofs && !hasInside;
+      let hasOverride = false;
+      for (let b = 0; b < sr.buildingIds.length; b++) {
+        const bid = sr.buildingIds[b];
+        if ((activeBuildingId !== 0 && bid === activeBuildingId) || this.focusBuildingIds.has(bid)) {
+          hasOverride = true;
+          break;
+        }
+      }
+      const useMerged = !hideAllRoofs && !hasOverride;
       for (let m = 0; m < sr.meshes.length; m++) sr.meshes[m].visible = useMerged;
       if (useMerged) {
         for (let b = 0; b < sr.buildingIds.length; b++) {
@@ -3075,8 +3113,15 @@ export class ArchitectureRenderer {
     }
     for (let i = 0; i < this.sectorUpperWallGroups.length; i++) {
       const su = this.sectorUpperWallGroups[i];
-      const hasInside = activeBuildingId !== 0 && su.buildingIds.includes(activeBuildingId);
-      const useMerged = !hasInside;
+      let hasOverride = false;
+      for (let b = 0; b < su.buildingIds.length; b++) {
+        const bid = su.buildingIds[b];
+        if ((activeBuildingId !== 0 && bid === activeBuildingId) || this.focusBuildingIds.has(bid)) {
+          hasOverride = true;
+          break;
+        }
+      }
+      const useMerged = !hasOverride;
       for (let m = 0; m < su.meshes.length; m++) su.meshes[m].visible = useMerged;
       if (useMerged) {
         for (let b = 0; b < su.buildingIds.length; b++) {
@@ -3317,17 +3362,19 @@ export class ArchitectureRenderer {
         const dSq = dx * dx + dz * dz;
         const visLim = cullDist + layer.radius;
         const isInside = this.activeBuildingId !== 0 && bId === this.activeBuildingId;
+        const isFocused = this.focusBuildingIds.has(bId);
+        const revealInterior = isInside || isFocused;
         const inRange = dSq <= visLim * visLim;
         const nearLim = 6 + Math.min(8, layer.radius * 0.45);
         const inView =
           inRange &&
           (!frustum ||
-            isInside ||
+            revealInterior ||
             dSq <= nearLim * nearLim ||
             isBoxInFrustum2D(frustum, layer.minX, layer.maxX, layer.minZ, layer.maxZ, 4));
 
         let occludesCamera = false;
-        if (inView && !this.hideAllRoofs && !isInside && checkSightline && layer.roofBounds) {
+        if (inView && !this.hideAllRoofs && !revealInterior && checkSightline && layer.roofBounds) {
           if (layer.roofBounds.containsPoint(cameraPos!)) {
             occludesCamera = true;
           } else {
@@ -3345,9 +3392,9 @@ export class ArchitectureRenderer {
           this.hiddenRoofRevision++;
         }
 
-        layer.roofGroup.visible = inView && !this.hideAllRoofs && !isInside && !occludesCamera;
+        layer.roofGroup.visible = inView && !this.hideAllRoofs && !revealInterior && !occludesCamera;
         // Never un-cull closed battlement castles outdoors just because roofBounds is null (fixes Lumbridge y=270 +50 DC!)
-        const roofHidden = inView && (this.hideAllRoofs || isInside || occludesCamera);
+        const roofHidden = inView && (this.hideAllRoofs || revealInterior || occludesCamera);
         if (roofHidden) {
           if (!this.hiddenRoofBuildingIds.has(bId)) {
             this.hiddenRoofBuildingIds.add(bId);
@@ -3357,12 +3404,12 @@ export class ArchitectureRenderer {
           this.hiddenRoofRevision++;
         }
         for (let p = 0; p < 3; p++) {
-          layer.planeGroups[p].visible = inView && (isInside || occludesCamera ? p <= this.activePlane : true);
+          layer.planeGroups[p].visible = inView && (revealInterior || occludesCamera ? p <= this.activePlane : true);
         }
         for (let p = 1; p <= 2; p++) {
           layer.upperFloorGroups[p - 1].visible =
             inView &&
-            (isInside || occludesCamera
+            (revealInterior || occludesCamera
               ? p <= this.activePlane
               : this.hideAllRoofs ||
                 this.activePlane >= p ||
@@ -3370,7 +3417,7 @@ export class ArchitectureRenderer {
         }
       }
 
-      // 4b. Activate merged 32x32 sector roof meshes whenever no building in the sector is active/sightline-occluded!
+      // 4b. Activate merged 32x32 sector roof meshes whenever no building in the sector is active/focused/sightline-occluded!
       for (let i = 0; i < this.sectorRoofGroups.length; i++) {
         const sr = this.sectorRoofGroups[i];
         if (this.hideAllRoofs) {
@@ -3392,7 +3439,7 @@ export class ArchitectureRenderer {
           const bid = sr.buildingIds[b];
           const layer = this.buildings.get(bid);
           if (!layer) continue;
-          if (bid === this.activeBuildingId || layer.lastOccludesCamera) {
+          if (bid === this.activeBuildingId || this.focusBuildingIds.has(bid) || layer.lastOccludesCamera) {
             blockedByOverride = true;
             break;
           }
@@ -3408,7 +3455,7 @@ export class ArchitectureRenderer {
         }
       }
 
-      // 4c. Activate merged 64x64 sector upper-story (P1/P2) exterior walls whenever no building in the sector is active/sightline-occluded!
+      // 4c. Activate merged 64x64 sector upper-story (P1/P2) exterior walls whenever no building in the sector is active/focused/sightline-occluded!
       for (let i = 0; i < this.sectorUpperWallGroups.length; i++) {
         const su = this.sectorUpperWallGroups[i];
         const sdx = focusX < su.minX ? su.minX - focusX : focusX > su.maxX ? focusX - su.maxX : 0;
@@ -3426,7 +3473,7 @@ export class ArchitectureRenderer {
           const bid = su.buildingIds[b];
           const layer = this.buildings.get(bid);
           if (!layer) continue;
-          if (bid === this.activeBuildingId || layer.lastOccludesCamera) {
+          if (bid === this.activeBuildingId || this.focusBuildingIds.has(bid) || layer.lastOccludesCamera) {
             blockedByOverride = true;
             break;
           }
@@ -3530,6 +3577,7 @@ export class ArchitectureRenderer {
     this.placedTollCenters.clear();
     this.hiddenRoofBuildingIds.clear();
     this.occludedBuildingIds.clear();
+    this.focusBuildingIds.clear();
     this.clearMegaMeshes();
     this.lastMegaSig = '';
     for (let i = 0; i < this.allPbrMeshes.length; i++) {

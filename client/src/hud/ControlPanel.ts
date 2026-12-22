@@ -10,6 +10,7 @@ import {
   F2P_EMOTES,
   FriendEntry,
   FullPlayerSyncPayload,
+  HintArrowState,
   HUD_TABS,
   HudTabId,
   INVENTORY_SIZE,
@@ -423,7 +424,9 @@ export interface ControlPanelCallbacks {
   onActiveUseChange: (active: ActiveUseTarget | null) => void;
   onSettingsChange: (settings: HudSettings) => void;
   onAudioVolumeChange: (bus: 'music' | 'sfx' | 'ambience', value: number) => void;
+  onAudioMasterVolumeChange?: (value: number) => void;
   onAudioMuteToggle: (muted: boolean) => void;
+  onAudioBusMuteToggle?: (bus: 'music' | 'sfx' | 'ambience', muted: boolean) => void;
   onMusicTrackSelect: (trackId: string) => void;
   onMusicAutoToggle: (auto: boolean) => void;
   onStressBots: (count: number) => void;
@@ -451,14 +454,24 @@ export class ControlPanel {
   private activeTab: HudTabId = 'inventory';
   private collapsed = false;
   private flashingTab: HudTabId | null = null;
+  private lastAutoReportedTutTabKey = '';
+  private tutorialHighlightItems: ReadonlySet<string> | null = null;
+  private tutorialHighlightSpell: string | null = null;
+  private tutorialHighlightPrayer: string | null = null;
+  private lastTutorialHighlightSig = '';
+  private isDraggingAudioSlider = false;
 
   private state: FullPlayerSyncPayload | null = null;
   private settings: HudSettings;
   private audioState: HudAudioSnapshot = {
     muted: false,
+    masterVolume: 0.85,
     musicVolume: 0.65,
     sfxVolume: 0.75,
     ambienceVolume: 0.55,
+    musicMuted: false,
+    sfxMuted: false,
+    ambienceMuted: false,
     currentTrackId: 'newbie_melody',
     autoMode: true,
     unlockedTracks: ['scape_main', 'newbie_melody', 'harmony'],
@@ -698,6 +711,7 @@ export class ControlPanel {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'osrs-stone-tab';
+    btn.dataset.tab = id;
     btn.title = getLocalizedTabLabel(id);
 
     const img = document.createElement('img');
@@ -748,8 +762,43 @@ export class ControlPanel {
   }
 
   setFlashingTab(tabId: HudTabId | null): void {
+    // Never flash a tab that is ALREADY open and visible! Auto-acknowledge it cleanly so
+    // Tutorial Island never gets stuck flashing an already-active tab (e.g. Inventory).
+    if (tabId !== null && tabId === this.activeTab && !this.collapsed) {
+      this.flashingTab = null;
+      const key = `${this.state?.tutorialStep ?? -1}:${tabId}`;
+      if (this.lastAutoReportedTutTabKey !== key) {
+        this.lastAutoReportedTutTabKey = key;
+        this.cb.onSend({ t: 'tutorial_tab_opened', tab: tabId });
+      }
+      this.updateTabStates();
+      return;
+    }
+    if (tabId === null) {
+      this.lastAutoReportedTutTabKey = '';
+    }
     this.flashingTab = tabId;
     this.updateTabStates();
+  }
+
+  setTutorialHighlights(hint: HintArrowState | null): void {
+    const items =
+      hint?.highlightItems && hint.highlightItems.length > 0 ? hint.highlightItems : null;
+    const spell = hint?.highlightSpell ?? null;
+    const prayer = hint?.highlightPrayer ?? null;
+    const sig = `${items ? items.join(',') : ''}|${spell ?? ''}|${prayer ?? ''}`;
+    if (sig === this.lastTutorialHighlightSig) return;
+    this.lastTutorialHighlightSig = sig;
+    this.tutorialHighlightItems = items ? new Set(items) : null;
+    this.tutorialHighlightSpell = spell;
+    this.tutorialHighlightPrayer = prayer;
+    if (
+      this.activeTab === 'inventory' ||
+      this.activeTab === 'magic' ||
+      this.activeTab === 'prayer'
+    ) {
+      this.renderActivePanel();
+    }
   }
 
   openQuickPrayerSetup(): void {
@@ -791,15 +840,26 @@ export class ControlPanel {
 
   setAudioSnapshot(audio: Partial<HudAudioSnapshot>): void {
     this.audioState = { ...this.audioState, ...audio };
-    if (this.activeTab === 'settings' || this.activeTab === 'music') {
+    if (this.activeTab === 'settings') {
+      // Never rebuild DOM mid-drag (preserves slider pointer capture & zero scroll jump!)
+      if (
+        this.isDraggingAudioSlider ||
+        (document.activeElement instanceof HTMLInputElement &&
+          document.activeElement.classList.contains('osrs-audio-slider'))
+      ) {
+        return;
+      }
+      this.renderActivePanel();
+    } else if (this.activeTab === 'music') {
       this.renderActivePanel();
     }
   }
 
   private updateTabStates(): void {
     for (const [id, btn] of this.tabBtns) {
-      btn.classList.toggle('active', id === this.activeTab && !this.collapsed);
-      btn.classList.toggle('flashing', id === this.flashingTab);
+      const isActiveOpen = id === this.activeTab && !this.collapsed;
+      btn.classList.toggle('active', isActiveOpen);
+      btn.classList.toggle('flashing', id === this.flashingTab && !isActiveOpen);
     }
   }
 
@@ -1535,6 +1595,10 @@ export class ControlPanel {
           cell.classList.add('rl-quest-item-hl');
           cell.dataset.questItemHl = stack.itemId;
         }
+        if (this.tutorialHighlightItems?.has(stack.itemId)) {
+          cell.classList.add('osrs-tut-item-flash');
+          cell.dataset.tutHighlightItem = stack.itemId;
+        }
         cell.title = stack.noted ? `${itemName} (Bank Note)` : itemName;
 
         const img = document.createElement('img');
@@ -2021,11 +2085,14 @@ export class ControlPanel {
 
       const btn = document.createElement('button');
       btn.type = 'button';
+      const isTutFlash = this.tutorialHighlightPrayer === p.id;
       btn.className =
         'osrs-prayer-btn' +
         (isActive && !this.quickPrayerEditMode ? ' active' : '') +
         (!unlocked ? ' locked' : '') +
-        (this.quickPrayerEditMode && isQuick ? ' quick-checked' : '');
+        (this.quickPrayerEditMode && isQuick ? ' quick-checked' : '') +
+        (isTutFlash ? ' osrs-tut-item-flash' : '');
+      if (isTutFlash) btn.dataset.tutHighlightPrayer = p.id;
 
       const img = document.createElement('img');
       img.className = 'osrs-crisp';
@@ -2034,7 +2101,7 @@ export class ControlPanel {
 
       const drainPerMin = Math.round((p.drainEffect * 100) / 60);
       btn.addEventListener('mousemove', (e) => {
-        const lvlLbl = cpL('Lvl', 'Nv', 'Nv');
+        const lvlLbl = cpL('Lvl', 'Nv', 'Niv');
         const drainLbl = cpL('Base drain', 'Dreno base', 'Drenaje base');
         const prayerDesc = localizePrayerDesc(p.description, getLang());
         this.showTooltip(
@@ -2220,11 +2287,14 @@ export class ControlPanel {
 
       const btn = document.createElement('button');
       btn.type = 'button';
+      const isTutSpellFlash = this.tutorialHighlightSpell === sp.id;
       btn.className =
         'osrs-spell-btn' +
         (!canCast ? ' uncastable' : '') +
         (isSelected ? ' selected' : '') +
-        (isAutocast ? ' autocast' : '');
+        (isAutocast ? ' autocast' : '') +
+        (isTutSpellFlash ? ' osrs-tut-item-flash' : '');
+      if (isTutSpellFlash) btn.dataset.tutHighlightSpell = sp.id;
 
       const img = document.createElement('img');
       img.className = 'osrs-crisp';
@@ -3015,98 +3085,232 @@ export class ControlPanel {
       }
     } else if (this.settingsSubTab === 'audio') {
       const audioGrp = document.createElement('div');
-      audioGrp.className = 'osrs-settings-group';
+      audioGrp.className = 'osrs-settings-group osrs-settings-audio-grp';
       audioGrp.innerHTML = `<div class="osrs-settings-title osrs-inline-icon-lbl">${renderHudIcon('audio', 12, 'osrs-hud-svg')}<span>${escapeHtml(t('settings.audio'))}</span></div>`;
 
-      // Authentic 5-pip OSRS Volume Controls (0%, 25%, 50%, 75%, 100%)
-      const mkAudioPips = (
-        label: string,
-        val: number,
-        onSet: (v: number) => void,
-        icon: HudIconName
-      ) => {
+      // Wave 18: Fine-grained 0-100% (1% step) smooth sliders + individual SVG Mute toggles!
+      // Updates DOM values & WebAudio GainNodes IN PLACE during drag (ZERO panel rebuild / focus loss!).
+      const busVisualUpdaters: Array<() => void> = [];
+      const mkAudioSlider = (opts: {
+        busKey: 'master' | 'music' | 'sfx' | 'ambience';
+        label: string;
+        icon: HudIconName;
+        getVol: () => number;
+        setVol: (v: number) => void;
+        getMuted: () => boolean;
+        toggleMute: () => void;
+      }) => {
         const row = document.createElement('div');
-        row.className = 'osrs-pip-row';
+        row.className = 'osrs-audio-bus-row';
+        row.dataset.audioBus = opts.busKey;
+
+        const topLine = document.createElement('div');
+        topLine.className = 'osrs-audio-bus-hdr';
+
         const lbl = document.createElement('span');
-        lbl.className = 'osrs-inline-icon-lbl';
-        lbl.innerHTML = `${renderHudIcon(icon, 12, 'osrs-hud-svg')}<span>${escapeHtml(label)}</span>`;
-        const track = document.createElement('div');
-        track.className = 'osrs-pip-track';
-        const activeIdx = Math.round(Math.max(0, Math.min(1, val)) * 4);
-        for (let step = 0; step <= 4; step++) {
-          const pip = document.createElement('button');
-          pip.type = 'button';
-          const isMutePip = step === 0;
-          const isOn = isMutePip ? activeIdx === 0 : activeIdx >= step;
-          pip.className = `osrs-pip-btn${isMutePip ? ' mute' : ''}${isOn ? ' on' : ''}`;
-          if (isMutePip) {
-            pip.innerHTML = renderHudIcon('volumeMute', 10, 'osrs-hud-svg');
-          }
-          pip.title = `${label}: ${step * 25}%`;
-          pip.addEventListener('click', () => {
-            this.cb.onSfx?.('ui_click');
-            onSet(step * 0.25);
-          });
-          track.appendChild(pip);
-        }
-        row.append(lbl, track);
+        lbl.className = 'osrs-inline-icon-lbl osrs-audio-bus-label';
+        lbl.innerHTML = `${renderHudIcon(opts.icon, 11, 'osrs-hud-svg')}<span>${escapeHtml(opts.label)}</span>`;
+
+        const pctEl = document.createElement('span');
+        pctEl.className = 'osrs-audio-bus-pct';
+        pctEl.dataset.audioPct = opts.busKey;
+
+        topLine.append(lbl, pctEl);
+
+        const ctrlLine = document.createElement('div');
+        ctrlLine.className = 'osrs-audio-bus-ctrl';
+
+        const muteBtn = document.createElement('button');
+        muteBtn.type = 'button';
+        muteBtn.className = 'osrs-stone-btn osrs-audio-mute-btn';
+        muteBtn.dataset.audioMute = opts.busKey;
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '100';
+        slider.step = '1';
+        slider.className = 'osrs-audio-slider';
+        slider.dataset.audioSlider = opts.busKey;
+        slider.setAttribute('aria-label', opts.label);
+
+        const syncRowVisual = () => {
+          const pct = Math.round(Math.max(0, Math.min(1, opts.getVol())) * 100);
+          const effectiveMuted =
+            opts.busKey === 'master'
+              ? this.audioState.muted
+              : this.audioState.muted || opts.getMuted();
+          const ownMuted = opts.getMuted();
+          slider.value = String(pct);
+          slider.style.setProperty('--osrs-fill', `${effectiveMuted ? 0 : pct}%`);
+          row.classList.toggle('muted', effectiveMuted);
+          muteBtn.classList.toggle('muted', ownMuted);
+          muteBtn.innerHTML = renderHudIcon(
+            ownMuted || pct === 0 ? 'volumeMute' : pct < 45 ? 'volumeLow' : 'volumeHigh',
+            12,
+            'osrs-hud-svg'
+          );
+          muteBtn.title = ownMuted
+            ? t('settings.unmuteBus', { bus: opts.label })
+            : t('settings.muteBus', { bus: opts.label });
+          muteBtn.setAttribute('aria-pressed', ownMuted ? 'true' : 'false');
+          pctEl.textContent = effectiveMuted ? '0%' : `${pct}%`;
+        };
+        busVisualUpdaters.push(syncRowVisual);
+        syncRowVisual();
+
+        slider.addEventListener('pointerdown', () => {
+          this.isDraggingAudioSlider = true;
+        });
+        const endDrag = () => {
+          this.isDraggingAudioSlider = false;
+        };
+        slider.addEventListener('pointerup', endDrag);
+        slider.addEventListener('pointercancel', endDrag);
+        slider.addEventListener('change', endDrag);
+        slider.addEventListener('input', () => {
+          const v = Math.max(0, Math.min(1, Number(slider.value) / 100));
+          opts.setVol(v);
+          for (const fn of busVisualUpdaters) fn();
+          syncGlobalMuteBtn();
+        });
+
+        muteBtn.addEventListener('click', () => {
+          this.cb.onSfx?.('ui_click');
+          opts.toggleMute();
+          for (const fn of busVisualUpdaters) fn();
+          syncGlobalMuteBtn();
+        });
+
+        ctrlLine.append(muteBtn, slider);
+        row.append(topLine, ctrlLine);
         return row;
       };
 
       audioGrp.appendChild(
-        mkAudioPips(
-          t('settings.music'),
-          this.audioState.musicVolume,
-          (v) => {
+        mkAudioSlider({
+          busKey: 'master',
+          label: t('settings.masterVolume'),
+          icon: 'volumeHigh',
+          getVol: () => this.audioState.masterVolume ?? this.settings.masterVolume ?? 0.85,
+          setVol: (v) => {
+            this.audioState.masterVolume = v;
+            this.settings.masterVolume = v;
+            if (v > 0 && this.audioState.muted) {
+              this.audioState.muted = false;
+              this.settings.muted = false;
+              this.cb.onAudioMuteToggle(false);
+            }
+            this.cb.onAudioMasterVolumeChange?.(v);
+          },
+          getMuted: () => this.audioState.muted,
+          toggleMute: () => {
+            const next = !this.audioState.muted;
+            this.audioState.muted = next;
+            this.settings.muted = next;
+            this.cb.onAudioMuteToggle(next);
+          },
+        })
+      );
+      audioGrp.appendChild(
+        mkAudioSlider({
+          busKey: 'music',
+          label: t('settings.music'),
+          icon: 'musicNote',
+          getVol: () => this.audioState.musicVolume,
+          setVol: (v) => {
             this.audioState.musicVolume = v;
             this.settings.musicVolume = v;
+            if (v > 0 && this.audioState.musicMuted) {
+              this.audioState.musicMuted = false;
+              this.settings.musicMuted = false;
+              this.cb.onAudioBusMuteToggle?.('music', false);
+            }
             this.cb.onAudioVolumeChange('music', v);
-            this.renderActivePanel();
           },
-          'musicNote'
-        )
+          getMuted: () => Boolean(this.audioState.musicMuted),
+          toggleMute: () => {
+            const next = !this.audioState.musicMuted;
+            this.audioState.musicMuted = next;
+            this.settings.musicMuted = next;
+            this.cb.onAudioBusMuteToggle?.('music', next);
+          },
+        })
       );
       audioGrp.appendChild(
-        mkAudioPips(
-          t('settings.sfx'),
-          this.audioState.sfxVolume,
-          (v) => {
+        mkAudioSlider({
+          busKey: 'sfx',
+          label: t('settings.sfx'),
+          icon: 'audio',
+          getVol: () => this.audioState.sfxVolume,
+          setVol: (v) => {
             this.audioState.sfxVolume = v;
             this.settings.sfxVolume = v;
+            if (v > 0 && this.audioState.sfxMuted) {
+              this.audioState.sfxMuted = false;
+              this.settings.sfxMuted = false;
+              this.cb.onAudioBusMuteToggle?.('sfx', false);
+            }
             this.cb.onAudioVolumeChange('sfx', v);
-            this.renderActivePanel();
           },
-          'volumeHigh'
-        )
+          getMuted: () => Boolean(this.audioState.sfxMuted),
+          toggleMute: () => {
+            const next = !this.audioState.sfxMuted;
+            this.audioState.sfxMuted = next;
+            this.settings.sfxMuted = next;
+            this.cb.onAudioBusMuteToggle?.('sfx', next);
+          },
+        })
       );
       audioGrp.appendChild(
-        mkAudioPips(
-          t('settings.ambience'),
-          this.audioState.ambienceVolume,
-          (v) => {
+        mkAudioSlider({
+          busKey: 'ambience',
+          label: t('settings.ambience'),
+          icon: 'volumeLow',
+          getVol: () => this.audioState.ambienceVolume,
+          setVol: (v) => {
             this.audioState.ambienceVolume = v;
             this.settings.ambienceVolume = v;
+            if (v > 0 && this.audioState.ambienceMuted) {
+              this.audioState.ambienceMuted = false;
+              this.settings.ambienceMuted = false;
+              this.cb.onAudioBusMuteToggle?.('ambience', false);
+            }
             this.cb.onAudioVolumeChange('ambience', v);
-            this.renderActivePanel();
           },
-          'volumeLow'
-        )
+          getMuted: () => Boolean(this.audioState.ambienceMuted),
+          toggleMute: () => {
+            const next = !this.audioState.ambienceMuted;
+            this.audioState.ambienceMuted = next;
+            this.settings.ambienceMuted = next;
+            this.cb.onAudioBusMuteToggle?.('ambience', next);
+          },
+        })
       );
 
-      const muteBtn = mkToggle(
-        t('settings.mute'),
-        this.audioState.muted,
-        () => {
-          const next = !this.audioState.muted;
-          this.audioState.muted = next;
-          this.cb.onAudioMuteToggle(next);
-          emitSettings({ muted: next });
-        },
-        undefined,
-        this.audioState.muted ? 'volumeMute' : 'volumeHigh'
-      );
+      const muteBtn = document.createElement('button');
+      muteBtn.type = 'button';
+      muteBtn.dataset.audioGlobalMute = 'true';
       muteBtn.style.width = '100%';
-      muteBtn.style.marginTop = '8px';
+      muteBtn.style.marginTop = '4px';
+      const syncGlobalMuteBtn = () => {
+        const isMuted = this.audioState.muted;
+        muteBtn.className = `osrs-stone-btn osrs-btn-with-icon${isMuted ? ' active' : ''}`;
+        muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+        const label = t(isMuted ? 'settings.unmute' : 'settings.mute');
+        muteBtn.title = label;
+        muteBtn.innerHTML = `${renderHudIcon(isMuted ? 'volumeMute' : 'volumeHigh', 12, 'osrs-hud-svg')}<span>${escapeHtml(label)}</span>`;
+      };
+      syncGlobalMuteBtn();
+      muteBtn.addEventListener('click', () => {
+        this.cb.onSfx?.('ui_click');
+        const next = !this.audioState.muted;
+        this.audioState.muted = next;
+        this.settings.muted = next;
+        this.cb.onAudioMuteToggle(next);
+        for (const fn of busVisualUpdaters) fn();
+        syncGlobalMuteBtn();
+      });
       audioGrp.appendChild(muteBtn);
       scroll.appendChild(audioGrp);
     } else {

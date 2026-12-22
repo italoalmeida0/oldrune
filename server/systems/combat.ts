@@ -56,6 +56,11 @@ import {
   getWave6SpecSfx,
   isWave6AuthenticSpecWeapon,
 } from './wave6_endgame.js';
+import {
+  computeLostStacksGravestoneFee,
+  createOrMergePlayerGravestone,
+  isSafeDeathArea,
+} from './death.js';
 
 const CARDINAL_DIRS: readonly [number, number][] = [
   [-1, 0],
@@ -964,17 +969,25 @@ export interface KeptOnDeathResult {
   kept: ItemStack[];
   lost: ItemStack[];
   riskValueGp: number;
+  gravestoneFeeGp: number;
+  isSafeArea: boolean;
+  goesToGravestone: boolean;
 }
 
 export function computeItemsKeptOnDeath(
   world: WorldHost,
-  player: ServerPlayer
+  player: ServerPlayer,
+  opts?: { pvpDeath?: boolean }
 ): KeptOnDeathResult {
   const skulled = isPlayerSkulled(world, player);
   const mult = getCachedPrayerMultipliers(player.activePrayers);
   const protectItem = Boolean(mult.protectItem);
-  const keepCount = (skulled ? 0 : 3) + (protectItem ? 1 : 0);
   const wildernessLevel = getWildernessLevel(player.x, player.z, player.plane);
+  const isSafeArea = isSafeDeathArea(player);
+  const isPvp =
+    Boolean(opts?.pvpDeath) ||
+    (opts?.pvpDeath === undefined && wildernessLevel > 0 && skulled);
+  const keepCount = (isPvp && skulled ? 0 : 3) + (protectItem ? 1 : 0);
 
   interface CarriedEntry {
     itemId: string;
@@ -992,7 +1005,7 @@ export function computeItemsKeptOnDeath(
     const unitValue = def?.value ?? 0;
     const untradeable = def ? !def.tradeable : false;
 
-    if (untradeable) {
+    if (isSafeArea || untradeable) {
       untradeables.push({
         itemId: stack.itemId,
         qty: stack.qty,
@@ -1059,6 +1072,9 @@ export function computeItemsKeptOnDeath(
     riskValueGp += (ITEMS_BY_ID[l.itemId]?.value ?? 0) * l.qty;
   }
 
+  const goesToGravestone = !isSafeArea && !isPvp && wildernessLevel === 0;
+  const gravestoneFeeGp = isSafeArea ? 0 : computeLostStacksGravestoneFee(lost);
+
   return {
     skulled,
     protectItem,
@@ -1066,6 +1082,9 @@ export function computeItemsKeptOnDeath(
     kept,
     lost,
     riskValueGp,
+    gravestoneFeeGp,
+    isSafeArea,
+    goesToGravestone,
   };
 }
 
@@ -1099,14 +1118,23 @@ export function startPlayerDeath(
   const deathX = player.x;
   const deathZ = player.z;
   const deathPlane = player.plane;
-  const onTutorial = player.tutorialStep < 25;
+  const safeDeath = isSafeDeathArea(player);
+  const wildyLevel = getWildernessLevel(deathX, deathZ, deathPlane);
 
   // Resolve PvP killer attribution BEFORE clearing PvP state!
   const killerPlayerId =
     explicitKillerPlayerId ?? resolvePvpKillerId(world, player.id);
+  const isWildyPvpDeath = Boolean(
+    killerPlayerId && killerPlayerId !== player.id && wildyLevel > 0
+  );
 
-  // Authentic Keep 3 (or 0 if PK Skulled!) +1 Protect Item; untradeables kept
-  const deathCalc = computeItemsKeptOnDeath(world, player);
+  // Authentic OSRS death rules:
+  // - Safe area (Tutorial / Fight Cave / Duel Arena): keep ALL items!
+  // - Wilderness PvP death: skulled ? 0 : 3 (+1 Protect Item) kept, rest dropped for killer!
+  // - Standard PvM death (everywhere else): 3 (+1 Protect Item) + untradeables kept, rest -> 15:00 Gravestone!
+  const deathCalc = computeItemsKeptOnDeath(world, player, {
+    pvpDeath: isWildyPvpDeath,
+  });
 
   player.dead = true;
   player.currentHp = 0;
@@ -1120,7 +1148,13 @@ export function startPlayerDeath(
   world.broadcastSfx(deathPlane, deathX, deathZ, 'player_death', 16);
   world.addChat(player, 'Oh dear, you are dead!', 'alert');
 
-  if (!onTutorial && !player.ephemeral) {
+  if (safeDeath) {
+    world.addChat(
+      player,
+      'You died in a safe area and kept all of your items.',
+      'game'
+    );
+  } else if (!player.ephemeral) {
     for (let i = 0; i < player.inventory.length; i++) {
       player.inventory[i] = null;
     }
@@ -1133,26 +1167,21 @@ export function startPlayerDeath(
       });
     }
 
-    // PvP drops belong to the winning PKer (visible immediately to killer, public after 100t)!
-    const dropOwnerId = killerPlayerId ?? player.id;
-    const publicTicks = killerPlayerId ? 100 : 200;
-    const despawnTicks = killerPlayerId ? 200 : 300;
-
-    world.addGroundItem('bones', 1, deathPlane, deathX, deathZ, {
-      ownerPlayerId: dropOwnerId,
-      publicTicks,
-      despawnTicks,
-    });
-    for (const d of deathCalc.lost) {
-      world.addGroundItem(d.itemId, d.qty, deathPlane, deathX, deathZ, {
-        ownerPlayerId: dropOwnerId,
-        noted: d.noted,
-        publicTicks,
-        despawnTicks,
+    if (isWildyPvpDeath && killerPlayerId) {
+      // Classic OSRS Wilderness PK Loot drops directly for the winning PKer!
+      world.addGroundItem('bones', 1, deathPlane, deathX, deathZ, {
+        ownerPlayerId: killerPlayerId,
+        publicTicks: 100,
+        despawnTicks: 200,
       });
-    }
-
-    if (killerPlayerId) {
+      for (const d of deathCalc.lost) {
+        world.addGroundItem(d.itemId, d.qty, deathPlane, deathX, deathZ, {
+          ownerPlayerId: killerPlayerId,
+          noted: d.noted,
+          publicTicks: 100,
+          despawnTicks: 200,
+        });
+      }
       const killer = world.getPlayerById(killerPlayerId);
       if (killer) {
         world.addChat(
@@ -1161,6 +1190,16 @@ export function startPlayerDeath(
           'milestone'
         );
       }
+    } else if (deathCalc.lost.length > 0) {
+      // Authentic OSRS PvM Gravestone (15:00 online timer, persisted in SQLite, auto-transfers to Death's Office on expiry!)
+      createOrMergePlayerGravestone(
+        world,
+        player,
+        deathPlane,
+        deathX,
+        deathZ,
+        deathCalc.lost
+      );
     }
   }
 
@@ -2693,6 +2732,9 @@ export function handleCombatMessage(
       kept: calc.kept,
       lost: calc.lost,
       riskValueGp: calc.riskValueGp,
+      gravestoneFeeGp: calc.gravestoneFeeGp,
+      isSafeArea: calc.isSafeArea,
+      goesToGravestone: calc.goesToGravestone,
     });
     return true;
   }

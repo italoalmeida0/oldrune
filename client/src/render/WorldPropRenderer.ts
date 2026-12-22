@@ -38,6 +38,8 @@ import { AssetLoader, ExtractedMeshPart, WorldModelAsset } from './AssetLoader.j
 import { DynamicLightPool } from './SkyAndWater.js';
 import {
   RawMeshBuffers,
+  buffersToGeometry3D,
+  createUnlitMaterial,
   extractRawBuffers,
   getBlobShadowResources,
   getSoftParticleTexture,
@@ -586,7 +588,119 @@ function isExteriorVisibleProp(modelId: string): boolean {
   );
 }
 
+function isDeathsDomainPortal(obj: WorldObjectDef): boolean {
+  return (
+    obj.modelId === 'deaths_domain_portal' ||
+    obj.questTag === 'deaths_domain_portal' ||
+    obj.resourceType === 'deaths_domain_portal' ||
+    /death'?s\s*domain/i.test(obj.name)
+  );
+}
+
+function buildDeathsDomainPortalVeilGeometry(): Geometry3D {
+  // Single merged dark abyssal obsidian-violet portal rift + eerie glowing pale-cyan rim & hollow ground threshold ring (1 DC!)
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  let vBase = 0;
+
+  const coreRgb: [number, number, number] = [0.02, 0.02, 0.06];
+  const midRgb: [number, number, number] = [0.06, 0.16, 0.24];
+  const rimRgb: [number, number, number] = [0.24, 0.88, 0.96];
+  hexToLinearTuple('#070712', coreRgb);
+  hexToLinearTuple('#102A3C', midRgb);
+  hexToLinearTuple('#48E6FA', rimRgb);
+
+  // Arched portal rift nestled snugly inside stone_ruin_arch (radiusX = 0.64m, radiusY = 1.06m, centerY = 1.16m)
+  const segs = 20;
+  const cx = 0;
+  const cy = 1.16;
+  const rx = 0.64;
+  const ry = 1.06;
+
+  // Deep dark underworld center vertex
+  pos.push(cx, cy, 0);
+  norm.push(0, 0, 1);
+  uv.push(0.5, 0.5);
+  col.push(coreRgb[0], coreRgb[1], coreRgb[2], 0.95);
+  const centerIdx = vBase++;
+
+  // Mid swirling dark indigo-teal ring
+  const midStart = vBase;
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    pos.push(cx + ca * rx * 0.68, cy + sa * ry * 0.68, Math.sin(a * 3) * 0.035);
+    norm.push(0, 0, 1);
+    uv.push(0.5 + ca * 0.34, 0.5 + sa * 0.34);
+    col.push(midRgb[0], midRgb[1], midRgb[2], 0.88);
+    vBase++;
+  }
+
+  // Crisp glowing spectral cyan edge
+  const outStart = vBase;
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    pos.push(cx + ca * rx, cy + sa * ry, 0);
+    norm.push(0, 0, 1);
+    uv.push(0.5 + ca * 0.5, 0.5 + sa * 0.5);
+    col.push(rimRgb[0], rimRgb[1], rimRgb[2], 0.52);
+    vBase++;
+  }
+
+  for (let i = 0; i < segs; i++) {
+    idx.push(centerIdx, midStart + i, midStart + i + 1);
+    idx.push(midStart + i, outStart + i, outStart + i + 1);
+    idx.push(midStart + i, outStart + i + 1, midStart + i + 1);
+  }
+
+  // Sleek hollow dark-cyan spectral threshold ring on ground (zero opaque solid disc!)
+  const ringSegs = 20;
+  for (let i = 0; i < ringSegs; i++) {
+    const a0 = (i / ringSegs) * Math.PI * 2;
+    const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0);
+    const c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const b0 = vBase;
+    pos.push(
+      c0 * 0.66, 0.055, s0 * 0.56,
+      c1 * 0.66, 0.055, s1 * 0.56,
+      c1 * 0.84, 0.055, s1 * 0.72,
+      c0 * 0.84, 0.055, s0 * 0.72
+    );
+    for (let k = 0; k < 4; k++) {
+      norm.push(0, 1, 0);
+      uv.push(0.5, 0.5);
+    }
+    col.push(
+      rimRgb[0], rimRgb[1], rimRgb[2], 0.58,
+      rimRgb[0], rimRgb[1], rimRgb[2], 0.58,
+      midRgb[0], midRgb[1], midRgb[2], 0.06,
+      midRgb[0], midRgb[1], midRgb[2], 0.06
+    );
+    idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2);
+    vBase += 4;
+  }
+
+  return buffersToGeometry3D(
+    {
+      positions: new Float32Array(pos),
+      normals: new Float32Array(norm),
+      uvs: new Float32Array(uv),
+      colors: new Float32Array(col),
+      indices: new Uint16Array(idx),
+    },
+    { quantizeNormals: false }
+  );
+}
+
 function resolveVisualModelId(obj: WorldObjectDef, worldMap: WorldMapData): string {
+  if (isDeathsDomainPortal(obj) && obj.modelId === 'deaths_domain_portal') return 'stone_ruin_arch';
   if (obj.category === 'flour_bin') return 'flour_bin';
   if (obj.category === 'hopper') return 'grain_hopper';
   if (obj.category === 'coffin') return 'coffin';
@@ -766,7 +880,19 @@ export class WorldPropRenderer {
   private readonly multiStoryWalledBuildingIds = new Set<number>();
   private hiddenRoofBuildingIds: ReadonlySet<number> = new Set<number>();
   private occludedBuildingIds: ReadonlySet<number> = new Set<number>();
+  private focusBuildingIds: ReadonlySet<number> = new Set<number>();
   private lastHiddenRoofRev = -1;
+  private readonly deathsDomainPortals: Array<{
+    node: Container3D;
+    veil: Mesh3D;
+    mat: BaseMaterial3D;
+    x: number;
+    z: number;
+    plane: Plane;
+    attached: boolean;
+    phase: number;
+  }> = [];
+  private deathsDomainPortalGeo: Geometry3D | null = null;
   private shadowsEnabled = true;
   private isWebGpu = false;
   private unsubAssets: (() => void) | null = null;
@@ -1226,6 +1352,67 @@ export class WorldPropRenderer {
           });
         }
       } else {
+        if (isDeathsDomainPortal(obj)) {
+          // Dark ethereal Death's Domain threshold VFX: cyan spectral wisps + dynamic light + swirling portal veil!
+          this.staticEmberSources.push({
+            x: cx,
+            y: y + 1.15,
+            z: cz,
+            plane: obj.plane,
+            rate: 12,
+            color: 0x62f4ff,
+            accum: (obj.id * 0.61) % 1,
+          });
+          if (this.lightPool) {
+            this.lightPool.addStaticEmitter({
+              x: cx,
+              y: y + 1.55,
+              z: cz,
+              plane: obj.plane,
+              color: 0x3ce0f0,
+              intensity: 5.4,
+              distance: 14,
+              phase: (obj.id * 1.618) % 6.28,
+            });
+          }
+          if (!this.deathsDomainPortalGeo) {
+            this.deathsDomainPortalGeo = buildDeathsDomainPortalVeilGeometry();
+          }
+          const portalMat = createUnlitMaterial({
+            label: `HDOS_DeathsDomainPortal_${obj.id}`,
+            baseColor: 0xffffff,
+            vertexColors: true,
+            doubleSided: true,
+            alphaMode: 'blend',
+            alpha: 0.9,
+            fog: true,
+          });
+          portalMat.state.depthMask = false;
+          const portalNode = new Container3D({
+            label: `DeathsDomainPortalVfx_${obj.id}`,
+            position: { x: cx, y, z: cz },
+            visible: false,
+          });
+          portalNode.rotation.y = rotY;
+          const veil = new Mesh3D({
+            label: `DeathsDomainVeil_${obj.id}`,
+            geometry: this.deathsDomainPortalGeo,
+            material: portalMat,
+            castShadow: false,
+            receiveShadow: false,
+            parent: portalNode,
+          });
+          this.deathsDomainPortals.push({
+            node: portalNode,
+            veil,
+            mat: portalMat,
+            x: cx,
+            z: cz,
+            plane: obj.plane,
+            attached: false,
+            phase: (obj.id * 1.13) % (Math.PI * 2),
+          });
+        }
         if (baseModelId === 'castle_fountain') {
           // Animated sparkling water jet spray rising continuously from every stone fountain!
           this.staticEmberSources.push({
@@ -1726,11 +1913,12 @@ export class WorldPropRenderer {
           // camera sightline roof fade, L-shaped nooks) OR for nearby open-veranda buildings (<= 28m, e.g. Tutorial b4/b6),
           // while keeping closed/unseen interiors (like Lumbridge Castle outdoors) culled for locked 60 FPS!
           const bId = slot.obj.buildingId;
-          // Match ArchitectureRenderer upper-floor slicing 1:1: hide upper-floor props whenever inside bId or sightline-occluded!
+          const isFocused = bId > 0 && this.focusBuildingIds.has(bId);
+          // Match ArchitectureRenderer upper-floor slicing 1:1: hide upper-floor props whenever inside bId, focused, or sightline-occluded!
           if (
             bId > 0 &&
             slot.obj.plane > this.activePlane &&
-            (!this.hideRoofs || bId === this.activeBuildingId || this.occludedBuildingIds.has(bId))
+            (!this.hideRoofs || bId === this.activeBuildingId || isFocused || this.occludedBuildingIds.has(bId))
           ) {
             continue;
           }
@@ -1742,6 +1930,7 @@ export class WorldPropRenderer {
             bId > 0 &&
             (this.hideRoofs ||
               bId === this.activeBuildingId ||
+              isFocused ||
               sightlineRevealAllowed ||
               (dSq <= PROP_OPEN_INTERIOR_RADIUS_SQ && this.openVerandaBuildingIds.has(bId)));
 
@@ -2315,6 +2504,38 @@ export class WorldPropRenderer {
     this.windowDirty = true;
   }
 
+  /**
+   * Wave 18 Smart Auto-Roof Hiding: keeps active-plane interior furnishings visible
+   * and slices upper-floor props cleanly whenever a building is focused for dialogue/tutorial/quest.
+   */
+  public setFocusBuildingIds(ids: ReadonlySet<number>): void {
+    if (ids.size === this.focusBuildingIds.size) {
+      let same = true;
+      for (const id of ids) {
+        if (!this.focusBuildingIds.has(id)) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    const next = new Set<number>();
+    for (const id of ids) {
+      if (id > 0) next.add(id);
+    }
+    this.focusBuildingIds = next;
+    for (let i = 0; i < this.allProps.length; i++) {
+      const slot = this.allProps[i];
+      const bId = slot.obj.buildingId;
+      if (bId <= 0) continue;
+      const revealThis =
+        (this.activeBuildingId !== 0 && bId === this.activeBuildingId) || this.focusBuildingIds.has(bId);
+      const vis = slot.obj.plane <= this.activePlane || (this.hideRoofs && !revealThis);
+      if (slot.visible !== vis) slot.visible = vis;
+    }
+    this.windowDirty = true;
+  }
+
   public updateVisibility(activePlane: Plane, activeBuildingId: number, hideRoofs = false): void {
     if (
       this.activePlane === activePlane &&
@@ -2336,9 +2557,10 @@ export class WorldPropRenderer {
       let vis: boolean;
       if (bId > 0) {
         // When Hide Roofs is ON and player is outside bId, ArchitectureRenderer exposes bId's upper floors (F1/F2)
-        // so keep upper-floor furnishings visible too (still sliced to p <= activePlane when inside bId or sightline-occluded!).
-        const isInsideThis = activeBuildingId !== 0 && bId === activeBuildingId;
-        vis = p <= activePlane || (hideRoofs && !isInsideThis);
+        // so keep upper-floor furnishings visible too (still sliced to p <= activePlane when inside bId, focused, or sightline-occluded!).
+        const isInsideOrFocused =
+          (activeBuildingId !== 0 && bId === activeBuildingId) || this.focusBuildingIds.has(bId);
+        vis = p <= activePlane || (hideRoofs && !isInsideOrFocused);
       } else {
         vis = p <= activePlane || slot.baseModelId === 'windmill_sails' || slot.obj.category === 'agility';
       }
@@ -2472,6 +2694,38 @@ export class WorldPropRenderer {
       r.node.rotation.y = elapsedSec * 0.65 + r.basePhase;
       const pulse = 0.92 + Math.sin(elapsedSec * 2.8 + r.basePhase) * 0.12;
       r.node.scale.set(pulse, 1, pulse);
+    }
+
+    // 3b. Dark ethereal shimmering vortex veil for Death's Domain portals (<= 42m & frustum -> 0 DC elsewhere!)
+    for (let i = 0; i < this.deathsDomainPortals.length; i++) {
+      const p = this.deathsDomainPortals[i];
+      let show = p.plane <= this.activePlane;
+      if (show && hasFocus) {
+        const dx = p.x - focusX;
+        const dz = p.z - focusZ;
+        const dSq = dx * dx + dz * dz;
+        show =
+          dSq <= 42 * 42 &&
+          (!useFrustum ||
+            dSq <= PROP_FOCUS_KEEP_RADIUS_SQ ||
+            isSphereInFrustum2D(frustum, p.x, p.z, 3.5, PROP_FRUSTUM_SMALL_BACK_PAD));
+      }
+      if (!show) {
+        if (p.attached) {
+          p.node.removeFromParent();
+          p.attached = false;
+        }
+        p.node.visible = false;
+        continue;
+      }
+      if (!p.attached) {
+        this.group.addChild(p.node);
+        p.attached = true;
+      }
+      p.node.visible = true;
+      const pulse = 0.96 + Math.sin(elapsedSec * 2.6 + p.phase) * 0.05;
+      p.veil.scale.set(pulse, 0.98 + Math.cos(elapsedSec * 2.1 + p.phase) * 0.03, 1);
+      p.mat.alpha = 0.76 + Math.sin(elapsedSec * 3.2 + p.phase) * 0.12;
     }
 
     // 4. Flicker dynamic Firemaking campfires + spawn GPU ParticleSystem3D embers around active fires!
@@ -2628,6 +2882,13 @@ export class WorldPropRenderer {
       this.rippleNodes[i].node.destroy({ children: true });
     }
     this.rippleNodes.length = 0;
+    for (let i = 0; i < this.deathsDomainPortals.length; i++) {
+      this.deathsDomainPortals[i].node.destroy({ children: true });
+      this.deathsDomainPortals[i].mat.destroy();
+    }
+    this.deathsDomainPortals.length = 0;
+    this.deathsDomainPortalGeo?.destroy(true);
+    this.deathsDomainPortalGeo = null;
     this.treeShadowBatch?.destroy();
     this.treeShadowBatch = null;
     this.rebuildCellQueue.length = 0;

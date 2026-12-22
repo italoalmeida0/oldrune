@@ -35,6 +35,14 @@ import {
   tickPlayerCombat,
 } from './combat.js';
 import {
+  handleDeathMessage,
+  isDeathsDomainPortalObject,
+  loadPlayerDeathState,
+  openDeathOfficeModal,
+  savePlayerDeathState,
+  tickPlayerGravestone,
+} from './death.js';
+import {
   clearPlayerNpcState,
   handleDialogueMessage,
   handleNpcKilled,
@@ -165,6 +173,14 @@ const TRADE_BLOCKED_MSG_TYPES = new Set<string>([
   'climb_choice',
   'skip_tutorial',
   'tutorial_veteran_skip',
+  'gravestone_interact',
+  'gravestone_take',
+  'gravestone_take_all',
+  'death_office_open_req',
+  'death_office_take',
+  'death_office_take_all',
+  'death_office_summon_gravestone',
+  'death_coffer_deposit',
 ]);
 
 /**
@@ -332,10 +348,12 @@ export function createGameplaySystems(): GameplaySystems {
       if (player.hpRegenTick <= 0) player.hpRegenTick = world.tick + phase100;
       if (player.statRestoreTick <= 0) player.statRestoreTick = world.tick + phase50;
       registerOnlineAccount(world, player);
+      loadPlayerDeathState(world, player);
       world.sendTutorialState(player);
     },
 
     onPlayerLeave(world: WorldHost, player: ServerPlayer): void {
+      savePlayerDeathState(world, player);
       unregisterOnlineAccount(world, player);
       clearPlayerCombatState(player.id);
       clearPlayerWave6Runtime(player.id);
@@ -431,6 +449,7 @@ export function createGameplaySystems(): GameplaySystems {
 
       // Specialized gameplay subsystems
       if (handleTutorialMessage(world, player, msg)) return true;
+      if (handleDeathMessage(world, player, msg)) return true;
       if (handleExpansionMessage(world, player, msg)) return true;
       if (handleDialogueMessage(world, player, msg)) return true;
       if (handlePrayerMessage(world, player, msg)) return true;
@@ -543,6 +562,10 @@ export function createGameplaySystems(): GameplaySystems {
         }
         if (obj.category === 'ge_booth' || obj.category === 'ge_pillar') {
           openGrandExchange(world, player);
+          return;
+        }
+        if (isDeathsDomainPortalObject(obj)) {
+          openDeathOfficeModal(world, player);
           return;
         }
         if (
@@ -844,6 +867,10 @@ export function createGameplaySystems(): GameplaySystems {
           openBank(world, player);
           return;
         }
+        if (action === 'Reclaim' && npc.typeId === 'death_reaper') {
+          openDeathOfficeModal(world, player);
+          return;
+        }
         if (action === 'Exchange' && npc.archetype.isGeClerk) {
           openGrandExchange(world, player);
           return;
@@ -943,6 +970,7 @@ export function createGameplaySystems(): GameplaySystems {
     tickPlayerCombatAndSkilling(world: WorldHost, player: ServerPlayer): void {
       tickHomeTeleport(world, player);
       tickPlayerCombat(world, player, handleNpcKilled);
+      tickPlayerGravestone(world, player);
       tickSkilling(world, player);
       tickQuestProximityTriggers(world, player);
     },
@@ -1001,6 +1029,7 @@ export function createGameplaySystems(): GameplaySystems {
 export * from './prayer.js';
 export * from './magic.js';
 export * from './combat.js';
+export * from './death.js';
 export * from './npcAI.js';
 export * from './banking.js';
 export * from './trading.js';

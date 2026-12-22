@@ -28,6 +28,8 @@ export const LUMBRIDGE_ANCHORS = {
   castleBankBooth: { x: 439, z: 818, plane: 2 as Plane },
   lumbridgeChurchAltar: { x: 477, z: 830, plane: 0 as Plane },
   restlessGhostCoffin: { x: 474, z: 847, plane: 0 as Plane },
+  deathsDomainPortal: { x: 467, z: 836, plane: 0 as Plane },
+  deathNpc: { x: 468, z: 838, plane: 0 as Plane },
   shearedRamPub: { x: 445, z: 798, plane: 0 as Plane },
   generalStore: { x: 448, z: 785, plane: 0 as Plane },
   bobsAxes: { x: 456, z: 840, plane: 0 as Plane },
@@ -245,6 +247,7 @@ const LUMBRIDGE_NPC_SPAWNS: readonly NpcSpawnDef[] = [
 
   // Lumbridge Church & Iron-Fenced Graveyard
   lsp('father_aereck', 474, 830, 0, 64),
+  lsp('death_reaper', 468, 838, 0, 64), // Death (Grim Reaper) standing beside Death's Domain at Lumbridge Church Graveyard!
   lsp('count_check', 468, 844, 0, 192),
   lsp('restless_ghost', 474, 846, 0, 0),
   lsp('zombie', 469, 850, 0),
@@ -973,6 +976,28 @@ export const lumbridgeRegion: RegionModule = {
       solid: true,
       blocksProjectiles: true,
     });
+
+    // Death's Domain Archway Portal & Grim Reaper Alcove right beside Lumbridge Church Graveyard (open SW church courtyard: 466..469, 836..838)
+    wb.fillRect(0, 466, 836, 469, 838, TileUnderlay.DARK_GRASS, TileOverlay.NONE, true);
+    wb.fillRect(0, 467, 836, 468, 837, TileUnderlay.DARK_GRASS, TileOverlay.CASTLE_FLAGSTONE, true);
+    wb.addProp({
+      modelId: 'stone_ruin_arch',
+      category: 'portal',
+      name: "Death's Domain",
+      examine: "An eerie threshold leading to Death's Office where expired gravestone items are kept safe.",
+      x: 467,
+      z: 836,
+      width: 2,
+      depth: 1,
+      rotation: 0,
+      solid: true,
+      blocksProjectiles: false,
+      actions: ['Enter', 'Reclaim', 'Examine'],
+      questTag: 'deaths_domain_portal',
+      resourceType: 'deaths_domain_portal',
+    });
+    wb.reserveTile(0, 467, 837, 2);
+    wb.reserveTile(0, 468, 838, 1);
 
     // Iron-Fenced Lumbridge Graveyard (`464..482, 840..854`) + Restless Ghost Crypt Shed!
     wb.fillRect(0, 464, 840, 482, 854, TileUnderlay.DARK_GRASS, TileOverlay.NONE, true);
@@ -2062,6 +2087,7 @@ export const lumbridgeRegion: RegionModule = {
       [472, 736, 496, 772], // East River Cow Pasture
       [455, 739, 467, 750], // Stone Chicken Coop
       [464, 840, 482, 854], // Lumbridge Graveyard
+      [465, 835, 470, 839], // Death's Domain & Grim Reaper Alcove beside Lumbridge Church Graveyard
       [432, 804, 460, 836], // Lumbridge Castle Courtyard
     ];
     for (const [rx1, rz1, rx2, rz2] of openPastureRects) {

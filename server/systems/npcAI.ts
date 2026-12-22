@@ -53,6 +53,7 @@ import { rollBonusClueAndTalismanDrops } from './clues.js';
 import { openTanningInterface } from './skilling.js';
 import { openBank } from './banking.js';
 import { openGrandExchange } from './grandExchange.js';
+import { buildDeathNpcDialogue } from './death.js';
 import { openShop, resolveShopIdForNpc } from './shops.js';
 import { getTollGateWall } from './perfCache.js';
 import { isNearNpc } from './security.js';
@@ -1445,6 +1446,13 @@ export function openNpcDialogue(
   const tutStep = buildTutorialNpcDialogue(world, player, npc);
   if (tutStep) {
     world.sendDialogue(player, tutStep);
+    return;
+  }
+
+  // 1b. Death (Grim Reaper at Lumbridge Church Graveyard)
+  const deathStep = buildDeathNpcDialogue(world, player, npc);
+  if (deathStep) {
+    world.sendDialogue(player, deathStep);
     return;
   }
 

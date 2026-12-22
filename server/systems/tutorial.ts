@@ -265,10 +265,17 @@ export function isOnTutorialIsland(player: ServerPlayer): boolean {
   return player.tutorialStep < 25;
 }
 
+function hasInvItem(player: ServerPlayer, itemId: string): boolean {
+  for (const s of player.inventory) {
+    if (s && s.itemId === itemId && s.qty > 0) return true;
+  }
+  return false;
+}
+
 /**
- * Computes the dynamic Tutorial Island hint arrow / flashing tab state,
- * refining getTutorialHintArrow(step) with player.tutorialFlags so the arrow
- * always tracks the exact next sub-objective.
+ * Computes the dynamic Tutorial Island hint arrow / flashing tab / item highlight / auto-roof focus state,
+ * refining getTutorialHintArrow(step) with player.tutorialFlags & live inventory/equipment so the arrow,
+ * flashing inventory items, flashing spells/prayers, and building roof focus always track the exact next sub-objective.
  */
 export function getPlayerHintArrow(player: ServerPlayer): HintArrowState {
   const step = player.tutorialStep;
@@ -277,72 +284,96 @@ export function getPlayerHintArrow(player: ServerPlayer): HintArrowState {
 
   if (step >= 25 || step === 0) return base;
 
+  // Strip static defaults from base so each dynamic sub-step sets ONLY the exact active highlights/tabs/focus!
+  const cleanBase: HintArrowState = {
+    ...base,
+    tab: undefined,
+    npcTypeId: undefined,
+    highlightItems: undefined,
+    highlightSpell: undefined,
+    highlightPrayer: undefined,
+    focusNpcTypeId: undefined,
+    focusX: undefined,
+    focusZ: undefined,
+  };
+
   switch (step) {
     case 1:
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'gielinor_guide',
         ...TUTORIAL_ANCHORS.guide,
+        focusNpcTypeId: 'gielinor_guide',
+        focusX: TUTORIAL_ANCHORS.guide.x,
+        focusZ: TUTORIAL_ANCHORS.guide.z,
       };
 
     case 2:
       if (!f.settingsOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'settings',
           ...TUTORIAL_ANCHORS.guideDoor,
+          focusNpcTypeId: 'gielinor_guide',
+          focusX: TUTORIAL_ANCHORS.guide.x,
+          focusZ: TUTORIAL_ANCHORS.guide.z,
           instruction: 'Click the flashing Settings wrench icon in your interface.',
         };
       }
       if (!f.guideConfirmedSettings) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'gielinor_guide',
           ...TUTORIAL_ANCHORS.guide,
-          tab: undefined,
+          focusNpcTypeId: 'gielinor_guide',
+          focusX: TUTORIAL_ANCHORS.guide.x,
+          focusZ: TUTORIAL_ANCHORS.guide.z,
           instruction: 'Talk to the Gielinor Guide again to continue.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'tile',
         ...TUTORIAL_ANCHORS.guideDoor,
-        tab: undefined,
+        focusX: TUTORIAL_ANCHORS.guide.x,
+        focusZ: TUTORIAL_ANCHORS.guide.z,
         instruction: 'Open and walk through the east door to leave the house.',
       };
 
     case 3:
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'survival_expert',
         ...TUTORIAL_ANCHORS.survivalExpert,
       };
 
     case 4:
-      if (!f.treeChopped) {
+      if (!f.treeChopped || !hasInvItem(player, 'logs')) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'object',
           ...TUTORIAL_ANCHORS.tree,
+          highlightItems: ['bronze_axe'],
           instruction: 'Chop down a Tree to collect Logs.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'tab',
         tab: 'inventory',
         ...TUTORIAL_ANCHORS.tree,
+        highlightItems: ['tinderbox', 'logs'],
         instruction: 'Use your Tinderbox on your Logs to light a fire.',
       };
 
     case 5:
       if (!f.skillsOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'skills',
           ...TUTORIAL_ANCHORS.survivalExpert,
@@ -350,122 +381,154 @@ export function getPlayerHintArrow(player: ServerPlayer): HintArrowState {
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'survival_expert',
         ...TUTORIAL_ANCHORS.survivalExpert,
-        tab: undefined,
         instruction: 'Talk to the Survival Expert again for a Small Fishing Net.',
       };
 
     case 6:
-      if (!f.fishCaught) {
+      if (!f.fishCaught || !hasInvItem(player, 'raw_shrimps')) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'object',
           ...TUTORIAL_ANCHORS.fishingSpot,
+          highlightItems: ['small_fishing_net'],
           instruction: 'Click the Net Fishing Spot to catch Raw Shrimps.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'tab',
         tab: 'inventory',
-        ...TUTORIAL_ANCHORS.fishingSpot,
+        x: 731,
+        z: 980,
+        plane: 0,
+        highlightItems: ['raw_shrimps'],
         instruction: 'Use your Raw Shrimps on a fire to cook them.',
       };
 
     case 7:
       return {
-        ...base,
+        ...cleanBase,
         type: 'tile',
         ...TUTORIAL_ANCHORS.survivalGate,
+        focusNpcTypeId: 'master_chef',
+        focusX: TUTORIAL_ANCHORS.chef.x,
+        focusZ: TUTORIAL_ANCHORS.chef.z,
         instruction: "Open the wooden gate west of the glade and enter the Master Chef's kitchen.",
       };
 
     case 8:
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'master_chef',
         ...TUTORIAL_ANCHORS.chef,
+        focusNpcTypeId: 'master_chef',
+        focusX: TUTORIAL_ANCHORS.chef.x,
+        focusZ: TUTORIAL_ANCHORS.chef.z,
       };
 
     case 9:
-      if (!f.doughMade) {
+      if (!f.doughMade || !hasInvItem(player, 'bread_dough')) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'inventory',
           ...TUTORIAL_ANCHORS.chefRange,
+          highlightItems: ['pot_of_flour', 'bucket_of_water'],
+          focusNpcTypeId: 'master_chef',
+          focusX: TUTORIAL_ANCHORS.chef.x,
+          focusZ: TUTORIAL_ANCHORS.chef.z,
           instruction: 'Use the Pot of Flour on the Bucket of Water to make Bread Dough.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'object',
         ...TUTORIAL_ANCHORS.chefRange,
-        tab: undefined,
+        highlightItems: ['bread_dough'],
+        focusNpcTypeId: 'master_chef',
+        focusX: TUTORIAL_ANCHORS.chef.x,
+        focusZ: TUTORIAL_ANCHORS.chef.z,
         instruction: 'Use your Bread Dough on the Cooking Range to bake Bread.',
       };
 
     case 10:
       if (!f.runOrEmoteDone) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'emotes',
           ...TUTORIAL_ANCHORS.chefSouthDoor,
+          focusNpcTypeId: 'master_chef',
+          focusX: TUTORIAL_ANCHORS.chef.x,
+          focusZ: TUTORIAL_ANCHORS.chef.z,
           instruction: 'Toggle Run ON (or open the Emotes tab and perform an emote).',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'tile',
         ...TUTORIAL_ANCHORS.chefSouthDoor,
-        tab: undefined,
+        focusNpcTypeId: 'quest_guide',
+        focusX: TUTORIAL_ANCHORS.questGuide.x,
+        focusZ: TUTORIAL_ANCHORS.questGuide.z,
         instruction: "Exit through the west kitchen door and follow the north trail to the Quest Guide's house.",
       };
 
     case 11:
       if (!f.questGuideTalked1) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'quest_guide',
           ...TUTORIAL_ANCHORS.questGuide,
+          focusNpcTypeId: 'quest_guide',
+          focusX: TUTORIAL_ANCHORS.questGuide.x,
+          focusZ: TUTORIAL_ANCHORS.questGuide.z,
           instruction: 'Talk to the Quest Guide.',
         };
       }
       if (!f.questsOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'quests',
           ...TUTORIAL_ANCHORS.questGuide,
+          focusNpcTypeId: 'quest_guide',
+          focusX: TUTORIAL_ANCHORS.questGuide.x,
+          focusZ: TUTORIAL_ANCHORS.questGuide.z,
           instruction: 'Click the flashing Quests tab to open your Quest Journal.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'quest_guide',
         ...TUTORIAL_ANCHORS.questGuide,
-        tab: undefined,
+        focusNpcTypeId: 'quest_guide',
+        focusX: TUTORIAL_ANCHORS.questGuide.x,
+        focusZ: TUTORIAL_ANCHORS.questGuide.z,
         instruction: 'Speak to the Quest Guide again to unlock the cavern ladder.',
       };
 
     case 12:
       return {
-        ...base,
+        ...cleanBase,
         type: 'object',
         ...TUTORIAL_ANCHORS.cavernLadderDown,
+        focusNpcTypeId: 'quest_guide',
+        focusX: TUTORIAL_ANCHORS.questGuide.x,
+        focusZ: TUTORIAL_ANCHORS.questGuide.z,
       };
 
     case 13:
       if (!f.miningTalked1) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'mining_instructor',
           ...TUTORIAL_ANCHORS.miningInstructor,
@@ -474,25 +537,23 @@ export function getPlayerHintArrow(player: ServerPlayer): HintArrowState {
       }
       if (!f.tinProspected) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'object',
           ...TUTORIAL_ANCHORS.tinRock,
-          npcTypeId: undefined,
           instruction: 'Right-click Prospect on a Tin rock.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'object',
         ...TUTORIAL_ANCHORS.copperRock,
-        npcTypeId: undefined,
         instruction: 'Right-click Prospect on a Copper rock.',
       };
 
     case 14:
       if (!f.miningTalked2) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'mining_instructor',
           ...TUTORIAL_ANCHORS.miningInstructor,
@@ -501,32 +562,33 @@ export function getPlayerHintArrow(player: ServerPlayer): HintArrowState {
       }
       if (!f.tinMined) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'object',
           ...TUTORIAL_ANCHORS.tinRock,
-          npcTypeId: undefined,
+          highlightItems: ['bronze_pickaxe'],
           instruction: 'Mine 1 Tin Ore from the Tin rocks.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'object',
         ...TUTORIAL_ANCHORS.copperRock,
-        npcTypeId: undefined,
+        highlightItems: ['bronze_pickaxe'],
         instruction: 'Mine 1 Copper Ore from the Copper rocks.',
       };
 
     case 15:
       if (!f.bronzeSmelted) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'object',
           ...TUTORIAL_ANCHORS.furnace,
+          highlightItems: ['tin_ore', 'copper_ore'],
           instruction: 'Smelt your Tin and Copper ores into a Bronze Bar at the Furnace.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'mining_instructor',
         ...TUTORIAL_ANCHORS.miningInstructor,
@@ -535,15 +597,16 @@ export function getPlayerHintArrow(player: ServerPlayer): HintArrowState {
 
     case 16:
       return {
-        ...base,
+        ...cleanBase,
         type: 'object',
         ...TUTORIAL_ANCHORS.anvil,
+        highlightItems: ['bronze_bar', 'hammer'],
       };
 
     case 17:
       if (!f.combatTalked1) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'combat_instructor',
           ...TUTORIAL_ANCHORS.combatInstructor,
@@ -552,211 +615,254 @@ export function getPlayerHintArrow(player: ServerPlayer): HintArrowState {
       }
       if (!f.equipmentOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'equipment',
           ...TUTORIAL_ANCHORS.combatInstructor,
-          npcTypeId: undefined,
           instruction: 'Click the flashing Worn Equipment tab.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'tab',
         tab: 'inventory',
         ...TUTORIAL_ANCHORS.combatInstructor,
-        npcTypeId: undefined,
+        highlightItems: ['bronze_dagger'],
         instruction: 'Equip your Bronze Dagger from your Inventory.',
       };
 
-    case 18:
+    case 18: {
       if (!f.combatTalked2) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'combat_instructor',
           ...TUTORIAL_ANCHORS.combatInstructor,
-          tab: undefined,
           instruction: 'Talk to the Combat Instructor for a Bronze Sword and Wooden Shield.',
         };
       }
-      if (
-        player.equipment.weapon?.itemId !== 'bronze_sword' ||
-        player.equipment.shield?.itemId !== 'wooden_shield'
-      ) {
+      const missingMelee: string[] = [];
+      if (player.equipment.weapon?.itemId !== 'bronze_sword') missingMelee.push('bronze_sword');
+      if (player.equipment.shield?.itemId !== 'wooden_shield') missingMelee.push('wooden_shield');
+      if (missingMelee.length > 0) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'inventory',
           ...TUTORIAL_ANCHORS.combatInstructor,
+          highlightItems: missingMelee,
           instruction: 'Wield your Bronze Sword and Wooden Shield.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'tab',
         tab: 'combat',
         ...TUTORIAL_ANCHORS.combatInstructor,
         instruction: 'Click the flashing Combat Options tab to inspect attack styles.',
       };
+    }
 
-    case 19:
+    case 19: {
       if (!f.meleeRatKilled) {
+        const missingMelee: string[] = [];
+        if (player.equipment.weapon?.itemId !== 'bronze_sword') missingMelee.push('bronze_sword');
+        if (player.equipment.shield?.itemId !== 'wooden_shield') missingMelee.push('wooden_shield');
         return {
-          ...base,
+          ...cleanBase,
           type: 'tile',
           ...TUTORIAL_ANCHORS.ratGate,
+          highlightItems: missingMelee.length > 0 ? missingMelee : undefined,
           instruction: 'Open the Rat Cage gate and slay a Giant Rat with Melee.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'combat_instructor',
         ...TUTORIAL_ANCHORS.combatInstructor,
         instruction: 'Return to the Combat Instructor for your Shortbow and Bronze Arrows.',
       };
+    }
 
-    case 20:
+    case 20: {
       if (!f.rangedRatKilled) {
+        const missingRanged: string[] = [];
+        if (player.equipment.weapon?.itemId !== 'shortbow') missingRanged.push('shortbow');
+        if (player.equipment.ammo?.itemId !== 'bronze_arrow') missingRanged.push('bronze_arrow');
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'giant_rat',
           x: TUTORIAL_ANCHORS.ratGate.x,
           z: TUTORIAL_ANCHORS.ratGate.z + 3,
           plane: TUTORIAL_ANCHORS.ratGate.plane,
+          highlightItems: missingRanged.length > 0 ? missingRanged : undefined,
           instruction:
             'Equip your Shortbow and Bronze Arrows and shoot a Giant Rat from OUTSIDE the cage fence.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'object',
         ...TUTORIAL_ANCHORS.cavernLadderUp,
-        npcTypeId: undefined,
         instruction: 'Climb the exit ladder in the south-east corner of the cavern.',
       };
+    }
 
     case 21:
       if (!f.bankOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'object',
           ...TUTORIAL_ANCHORS.bankBooth,
+          focusNpcTypeId: 'account_guide',
+          focusX: TUTORIAL_ANCHORS.bankBooth.x,
+          focusZ: TUTORIAL_ANCHORS.bankBooth.z,
           instruction: 'Click a Bank Booth to inspect your 400-slot Bank.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'account_guide',
         ...TUTORIAL_ANCHORS.accountGuide,
+        focusNpcTypeId: 'account_guide',
+        focusX: TUTORIAL_ANCHORS.accountGuide.x,
+        focusZ: TUTORIAL_ANCHORS.accountGuide.z,
         instruction: 'Close the bank, pass the east door, and talk to the Account Guide.',
       };
 
     case 22:
       return {
-        ...base,
+        ...cleanBase,
         type: 'tile',
         ...TUTORIAL_ANCHORS.brotherBrace,
+        focusNpcTypeId: 'brother_brace',
+        focusX: TUTORIAL_ANCHORS.brotherBrace.x,
+        focusZ: TUTORIAL_ANCHORS.brotherBrace.z,
       };
 
     case 23:
       if (!f.braceTalked1) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'brother_brace',
           ...TUTORIAL_ANCHORS.brotherBrace,
+          focusNpcTypeId: 'brother_brace',
+          focusX: TUTORIAL_ANCHORS.brotherBrace.x,
+          focusZ: TUTORIAL_ANCHORS.brotherBrace.z,
           instruction: 'Talk to Brother Brace inside the Chapel.',
         };
       }
       if (!f.prayerOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'prayer',
           ...TUTORIAL_ANCHORS.brotherBrace,
-          npcTypeId: undefined,
+          highlightPrayer: 'thick_skin',
+          focusNpcTypeId: 'brother_brace',
+          focusX: TUTORIAL_ANCHORS.brotherBrace.x,
+          focusZ: TUTORIAL_ANCHORS.brotherBrace.z,
           instruction: 'Click the flashing Prayer tab, then speak to Brother Brace again.',
         };
       }
       if (!f.braceTalked2) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'brother_brace',
           ...TUTORIAL_ANCHORS.brotherBrace,
-          tab: undefined,
+          focusNpcTypeId: 'brother_brace',
+          focusX: TUTORIAL_ANCHORS.brotherBrace.x,
+          focusZ: TUTORIAL_ANCHORS.brotherBrace.z,
           instruction: 'Speak to Brother Brace again.',
         };
       }
       if (!f.friendsOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'friends',
           ...TUTORIAL_ANCHORS.brotherBrace,
-          npcTypeId: undefined,
+          focusNpcTypeId: 'brother_brace',
+          focusX: TUTORIAL_ANCHORS.brotherBrace.x,
+          focusZ: TUTORIAL_ANCHORS.brotherBrace.z,
           instruction: 'Click the flashing Friends tab, then speak to Brother Brace again.',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'brother_brace',
         ...TUTORIAL_ANCHORS.brotherBrace,
-        tab: undefined,
+        focusNpcTypeId: 'brother_brace',
+        focusX: TUTORIAL_ANCHORS.brotherBrace.x,
+        focusZ: TUTORIAL_ANCHORS.brotherBrace.z,
         instruction: 'Speak to Brother Brace to unlock the west chapel door.',
       };
 
     case 24:
       if (!f.magicTalked1) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'magic_instructor',
           ...TUTORIAL_ANCHORS.magicInstructor,
+          focusNpcTypeId: 'magic_instructor',
+          focusX: TUTORIAL_ANCHORS.magicInstructor.x,
+          focusZ: TUTORIAL_ANCHORS.magicInstructor.z,
           instruction: 'Follow the south-east path and talk to the Magic Instructor.',
         };
       }
       if (!f.magicOpened) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'tab',
           tab: 'magic',
           ...TUTORIAL_ANCHORS.magicInstructor,
-          npcTypeId: undefined,
+          focusNpcTypeId: 'magic_instructor',
+          focusX: TUTORIAL_ANCHORS.magicInstructor.x,
+          focusZ: TUTORIAL_ANCHORS.magicInstructor.z,
           instruction: 'Click the flashing Magic Spellbook tab, then speak to the Magic Instructor.',
         };
       }
       if (!f.magicRunesGiven) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'magic_instructor',
           ...TUTORIAL_ANCHORS.magicInstructor,
-          tab: undefined,
+          focusNpcTypeId: 'magic_instructor',
+          focusX: TUTORIAL_ANCHORS.magicInstructor.x,
+          focusZ: TUTORIAL_ANCHORS.magicInstructor.z,
           instruction: 'Talk to the Magic Instructor to receive Air and Mind runes.',
         };
       }
       if (!f.windStrikeCast) {
         return {
-          ...base,
+          ...cleanBase,
           type: 'npc',
           npcTypeId: 'chicken',
           ...TUTORIAL_ANCHORS.chickenPen,
-          tab: undefined,
+          highlightSpell: 'wind_strike',
+          highlightItems: ['air_rune', 'mind_rune'],
+          focusNpcTypeId: 'magic_instructor',
+          focusX: TUTORIAL_ANCHORS.magicInstructor.x,
+          focusZ: TUTORIAL_ANCHORS.magicInstructor.z,
           instruction: 'Cast Wind Strike from your Spellbook on a Chicken across the fence!',
         };
       }
       return {
-        ...base,
+        ...cleanBase,
         type: 'npc',
         npcTypeId: 'magic_instructor',
         ...TUTORIAL_ANCHORS.magicInstructor,
-        tab: undefined,
+        focusNpcTypeId: 'magic_instructor',
+        focusX: TUTORIAL_ANCHORS.magicInstructor.x,
+        focusZ: TUTORIAL_ANCHORS.magicInstructor.z,
         instruction: 'Talk to the Magic Instructor to teleport to Lumbridge!',
       };
 
@@ -1028,6 +1134,7 @@ export function onTutorialEvent(
       if (step === 2 && event.tab === 'settings') {
         if (!f.settingsOpened) {
           f.settingsOpened = true;
+          player.dirty = true;
           world.sendTutorialState(player);
           world.addChat(
             player,
@@ -1038,6 +1145,7 @@ export function onTutorialEvent(
       } else if (step === 5 && event.tab === 'skills') {
         if (!f.skillsOpened) {
           f.skillsOpened = true;
+          player.dirty = true;
           world.sendTutorialState(player);
           world.addChat(
             player,
@@ -1048,6 +1156,7 @@ export function onTutorialEvent(
       } else if (step === 10 && event.tab === 'emotes') {
         if (!f.runOrEmoteDone) {
           f.runOrEmoteDone = true;
+          player.dirty = true;
           world.sendTutorialState(player);
           world.addChat(
             player,
@@ -1058,40 +1167,58 @@ export function onTutorialEvent(
       } else if (step === 11 && event.tab === 'quests') {
         if (!f.questsOpened) {
           f.questsOpened = true;
+          player.dirty = true;
           world.sendTutorialState(player);
-          world.addChat(
-            player,
-            'Now speak to the Quest Guide again to unlock the cavern ladder.',
-            'game'
-          );
+          if (f.questGuideTalked1) {
+            world.addChat(
+              player,
+              'Now speak to the Quest Guide again to unlock the cavern ladder.',
+              'game'
+            );
+          }
         }
       } else if (step === 17 && event.tab === 'equipment') {
-        f.equipmentOpened = true;
+        if (!f.equipmentOpened) {
+          f.equipmentOpened = true;
+          player.dirty = true;
+        }
         checkStep17Complete(world, player);
       } else if (step === 18 && event.tab === 'combat') {
-        f.combatTabOpened = true;
+        if (!f.combatTabOpened) {
+          f.combatTabOpened = true;
+          player.dirty = true;
+        }
         checkStep18Complete(world, player);
       } else if (step === 23 && event.tab === 'prayer') {
         if (!f.prayerOpened) {
           f.prayerOpened = true;
+          player.dirty = true;
           world.sendTutorialState(player);
-          world.addChat(player, 'Speak to Brother Brace again to learn about Friends.', 'game');
+          if (f.braceTalked1) {
+            world.addChat(player, 'Speak to Brother Brace again to learn about Friends.', 'game');
+          }
         }
       } else if (step === 23 && event.tab === 'friends') {
         if (f.prayerOpened && !f.friendsOpened) {
           f.friendsOpened = true;
+          player.dirty = true;
           world.sendTutorialState(player);
-          world.addChat(player, 'Speak to Brother Brace once more to move on.', 'game');
+          if (f.braceTalked2) {
+            world.addChat(player, 'Speak to Brother Brace once more to move on.', 'game');
+          }
         }
       } else if (step === 24 && event.tab === 'magic') {
         if (!f.magicOpened) {
           f.magicOpened = true;
+          player.dirty = true;
           world.sendTutorialState(player);
-          world.addChat(
-            player,
-            'Speak to the Magic Instructor again to receive your first Runes!',
-            'game'
-          );
+          if (f.magicTalked1) {
+            world.addChat(
+              player,
+              'Speak to the Magic Instructor again to receive your first Runes!',
+              'game'
+            );
+          }
         }
       }
       break;
@@ -1261,11 +1388,16 @@ export function onTutorialEvent(
     case 'item_equipped':
       if (step === 17 && event.itemId === 'bronze_dagger') {
         f.daggerEquipped = true;
+        player.dirty = true;
         checkStep17Complete(world, player);
       } else if (step === 18) {
         if (event.itemId === 'bronze_sword') f.swordEquipped = true;
         if (event.itemId === 'wooden_shield') f.shieldEquipped = true;
+        player.dirty = true;
         checkStep18Complete(world, player);
+      } else if (step === 19 || step === 20) {
+        // Refresh flashing highlightItems dynamically as Shortbow/Bronze Arrows/Melee gear are equipped!
+        world.sendTutorialState(player);
       }
       break;
 
@@ -1929,20 +2061,22 @@ export function buildTutorialNpcDialogue(
       if (step === 17) {
         f.combatTalked1 = true;
         ensureItem(world, player, 'bronze_dagger', 1);
-        world.sendTutorialState(player);
-        return {
-          ...base,
-          lines: [
-            'Hi! My name is Vannaka, the Combat Instructor.',
-            'First, click the flashing Worn Equipment tab and wield your Bronze Dagger!',
-          ],
-        };
+        checkStep17Complete(world, player);
+        if (player.tutorialStep === 17) {
+          return {
+            ...base,
+            lines: [
+              'Hi! My name is Vannaka, the Combat Instructor.',
+              'First, click the flashing Worn Equipment tab and wield your Bronze Dagger!',
+            ],
+          };
+        }
       }
-      if (step === 18) {
+      if (player.tutorialStep === 18) {
         f.combatTalked2 = true;
         ensureItem(world, player, 'bronze_sword', 1);
         ensureItem(world, player, 'wooden_shield', 1);
-        world.sendTutorialState(player);
+        checkStep18Complete(world, player);
         return {
           ...base,
           lines: [

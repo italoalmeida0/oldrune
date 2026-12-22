@@ -1,6 +1,7 @@
 // Authentic 2007 OSRS Minimap, Compass, 4 Curved Data Orbs, XP Counter/Drops & World Map Globe
 
 import {
+  GravestoneSummary,
   HintArrowState,
   OVERLAY_COLORS,
   PLANES,
@@ -152,6 +153,7 @@ export class MinimapHud {
   private shortestPathColor = '#00E5FF';
   private groundMarkers: readonly GroundMarkerDef[] = [];
   private questHelperArrow: QuestBeaconTarget | null = null;
+  private activeGravestone: GravestoneSummary | null = null;
   private xpTrackerVisible = true;
   private totalXpVal = 0;
   private sessionXpVal = 0;
@@ -1156,6 +1158,12 @@ export class MinimapHud {
     this.setQuestHelperArrow(target);
   }
 
+  setGravestone(gravestone: GravestoneSummary | null): void {
+    this.activeGravestone = gravestone;
+    this.minimapDirty = true;
+    this.renderMinimap();
+  }
+
   setFps(fps: number): void {
     this.telemetry.fps = fps;
     this.renderTelemetry(false);
@@ -1699,7 +1707,69 @@ export class MinimapHud {
       this.lastHintPulse = -1;
     }
 
-    // Quest Helper Flashing Golden Arrow on Minimap (clamped to rim when distant!)
+    // Death's Domain permanent Lumbridge Graveyard indicator on Plane 0
+    if (this.snapshot.plane === 0) {
+      const ddx = (467.5 - selfX) * PX_PER_TILE;
+      const ddz = (836.5 - selfZ) * PX_PER_TILE;
+      const drx = ddx * cosYaw - ddz * sinYaw;
+      const dry = ddx * sinYaw + ddz * cosYaw;
+      if (Math.hypot(drx, dry) <= MINIMAP_HALF - 7) {
+        const mx = Math.round(MINIMAP_HALF + drx);
+        const my = Math.round(MINIMAP_HALF + dry);
+        ctx.fillStyle = '#1b1824';
+        ctx.strokeStyle = '#78E8FF';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(mx, my, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#E8F6FF';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 2.3);
+        ctx.lineTo(mx, my + 2.3);
+        ctx.moveTo(mx - 1.8, my - 0.5);
+        ctx.lineTo(mx + 1.8, my - 0.5);
+        ctx.stroke();
+      }
+    }
+
+    // Active Gravestone Pulsing Marker on Minimap (clamped to rim when distant!)
+    if (this.activeGravestone) {
+      const gdx = (this.activeGravestone.x + 0.5 - selfX) * PX_PER_TILE;
+      const gdz = (this.activeGravestone.z + 0.5 - selfZ) * PX_PER_TILE;
+      let gx = gdx * cosYaw - gdz * sinYaw;
+      let gy = gdx * sinYaw + gdz * cosYaw;
+      const gDist = Math.hypot(gx, gy);
+      const maxR = MINIMAP_HALF - 9;
+      if (gDist > maxR && gDist > 0.01) {
+        gx = (gx / gDist) * maxR;
+        gy = (gy / gDist) * maxR;
+      }
+      const ax = Math.round(MINIMAP_HALF + gx);
+      const ay = Math.round(MINIMAP_HALF + gy);
+      const pulse = Math.floor(performance.now() / 320) & 1;
+      ctx.fillStyle = pulse === 0 ? '#78E8FF' : '#FFFFFF';
+      ctx.strokeStyle = '#0D1B24';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(ax, ay - 2, 4, Math.PI, 0);
+      ctx.lineTo(ax + 4, ay + 4);
+      ctx.lineTo(ax - 4, ay + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#0D1B24';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay - 3);
+      ctx.lineTo(ax, ay + 2);
+      ctx.moveTo(ax - 2, ay - 1);
+      ctx.lineTo(ax + 2, ay - 1);
+      ctx.stroke();
+    }
+
+    // Quest Helper Flashing Arrow + Target Dot on Minimap (clamped to rim when distant!)
     if (this.questHelperArrow) {
       const dx = (this.questHelperArrow.x + 0.5 - selfX) * PX_PER_TILE;
       const dz = (this.questHelperArrow.z + 0.5 - selfZ) * PX_PER_TILE;
@@ -1707,14 +1777,31 @@ export class MinimapHud {
       let qy = dx * sinYaw + dz * cosYaw;
       const qDist = Math.hypot(qx, qy);
       const maxR = MINIMAP_HALF - 9;
-      if (qDist > maxR && qDist > 0.01) {
+      const isClamped = qDist > maxR && qDist > 0.01;
+      if (isClamped) {
         qx = (qx / qDist) * maxR;
         qy = (qy / qDist) * maxR;
       }
       const ax = Math.round(MINIMAP_HALF + qx);
       const ay = Math.round(MINIMAP_HALF + qy);
       const pulse = Math.floor(performance.now() / 360) & 1;
-      ctx.fillStyle = pulse === 0 ? '#FFD848' : '#66EEFF';
+      const isCyan = this.questHelperArrow.color === 'cyan';
+      if (!isClamped) {
+        ctx.fillStyle = isCyan ? '#42E8FF' : '#FFD848';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = isCyan
+        ? pulse === 0
+          ? '#42E8FF'
+          : '#FFD848'
+        : pulse === 0
+          ? '#FFD848'
+          : '#66EEFF';
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 1;
       ctx.beginPath();

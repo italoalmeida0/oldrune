@@ -921,6 +921,12 @@ export interface HintArrowState {
   instruction: string;
   step: TutorialStep;
   progressPct: number;
+  highlightItems?: string[];
+  highlightSpell?: string;
+  highlightPrayer?: string;
+  focusNpcTypeId?: string;
+  focusX?: number;
+  focusZ?: number;
 }
 
 export interface MakeXOption {
@@ -1018,6 +1024,39 @@ export interface ShopViewState {
   name: string;
   isGeneralStore: boolean;
   items: ShopItemEntry[];
+}
+
+// === Wave 18: Death, Gravestone & Death's Office Contracts ===
+export interface GravestoneItem {
+  itemId: string;
+  qty: number;
+  noted?: boolean;
+  reclaimFeeGp: number;
+  unitValueGp: number;
+}
+
+export interface GravestoneSummary {
+  id: string;
+  ownerId: number;
+  ownerName: string;
+  plane: Plane;
+  x: number;
+  z: number;
+  regionName: string;
+  remainingSeconds: number;
+  maxSeconds: number;
+  totalFeeGp: number;
+  itemCount: number;
+  items: GravestoneItem[];
+}
+
+export interface DeathOfficeSummary {
+  itemCount: number;
+  totalFeeGp: number;
+  cofferGp: number;
+  items: GravestoneItem[];
+  hasActiveGravestone: boolean;
+  gravestoneSummonFeeGp: number;
 }
 
 // === Runtime Entity & Tick Event States ===

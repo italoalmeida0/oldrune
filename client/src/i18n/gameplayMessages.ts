@@ -19190,6 +19190,60 @@ export const EXACT_MAP: ExactTranslationMap = {
     'pt-BR': 'Um tronco caído de carvalho musgoso tomado por fungos da floresta.',
     es: 'Un tronco caído de roble musgoso colonizado por hongos del bosque.',
   },
+  // Wave 18: Death (Grim Reaper) & Death's Domain Portal (Lumbridge Graveyard)
+  'The Grim Reaper himself, keeper of lost souls and misplaced belongings.': {
+    'pt-BR': 'O próprio Ceifador, guardião das almas perdidas e dos pertences extraviados.',
+    es: 'La mismísima Parca, guardián de las almas perdidas y las pertenencias extraviadas.',
+  },
+  "An eerie threshold leading to Death's Office where expired gravestone items are kept safe.": {
+    'pt-BR': "Um portal sombrio que leva a Death's Office, onde itens de lápides expiradas ficam guardados em segurança.",
+    es: "Un umbral lúgubre que conduce a Death's Office, donde se guardan a salvo los objetos de lápidas expiradas.",
+  },
+  // Wave 18: Death, Gravestone & Death's Office Exact System Messages (server/systems/death.ts)
+  'Your gravestone has crumbled! Death has safely collected your items — visit Death at Lumbridge Church Graveyard to reclaim them.': {
+    'pt-BR': 'Sua Lápide desmoronou! Death recolheu seus itens com segurança — visite Death em Lumbridge Church Graveyard para resgatá-los.',
+    es: '¡Tu Lápida se ha derrumbado! Death ha recogido tus objetos a salvo — visita a Death en Lumbridge Church Graveyard para recuperarlos.',
+  },
+  'You do not have an active gravestone.': {
+    'pt-BR': 'Você não possui uma Lápide ativa.',
+    es: 'No tienes una Lápida activa.',
+  },
+  'You cannot loot your gravestone while in a trade.': {
+    'pt-BR': 'Você não pode resgatar sua Lápide durante uma troca.',
+    es: 'No puedes recoger tu Lápida durante un intercambio.',
+  },
+  'Walking toward your gravestone...': {
+    'pt-BR': 'Caminhando até sua Lápide...',
+    es: 'Caminando hacia tu Lápida...',
+  },
+  'You must be next to your gravestone to reclaim items.': {
+    'pt-BR': 'Você precisa estar ao lado da sua Lápide para resgatar itens.',
+    es: 'Debes estar junto a tu Lápida para recuperar objetos.',
+  },
+  'You have reclaimed all items from your gravestone!': {
+    'pt-BR': 'Você resgatou todos os itens da sua Lápide!',
+    es: '¡Has recuperado todos los objetos de tu Lápida!',
+  },
+  'Death is not currently holding any items for you.': {
+    'pt-BR': 'Death não está guardando nenhum item seu no momento.',
+    es: 'Death no guarda ningún objeto tuyo en este momento.',
+  },
+  'You do not have an active gravestone in the world to summon.': {
+    'pt-BR': 'Você não tem nenhuma Lápide ativa no mundo para invocar.',
+    es: 'No tienes ninguna Lápida activa en el mundo para invocar.',
+  },
+  "Death reaches across Gielinor and summons your gravestone's belongings straight into his Office.": {
+    'pt-BR': "Death estende sua mão por Gielinor e invoca os pertences da sua Lápide direto para Death's Office.",
+    es: "Death extiende su mano por Gielinor e invoca las pertenencias de tu Lápida directo a Death's Office.",
+  },
+  "Enter a valid coin amount to deposit into Death's Coffer.": {
+    'pt-BR': "Digite uma quantia válida de moedas para depositar em Death's Coffer.",
+    es: "Introduce una cantidad válida de monedas para depositar en Death's Coffer.",
+  },
+  'Your inventory is full — remaining items stay safely stored.': {
+    'pt-BR': 'Seu inventário está cheio — os itens restantes permanecem guardados em segurança.',
+    es: 'Tu inventario está lleno — los objetos restantes permanecen guardados a salvo.',
+  },
 };
 
 // ============================================================================
@@ -20333,6 +20387,122 @@ export const PATTERN_RULES: readonly PatternTranslationRule[] = [
     pattern: /^Released (.+) from jail to Lumbridge\.$/,
     'pt-BR': (_, name) => `Liberou ${name} da prisão para Lumbridge.`,
     es: (_, name) => `Liberó a ${name} de la cárcel hacia Lumbridge.`,
+  },
+  // --------------------------------------------------------------------------
+  // Wave 18: Death, Gravestone & Death's Office Dynamic Templates (server/systems/death.ts)
+  // --------------------------------------------------------------------------
+  {
+    pattern: /^Your gravestone is still active in (.+) \((\d+), (\d+)\) with (\d+:\d+) remaining\.$/,
+    'pt-BR': (_, reg, x, z, rem) =>
+      `Sua Lápide ainda está ativa em ${reg} (${x}, ${z}) com ${rem} restantes.`,
+    es: (_, reg, x, z, rem) =>
+      `Tu Lápida sigue activa en ${reg} (${x}, ${z}) con ${rem} restantes.`,
+  },
+  {
+    pattern: /^Death is holding (\d+) item stack\(s\) for you at Lumbridge Church Graveyard\.$/,
+    'pt-BR': (_, n) =>
+      `Death está guardando ${n} pilha(s) de itens para você em Lumbridge Church Graveyard.`,
+    es: (_, n) =>
+      `Death guarda ${n} pila(s) de objetos para ti en Lumbridge Church Graveyard.`,
+  },
+  {
+    pattern: /^(\d+) overflow item\(s\) were transferred safely to Death's Office at Lumbridge Graveyard\.$/,
+    'pt-BR': (_, n) =>
+      `${n} item(ns) excedente(s) foram transferidos com segurança para Death's Office em Lumbridge Graveyard.`,
+    es: (_, n) =>
+      `${n} objeto(s) excedente(s) se transfirieron a salvo a Death's Office en Lumbridge Graveyard.`,
+  },
+  {
+    pattern: /^Your previous gravestone items were merged into your new Gravestone in (.+) \((\d+), (\d+)\) for 15:00 \((Free reclaim!|Reclaim fee: ([\d,]+) gp)\)\.$/,
+    'pt-BR': (_, reg, x, z, _feePart, gp) =>
+      `Os itens da sua Lápide anterior foram unidos à nova Lápide em ${reg} (${x}, ${z}) por 15:00 (${gp ? `Taxa de resgate: ${gp} gp` : 'Resgate grátis!'}).`,
+    es: (_, reg, x, z, _feePart, gp) =>
+      `Los objetos de tu Lápida anterior se fusionaron en tu nueva Lápida en ${reg} (${x}, ${z}) durante 15:00 (${gp ? `Tarifa de recuperación: ${gp} gp` : '¡Recuperación gratis!'}).`,
+  },
+  {
+    pattern: /^Your items have been placed in a Gravestone in (.+) \((\d+), (\d+)\) for 15:00 \((Free reclaim!|Reclaim fee: ([\d,]+) gp)\)\. Return to reclaim them, or visit Death at Lumbridge Church Graveyard if it expires\.$/,
+    'pt-BR': (_, reg, x, z, _feePart, gp) =>
+      `Seus itens foram colocados em uma Lápide em ${reg} (${x}, ${z}) por 15:00 (${gp ? `Taxa de resgate: ${gp} gp` : 'Resgate grátis!'}). Retorne para resgatá-los ou visite Death em Lumbridge Church Graveyard se expirar.`,
+    es: (_, reg, x, z, _feePart, gp) =>
+      `Tus objetos se han colocado en una Lápida en ${reg} (${x}, ${z}) durante 15:00 (${gp ? `Tarifa de recuperación: ${gp} gp` : '¡Recuperación gratis!'}). Vuelve para recuperarlos o visita a Death en Lumbridge Church Graveyard si expira.`,
+  },
+  {
+    pattern: /^Your gravestone in (.+) has (5:00|1:00) remaining!$/,
+    'pt-BR': (_, reg, tStr) => `Sua Lápide em ${reg} tem ${tStr} restantes!`,
+    es: (_, reg, tStr) => `¡A tu Lápida en ${reg} le quedan ${tStr}!`,
+  },
+  {
+    pattern: /^Your gravestone in (.+) is about to crumble \((\d+)s left\)!$/,
+    'pt-BR': (_, reg, sec) => `Sua Lápide em ${reg} está prestes a desmoronar (${sec}s restantes)!`,
+    es: (_, reg, sec) => `¡Tu Lápida en ${reg} está a punto de derrumbarse (${sec}s restantes)!`,
+  },
+  {
+    pattern: /^Your gravestone in (.+) \((\d+), (\d+)\) holds (\d+) item stack\(s\)\. Time remaining: (\d+:\d+)\.$/,
+    'pt-BR': (_, reg, x, z, n, rem) =>
+      `Sua Lápide em ${reg} (${x}, ${z}) guarda ${n} pilha(s) de itens. Tempo restante: ${rem}.`,
+    es: (_, reg, x, z, n, rem) =>
+      `Tu Lápida en ${reg} (${x}, ${z}) guarda ${n} pila(s) de objetos. Tiempo restante: ${rem}.`,
+  },
+  {
+    pattern: /^Gravestone in (.+) \((\d+), (\d+)\) — (\d+) item\(s\), (\d+:\d+) left, reclaim fee: (Free|[\d,]+ gp)\.$/,
+    'pt-BR': (_, reg, x, z, n, rem, fee) =>
+      `Lápide em ${reg} (${x}, ${z}) — ${n} item(ns), ${rem} restantes, taxa de resgate: ${fee === 'Free' ? 'Grátis' : fee}.`,
+    es: (_, reg, x, z, n, rem, fee) =>
+      `Lápida en ${reg} (${x}, ${z}) — ${n} objeto(s), ${rem} restantes, tarifa de recuperación: ${fee === 'Free' ? 'Gratis' : fee}.`,
+  },
+  {
+    pattern: /^You are too far from your gravestone in (.+) \((\d+), (\d+)\)\. Walk closer to loot it, or visit Death at Lumbridge Church Graveyard to summon it\.$/,
+    'pt-BR': (_, reg, x, z) =>
+      `Você está longe demais da sua Lápide em ${reg} (${x}, ${z}). Aproxime-se para resgatá-la ou visite Death em Lumbridge Church Graveyard para invocá-la.`,
+    es: (_, reg, x, z) =>
+      `Estás demasiado lejos de tu Lápida en ${reg} (${x}, ${z}). Acércate para recogerla o visita a Death en Lumbridge Church Graveyard para invocarla.`,
+  },
+  {
+    pattern: /^Reclaimed (\d+) item stack\(s\) from your gravestone(?: \((\d+) re-equipped\))?!$/,
+    'pt-BR': (_, n, eq) =>
+      `Resgatou ${n} pilha(s) de itens da sua Lápide${eq ? ` (${eq} reequipado(s))` : ''}!`,
+    es: (_, n, eq) =>
+      `¡Recuperaste ${n} pila(s) de objetos de tu Lápida${eq ? ` (${eq} reequipado(s))` : ''}!`,
+  },
+  {
+    pattern: /^Reclaimed all (\d+) item stack\(s\) from Death's Office(?: \((\d+) re-equipped\))?!$/,
+    'pt-BR': (_, n, eq) =>
+      `Resgatou todas as ${n} pilha(s) de itens de Death's Office${eq ? ` (${eq} reequipado(s))` : ''}!`,
+    es: (_, n, eq) =>
+      `¡Recuperaste las ${n} pila(s) de objetos de Death's Office${eq ? ` (${eq} reequipado(s))` : ''}!`,
+  },
+  {
+    pattern: /^You need ([\d,]+) gp \(Coffer, Inventory, or Bank\) to reclaim that item\.$/,
+    'pt-BR': (_, gp) =>
+      `Você precisa de ${gp} gp (Coffer, Inventário ou Banco) para resgatar esse item.`,
+    es: (_, gp) =>
+      `Necesitas ${gp} gp (Coffer, Inventario o Banco) para recuperar ese objeto.`,
+  },
+  {
+    pattern: /^Insufficient coins to pay the remaining reclaim fee \(([\d,]+) gp needed\)\.$/,
+    'pt-BR': (_, gp) =>
+      `Moedas insuficientes para pagar a taxa de resgate restante (${gp} gp necessários).`,
+    es: (_, gp) =>
+      `Monedas insuficientes para pagar la tarifa de recuperación restante (se necesitan ${gp} gp).`,
+  },
+  {
+    pattern: /^You need ([\d,]+) gp \(Coffer, Inventory, or Bank\) for Death to summon your gravestone\.$/,
+    'pt-BR': (_, gp) =>
+      `Você precisa de ${gp} gp (Coffer, Inventário ou Banco) para Death invocar sua Lápide.`,
+    es: (_, gp) =>
+      `Necesitas ${gp} gp (Coffer, Inventario o Banco) para que Death invoque tu Lápida.`,
+  },
+  {
+    pattern: /^You do not have ([\d,]+) coins to deposit\.$/,
+    'pt-BR': (_, gp) => `Você não possui ${gp} moedas para depositar.`,
+    es: (_, gp) => `No tienes ${gp} monedas para depositar.`,
+  },
+  {
+    pattern: /^Deposited ([\d,]+) gp into Death's Coffer \(Balance: ([\d,]+) gp\)\.$/,
+    'pt-BR': (_, dep, bal) =>
+      `Depositou ${dep} gp em Death's Coffer (Saldo: ${bal} gp).`,
+    es: (_, dep, bal) =>
+      `Depositaste ${dep} gp en Death's Coffer (Saldo: ${bal} gp).`,
   },
 ];
 

@@ -6,13 +6,21 @@
 // - Iconic 2007 Overhead Public Chat (12 colors x 6 effects, stored<=48 LRU preserving selfId, drawn<=18 w/ 2-row vertical de-overlap!)
 // - Animated 4-Frame Yellow X (walk) & Red X (action) Click Crosshairs (cap 16)!
 
-import { HitsplatEvent, HitsplatKind, OverheadChat, Plane, WorldMapData, getTileHeight } from '../../../shared/index.js';
+import {
+  GravestoneSummary,
+  HitsplatEvent,
+  HitsplatKind,
+  OverheadChat,
+  Plane,
+  WorldMapData,
+  getTileHeight,
+} from '../../../shared/index.js';
 import { getLang, tDialogue } from '../i18n/index.js';
 import type { SceneManager, ScreenProjectionOut } from './SceneManager.js';
 import type { TrackedPlayerVisual } from './CharacterRenderer.js';
 import type { TrackedNpcVisual } from './NpcRenderer.js';
 import type { TrackedGroundItemVisual } from './GroundItemRenderer.js';
-import type { GroundMarkerDef, QuestBeaconTarget } from './VfxRenderer.js';
+import type { GroundMarkerDef, HintArrowWorldTarget, QuestBeaconTarget } from './VfxRenderer.js';
 
 interface ActiveHitsplat {
   targetKind: 0 | 1;
@@ -195,6 +203,9 @@ export class OverlayCanvas {
   private activePlane: Plane = 0;
   private groundMarkers: readonly GroundMarkerDef[] = [];
   private questHelperTarget: QuestBeaconTarget | null = null;
+  private hintArrowTarget: HintArrowWorldTarget | null = null;
+  private gravestoneState: GravestoneSummary | null = null;
+  private gravestoneSyncedAtMs = 0;
 
   constructor(parent: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -380,6 +391,7 @@ export class OverlayCanvas {
     if (mId === 'abyssal_demon' || mId === 'gargoyle') return 2.5 * scale;
     if (mId === 'giant_mole') return 1.95 * scale;
     if (mId === 'barrows_brother') return 2.25 * scale;
+    if (mId === 'death_reaper') return 2.2 * scale;
     if (mId === 'hellhound' || mId === 'bear' || mId === 'unicorn' || mId === 'catablepon') return 1.85;
     if (mId === 'dwarf') return 1.48;
     if (mId === 'giant_frog') return 1.35;
@@ -410,6 +422,15 @@ export class OverlayCanvas {
 
   public setQuestHelperTarget(target: QuestBeaconTarget | null): void {
     this.questHelperTarget = target;
+  }
+
+  public setHintArrowTarget(target: HintArrowWorldTarget | null): void {
+    this.hintArrowTarget = target;
+  }
+
+  public setGravestone(gravestone: GravestoneSummary | null, syncedAtMs = performance.now()): void {
+    this.gravestoneState = gravestone;
+    this.gravestoneSyncedAtMs = syncedAtMs;
   }
 
   public render(
@@ -688,6 +709,13 @@ export class OverlayCanvas {
     if (this.questHelperTarget) {
       this.drawQuestHelperIndicator(ctx, sceneManager, this.questHelperTarget);
     }
+    // 5c. Wave 18 Always-Visible Off-Screen Hint Arrow Badge & Floating Gravestone (MM:SS) Tag!
+    if (this.gravestoneState) {
+      this.drawGravestoneTag(ctx, sceneManager, this.gravestoneState, now);
+    }
+    if (this.hintArrowTarget) {
+      this.drawOffscreenHintArrowBadge(ctx, sceneManager, this.hintArrowTarget);
+    }
 
     // 6. Animated Yellow X & Red X Click Crosshairs
     for (let i = this.crosshairs.length - 1; i >= 0; i--) {
@@ -868,33 +896,42 @@ export class OverlayCanvas {
       pos.y >= safeMinY &&
       pos.y <= safeMaxY;
 
+    const isCyan = target.color === 'cyan';
+    const borderStroke = isCyan ? '#00E5FF' : '#FFD54F';
+    const textFill = isCyan ? '#8CF4FF' : '#FFE47A';
+    const cleanLabel = (target.label ?? '').trim();
+
     ctx.save();
     ctx.font = 'bold 11px Verdana, Tahoma, sans-serif';
     ctx.textBaseline = 'middle';
 
     if (onScreen && dist <= 38) {
-      // Crisp floating golden objective tag cleanly above the 3D pulsing golden beacon
-      const tag = target.label;
+      if (!cleanLabel) {
+        ctx.restore();
+        return;
+      }
+      // Crisp floating cyan/gold objective tag cleanly above the 3D pulsing beacon
+      const tag = cleanLabel;
       const sx = Math.round(pos.x);
       const sy = Math.round(pos.y - 16);
       const tw = ctx.measureText(tag).width;
       const pw = Math.round(tw + 14);
       const ph = 18;
-      ctx.fillStyle = 'rgba(20, 15, 8, 0.82)';
+      ctx.fillStyle = 'rgba(14, 15, 18, 0.84)';
       ctx.fillRect(sx - Math.round(pw * 0.5), sy - Math.round(ph * 0.5), pw, ph);
-      ctx.strokeStyle = '#FFD54F';
+      ctx.strokeStyle = borderStroke;
       ctx.lineWidth = 1.2;
       ctx.strokeRect(sx - Math.round(pw * 0.5) + 0.5, sy - Math.round(ph * 0.5) + 0.5, pw - 1, ph - 1);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#000000';
       ctx.fillText(tag, sx + 1, sy + 1);
-      ctx.fillStyle = '#FFE47A';
+      ctx.fillStyle = textFill;
       ctx.fillText(tag, sx, sy);
       ctx.restore();
       return;
     }
 
-    // Off-screen or distant objective -> edge-of-viewport directional golden pointer pill!
+    // Off-screen or distant objective -> edge-of-viewport directional pointer pill!
     const yaw = sceneManager.getYaw();
     const cosY = Math.cos(yaw);
     const sinY = Math.sin(yaw);
@@ -924,10 +961,12 @@ export class OverlayCanvas {
     const py = Math.round(Math.max(padTop, Math.min(this.height - padBot, cy + dirY * tEdge)));
 
     const planeSuffix = samePlane ? '' : ` · F${target.plane}`;
-    const shortLabel = target.label.length > 26 ? `${target.label.slice(0, 24)}..` : target.label;
+    const shortLabel = cleanLabel.length > 26 ? `${cleanLabel.slice(0, 24)}..` : cleanLabel;
     const lang = getLang();
     const questPrefix = lang === 'pt-BR' ? 'Missão:' : lang === 'es' ? 'Misión:' : 'Quest:';
-    const pillText = `${questPrefix} ${shortLabel} (${dist}m${planeSuffix})`;
+    const pillText = shortLabel
+      ? `${questPrefix} ${shortLabel} (${dist}m${planeSuffix})`
+      : `${questPrefix} ${dist}m${planeSuffix}`;
     const tw = ctx.measureText(pillText).width;
     const pw = Math.round(tw + 24);
     const ph = 20;
@@ -937,14 +976,14 @@ export class OverlayCanvas {
       px = Math.round(Math.max(minX, Math.min(maxX, px)));
     }
 
-    // Dark carved-stone pill with gold border
-    ctx.fillStyle = 'rgba(18, 13, 8, 0.86)';
+    // Dark carved-stone pill with cyan/gold border
+    ctx.fillStyle = 'rgba(14, 14, 16, 0.86)';
     ctx.fillRect(px - Math.round(pw * 0.5), py - Math.round(ph * 0.5), pw, ph);
-    ctx.strokeStyle = '#FFD54F';
+    ctx.strokeStyle = borderStroke;
     ctx.lineWidth = 1.4;
     ctx.strokeRect(px - Math.round(pw * 0.5) + 0.5, py - Math.round(ph * 0.5) + 0.5, pw - 1, ph - 1);
 
-    // Directional golden arrowhead right on the edge pointing toward the objective!
+    // Directional arrowhead right on the edge pointing toward the objective!
     const arrowDistX = Math.round(pw * 0.5) + 10;
     const arrowDistY = Math.round(ph * 0.5) + 10;
     const ax = px + dirX * Math.min(arrowDistX, Math.abs(dirX) > 0.2 ? arrowDistX : arrowDistY);
@@ -959,9 +998,9 @@ export class OverlayCanvas {
     ctx.lineTo(-2.5, 0);
     ctx.lineTo(-5, 5.5);
     ctx.closePath();
-    ctx.fillStyle = '#FFD54F';
+    ctx.fillStyle = borderStroke;
     ctx.fill();
-    ctx.strokeStyle = '#1A1208';
+    ctx.strokeStyle = '#141210';
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
@@ -969,8 +1008,218 @@ export class OverlayCanvas {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#000000';
     ctx.fillText(pillText, px + 1, py + 1);
-    ctx.fillStyle = '#FFE47A';
+    ctx.fillStyle = textFill;
     ctx.fillText(pillText, px, py);
+    ctx.restore();
+  }
+
+  private drawOffscreenHintArrowBadge(
+    ctx: CanvasRenderingContext2D,
+    sceneManager: SceneManager,
+    target: HintArrowWorldTarget
+  ): void {
+    const fx = sceneManager.focusTarget.x;
+    const fz = sceneManager.focusTarget.z;
+    const dx = target.x - fx;
+    const dz = target.z - fz;
+    const dist = Math.max(1, Math.round(Math.hypot(dx, dz)));
+    const samePlane = target.plane === this.activePlane;
+    const pos = this.project(sceneManager, target.x, target.y + 1.85, target.z);
+
+    // Only draw the clamped viewport-edge badge when the Hint Arrow is outside the visible viewport (or on another plane)!
+    const marginX = Math.min(34, Math.round(this.width * 0.08));
+    const marginTop = Math.min(36, Math.round(this.height * 0.09));
+    const marginBot = Math.min(48, Math.round(this.height * 0.14));
+    const onScreen =
+      samePlane &&
+      pos.visible &&
+      pos.x >= marginX &&
+      pos.x <= this.width - marginX &&
+      pos.y >= marginTop &&
+      pos.y <= this.height - marginBot;
+    if (onScreen) return;
+
+    const yaw = sceneManager.getYaw();
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    let dirX = dx * cosY - dz * sinY;
+    let dirY = dx * sinY + dz * cosY;
+    const dirLen = Math.hypot(dirX, dirY);
+    if (dirLen < 1e-4) {
+      dirX = 0;
+      dirY = -1;
+    } else {
+      dirX /= dirLen;
+      dirY /= dirLen;
+    }
+
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.47;
+    const isFixedSmall = this.width <= 540;
+    const padX = isFixedSmall ? 58 : 88;
+    const padTop = isFixedSmall ? 56 : 74;
+    const padBot = isFixedSmall ? 64 : 152;
+    const halfW = Math.max(32, cx - padX);
+    const halfH = Math.max(32, Math.min(cy - padTop, this.height - padBot - cy));
+    const scaleX = Math.abs(dirX) > 1e-4 ? halfW / Math.abs(dirX) : 1e6;
+    const scaleY = Math.abs(dirY) > 1e-4 ? halfH / Math.abs(dirY) : 1e6;
+    const tEdge = Math.min(scaleX, scaleY);
+    let px = Math.round(Math.max(padX, Math.min(this.width - padX, cx + dirX * tEdge)));
+    let py = Math.round(Math.max(padTop, Math.min(this.height - padBot, cy + dirY * tEdge)));
+
+    const lang = getLang();
+    const unit =
+      lang === 'pt-BR'
+        ? dist === 1
+          ? 'casa'
+          : 'casas'
+        : lang === 'es'
+          ? dist === 1
+            ? 'casilla'
+            : 'casillas'
+          : dist === 1
+            ? 'tile'
+            : 'tiles';
+    const planeSuffix = samePlane ? '' : ` · F${target.plane}`;
+    const badgeText = `${dist} ${unit}${planeSuffix}`;
+
+    ctx.save();
+    ctx.font = 'bold 11px Verdana, Tahoma, sans-serif';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(badgeText).width;
+    const pw = Math.round(tw + 26);
+    const ph = 20;
+    const halfPillW = Math.ceil(pw * 0.5) + 14;
+    const halfPillH = Math.ceil(ph * 0.5) + 14;
+    const minClampedX = Math.max(24, halfPillW);
+    const maxClampedX = Math.max(minClampedX, this.width - Math.max(24, halfPillW));
+    const minClampedY = Math.max(24, halfPillH);
+    const maxClampedY = Math.max(minClampedY, this.height - Math.max(24, halfPillH));
+    px = Math.round(Math.max(minClampedX, Math.min(maxClampedX, px)));
+    py = Math.round(Math.max(minClampedY, Math.min(maxClampedY, py)));
+
+    // Desktop HUD-safe playfield clamp (#W18-4): keep badge + arrowhead clear of Chatbox, Side Panel & Minimap at all yaws!
+    if (this.width > 780 && this.height > 540) {
+      const chatMaxX = 525;
+      const chatMinY = this.height - 205;
+      const panelMinX = this.width - 260;
+      const panelMinY = this.height - 345;
+      const mapMinX = this.width - 220;
+      const mapMaxY = 200;
+
+      if (px - halfPillW < chatMaxX && py + halfPillH > chatMinY) {
+        py = Math.min(py, chatMinY - halfPillH);
+      }
+      if (px + halfPillW > panelMinX && py + halfPillH > panelMinY) {
+        const pushLeftX = panelMinX - halfPillW;
+        const pushUpY = panelMinY - halfPillH;
+        if (Math.abs(px - pushLeftX) <= Math.abs(py - pushUpY)) {
+          px = pushLeftX;
+        } else {
+          py = pushUpY;
+        }
+      }
+      if (px + halfPillW > mapMinX && py - halfPillH < mapMaxY) {
+        const pushLeftX = mapMinX - halfPillW;
+        const pushDownY = mapMaxY + halfPillH;
+        if (Math.abs(px - pushLeftX) <= Math.abs(py - pushDownY)) {
+          px = pushLeftX;
+        } else {
+          py = pushDownY;
+        }
+      }
+      px = Math.round(Math.max(minClampedX, Math.min(maxClampedX, px)));
+      py = Math.round(Math.max(minClampedY, Math.min(maxClampedY, py)));
+    }
+
+    // Carved dark-bronze OSRS pill with vibrant golden Hint Arrow border
+    ctx.fillStyle = 'rgba(24, 18, 6, 0.9)';
+    ctx.fillRect(px - Math.round(pw * 0.5), py - Math.round(ph * 0.5), pw, ph);
+    ctx.strokeStyle = '#FFE600';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(px - Math.round(pw * 0.5) + 0.5, py - Math.round(ph * 0.5) + 0.5, pw - 1, ph - 1);
+
+    // Golden directional pointer chevron outside the pill pointing straight at the off-screen target!
+    const arrowDistX = Math.round(pw * 0.5) + 11;
+    const arrowDistY = Math.round(ph * 0.5) + 11;
+    const ax = px + dirX * Math.min(arrowDistX, Math.abs(dirX) > 0.2 ? arrowDistX : arrowDistY);
+    const ay = py + dirY * Math.min(arrowDistY, Math.abs(dirY) > 0.2 ? arrowDistY : arrowDistX);
+    const angle = Math.atan2(dirY, dirX);
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(-5.5, -6);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-5.5, 6);
+    ctx.closePath();
+    ctx.fillStyle = '#FFE600';
+    ctx.fill();
+    ctx.strokeStyle = '#181206';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#000000';
+    ctx.fillText(badgeText, px + 1, py + 1);
+    ctx.fillStyle = '#FFF066';
+    ctx.fillText(badgeText, px, py);
+    ctx.restore();
+  }
+
+  private drawGravestoneTag(
+    ctx: CanvasRenderingContext2D,
+    sceneManager: SceneManager,
+    gravestone: GravestoneSummary,
+    nowMs: number
+  ): void {
+    if (gravestone.plane > this.activePlane) return;
+    const fx = sceneManager.focusTarget.x;
+    const fz = sceneManager.focusTarget.z;
+    const wx = gravestone.x + 0.5;
+    const wz = gravestone.z + 0.5;
+    const dx = wx - fx;
+    const dz = wz - fz;
+    if (dx * dx + dz * dz > 68 * 68) return;
+
+    const wy = this.worldMap ? getTileHeight(this.worldMap, gravestone.plane, wx, wz) : 0;
+    const pos = this.project(sceneManager, wx, wy + 1.66, wz);
+    if (!pos.visible || pos.x < -80 || pos.x > this.width + 80 || pos.y < -30 || pos.y > this.height + 30) {
+      return;
+    }
+
+    const elapsedSec = Math.max(0, (nowMs - this.gravestoneSyncedAtMs) / 1000);
+    const remSec = Math.max(0, Math.floor(gravestone.remainingSeconds - elapsedSec));
+    const mins = Math.floor(remSec / 60);
+    const secs = remSec % 60;
+    const mmss = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    const lang = getLang();
+    const baseLabel = lang === 'pt-BR' ? 'Lápide' : lang === 'es' ? 'Lápida' : 'Gravestone';
+    const tag = `${baseLabel} (${mmss})`;
+    const isUrgent = remSec <= 120;
+
+    ctx.save();
+    ctx.font = 'bold 11px Verdana, Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const sx = Math.round(pos.x);
+    const sy = Math.round(pos.y - 12);
+    const tw = ctx.measureText(tag).width;
+    const pw = Math.round(tw + 14);
+    const ph = 18;
+
+    ctx.fillStyle = 'rgba(10, 14, 18, 0.86)';
+    ctx.fillRect(sx - Math.round(pw * 0.5), sy - Math.round(ph * 0.5), pw, ph);
+    ctx.strokeStyle = isUrgent ? '#FF6B6B' : '#4CE8FF';
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(sx - Math.round(pw * 0.5) + 0.5, sy - Math.round(ph * 0.5) + 0.5, pw - 1, ph - 1);
+
+    ctx.fillStyle = '#000000';
+    ctx.fillText(tag, sx + 1, sy + 1);
+    ctx.fillStyle = isUrgent ? '#FF9494' : '#FFE88A';
+    ctx.fillText(tag, sx, sy);
     ctx.restore();
   }
 
@@ -1405,6 +1654,8 @@ export class OverlayCanvas {
     this.groundLabelsBuf.length = 0;
     this.groundMarkers = [];
     this.questHelperTarget = null;
+    this.hintArrowTarget = null;
+    this.gravestoneState = null;
     this.orderedChatsBuf.length = 0;
     this.touchHoldRing = null;
     this.canvas.remove();

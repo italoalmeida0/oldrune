@@ -2,7 +2,8 @@
 import './styles.css';
 import type { WikiData } from './types.js';
 import { renderSkillIcon, renderUiIcon, type UiIconName } from '../shared/customSvgIcons.js';
-import { renderGuidePage, renderHomeOverview } from './guides.js';
+import { buildWikiLinkIndex, wl } from './autolink.js';
+import { WIKI_GUIDES, getGuideTitle, renderGuidePage, renderHomeOverview } from './guides.js';
 import {
   SUPPORTED_LANGS,
   formatNumber,
@@ -20,6 +21,8 @@ import {
   renderDungeonsList,
   renderItemDetail,
   renderItemsList,
+  renderLocationDetail,
+  renderLocationsList,
   renderNpcDetail,
   renderNpcsList,
   renderPrayersPage,
@@ -65,41 +68,51 @@ function runGlobalSearch(data: WikiData, raw: string): SearchHit[] {
   const q = raw.trim().toLowerCase();
   if (!q) return [];
   const hits: SearchHit[] = [];
+  const lang = getLang();
 
-  const guideEntries: { title: string; keywords: string; href: string; icon: UiIconName }[] = [
-    {
-      title: t('wiki.side.gettingStarted'),
-      keywords: 'tutorial start beginner lumbridge bank ge primeiros passos inicio primeros pasos',
-      href: '#guides/getting-started',
-      icon: 'book',
-    },
-    {
-      title: t('wiki.side.controls'),
-      keywords: 'controls keys hotkey camera home teleport ritual chat controles teclas atalhos atajos',
-      href: '#guides/controls',
-      icon: 'keyboard',
-    },
-    {
-      title: t('wiki.side.security'),
-      keywords: '2fa totp qr backup password reset email security seguranca senha seguridad clave correo',
-      href: '#guides/security',
-      icon: 'shieldLock',
-    },
-    {
-      title: t('wiki.side.travel'),
-      keywords: 'travel canoe ship obelisk lever fairy ring wilderness pvp viagem viagens viajes barco',
-      href: '#guides/travel',
-      icon: 'compass',
-    },
-  ];
   const grpGuides = t('wiki.side.guides');
-  for (const g of guideEntries) {
-    if (g.title.toLowerCase().includes(q) || g.keywords.includes(q)) {
-      hits.push({ group: grpGuides, title: g.title, meta: grpGuides, href: g.href, uiIcon: g.icon });
+  for (const g of WIKI_GUIDES) {
+    const locTitle = g.title[lang] ?? g.title.en;
+    const locSub = g.subtitle[lang] ?? g.subtitle.en;
+    if (
+      locTitle.toLowerCase().includes(q) ||
+      g.title.en.toLowerCase().includes(q) ||
+      locSub.toLowerCase().includes(q) ||
+      g.keywords.includes(q)
+    ) {
+      hits.push({
+        group: grpGuides,
+        title: locTitle,
+        meta: grpGuides,
+        href: `#guides/${encodeURIComponent(g.slug)}`,
+        uiIcon: g.icon,
+      });
     }
   }
 
   let count = 0;
+  const grpLocations = wl('Locations', 'Locais', 'Ubicaciones', lang);
+  for (const loc of data.locations) {
+    if (
+      loc.name.toLowerCase().includes(q) ||
+      loc.id.toLowerCase().includes(q) ||
+      loc.category.toLowerCase().includes(q) ||
+      loc.summary.toLowerCase().includes(q) ||
+      loc.subAreas.some((sa) => sa.toLowerCase().includes(q))
+    ) {
+      hits.push({
+        group: grpLocations,
+        title: loc.name,
+        meta: loc.safeZone ? loc.category : 'PvP Lv 1–56',
+        href: `#locations/${encodeURIComponent(loc.id)}`,
+        thumb: loc.image,
+        thumbWide: true,
+      });
+      if (++count >= 6) break;
+    }
+  }
+
+  count = 0;
   const grpItems = t('wiki.side.items');
   for (const it of data.items) {
     if (it.name.toLowerCase().includes(q) || it.id.includes(q)) {
@@ -276,6 +289,7 @@ async function bootWiki(): Promise<void> {
   }
 
   const sprite = makeSpriteHelper(data);
+  const linkIndex = buildWikiLinkIndex(data);
   const c = data.meta.counts;
   const sideIcon = (name: UiIconName) =>
     `<span class="wiki-side-icon" aria-hidden="true">${renderUiIcon(name, 16)}</span>`;
@@ -319,14 +333,15 @@ async function bootWiki(): Promise<void> {
         <div class="wiki-side-section">
           <div class="wiki-side-heading" data-wiki-t="wiki.side.guides">${escapeHtml(t('wiki.side.guides'))}</div>
           <a class="wiki-side-link" data-nav="home" href="#home">${sideIcon('castle')}<span data-wiki-t="wiki.side.overview">${escapeHtml(t('wiki.side.overview'))}</span></a>
-          <a class="wiki-side-link" data-nav="guides/getting-started" href="#guides/getting-started">${sideIcon('book')}<span data-wiki-t="wiki.side.gettingStarted">${escapeHtml(t('wiki.side.gettingStarted'))}</span></a>
-          <a class="wiki-side-link" data-nav="guides/controls" href="#guides/controls">${sideIcon('keyboard')}<span data-wiki-t="wiki.side.controls">${escapeHtml(t('wiki.side.controls'))}</span></a>
-          <a class="wiki-side-link" data-nav="guides/security" href="#guides/security">${sideIcon('shieldLock')}<span data-wiki-t="wiki.side.security">${escapeHtml(t('wiki.side.security'))}</span></a>
-          <a class="wiki-side-link" data-nav="guides/travel" href="#guides/travel">${sideIcon('compass')}<span data-wiki-t="wiki.side.travel">${escapeHtml(t('wiki.side.travel'))}</span></a>
+          ${WIKI_GUIDES.map(
+            (g) =>
+              `<a class="wiki-side-link" data-nav="guides/${g.slug}" href="#guides/${encodeURIComponent(g.slug)}">${sideIcon(g.icon)}<span data-wiki-guide-slug="${g.slug}">${escapeHtml(getGuideTitle(g.slug))}</span></a>`
+          ).join('')}
         </div>
 
         <div class="wiki-side-section">
           <div class="wiki-side-heading" data-wiki-t="wiki.side.database">${escapeHtml(t('wiki.side.database'))}</div>
+          <a class="wiki-side-link" data-nav="locations" href="#locations">${sideIcon('compass')}<span data-wiki-loc-label>${escapeHtml(wl('Locations', 'Locais', 'Ubicaciones'))}</span><span class="wiki-side-badge">${c.locations}</span></a>
           <a class="wiki-side-link" data-nav="items" href="#items">${sideIcon('swords')}<span data-wiki-t="wiki.side.items">${escapeHtml(t('wiki.side.items'))}</span><span class="wiki-side-badge">${c.items}</span></a>
           <a class="wiki-side-link" data-nav="npcs" href="#npcs">${sideIcon('dragon')}<span data-wiki-t="wiki.side.npcs">${escapeHtml(t('wiki.side.npcs'))}</span><span class="wiki-side-badge">${c.npcs}</span></a>
           <a class="wiki-side-link" data-nav="quests" href="#quests">${sideIcon('scroll')}<span data-wiki-t="wiki.side.quests">${escapeHtml(t('wiki.side.quests'))}</span><span class="wiki-side-badge">${c.quests}</span></a>
@@ -383,6 +398,19 @@ async function bootWiki(): Promise<void> {
         el.title = text;
       }
     });
+    root.querySelectorAll<HTMLElement>('[data-wiki-guide-slug]').forEach((el) => {
+      const slug = el.dataset.wikiGuideSlug;
+      if (slug) {
+        const text = getGuideTitle(slug, active);
+        el.textContent = text;
+        el.title = text;
+      }
+    });
+    const locLabel = wl('Locations', 'Locais', 'Ubicaciones', active);
+    root.querySelectorAll<HTMLElement>('[data-wiki-loc-label]').forEach((el) => {
+      el.textContent = locLabel;
+      el.title = locLabel;
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-wiki-lang]').forEach((btn) => {
       const isAct = btn.dataset.wikiLang === active;
       btn.classList.toggle('active', isAct);
@@ -391,9 +419,30 @@ async function bootWiki(): Promise<void> {
   };
 
   root.addEventListener('click', (e) => {
-    const langBtn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-wiki-lang]');
+    const target = e.target as HTMLElement | null;
+    const langBtn = target?.closest<HTMLButtonElement>('[data-wiki-lang]');
     if (langBtn?.dataset.wikiLang) {
       setLang(langBtn.dataset.wikiLang);
+      return;
+    }
+    const tocToggle = target?.closest<HTMLButtonElement>('[data-toc-toggle]');
+    if (tocToggle) {
+      const toc = tocToggle.closest('.wiki-toc');
+      if (toc) {
+        const collapsed = toc.classList.toggle('collapsed');
+        const hideLbl = tocToggle.dataset.labelHide ?? 'hide';
+        const showLbl = tocToggle.dataset.labelShow ?? 'show';
+        tocToggle.textContent = `[${collapsed ? showLbl : hideLbl}]`;
+        tocToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      }
+      return;
+    }
+    const tocJump = target?.closest<HTMLButtonElement>('[data-toc-jump]');
+    if (tocJump?.dataset.tocJump) {
+      const heading = document.getElementById(tocJump.dataset.tocJump);
+      if (heading) {
+        heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
   });
 
@@ -475,7 +524,7 @@ async function bootWiki(): Promise<void> {
     const { section, slug } = parseHash();
     closeSidebar();
 
-    const activeKey = section === 'guides' ? `guides/${slug}` : section;
+    const activeKey = section === 'guides' ? `guides/${slug || 'getting-started'}` : section;
     sidebarEl.querySelectorAll<HTMLElement>('.wiki-side-link[data-nav]').forEach((el) => {
       el.classList.toggle('active', el.dataset.nav === activeKey);
     });
@@ -484,21 +533,29 @@ async function bootWiki(): Promise<void> {
     let html = '';
 
     if (section === 'guides') {
-      titleSuffix =
-        slug === 'getting-started'
-          ? t('wiki.side.gettingStarted')
-          : slug === 'controls'
-            ? t('wiki.side.controls')
-            : slug === 'security'
-              ? t('wiki.side.security')
-              : t('wiki.side.travel');
-      html = renderGuidePage(slug, sprite);
+      const guideSlug = slug || 'getting-started';
+      titleSuffix = getGuideTitle(guideSlug);
+      html = renderGuidePage(guideSlug, data, sprite);
+    } else if (section === 'locations') {
+      if (slug) {
+        const loc = data.locations.find((x) => x.id === slug);
+        if (loc) {
+          titleSuffix = loc.name;
+          html = renderLocationDetail(loc, sprite, linkIndex);
+        } else {
+          titleSuffix = wl('Locations', 'Locais', 'Ubicaciones');
+          html = renderLocationsList(data, getFilterState('locations'));
+        }
+      } else {
+        titleSuffix = wl('Locations', 'Locais', 'Ubicaciones');
+        html = renderLocationsList(data, getFilterState('locations'));
+      }
     } else if (section === 'items') {
       if (slug) {
         const it = data.items.find((x) => x.id === slug);
         if (it) {
           titleSuffix = it.name;
-          html = renderItemDetail(it, sprite);
+          html = renderItemDetail(it, sprite, linkIndex);
         } else {
           html = renderItemsList(data, getFilterState('items'), sprite);
         }
@@ -511,7 +568,7 @@ async function bootWiki(): Promise<void> {
         const npc = data.npcs.find((x) => x.typeId === slug);
         if (npc) {
           titleSuffix = npc.name;
-          html = renderNpcDetail(npc, data, sprite);
+          html = renderNpcDetail(npc, data, sprite, linkIndex);
         } else {
           html = renderNpcsList(data, getFilterState('npcs'));
         }
@@ -524,7 +581,7 @@ async function bootWiki(): Promise<void> {
         const quest = data.quests.find((x) => x.id === slug);
         if (quest) {
           titleSuffix = tQuest(quest.id)?.name ?? quest.name;
-          html = renderQuestDetail(quest, sprite);
+          html = renderQuestDetail(quest, sprite, linkIndex);
         } else {
           html = renderQuestsList(data, getFilterState('quests'));
         }
@@ -537,7 +594,7 @@ async function bootWiki(): Promise<void> {
         const sk = data.skills.find((x) => x.id === slug);
         if (sk) {
           titleSuffix = t('skillguide.title', { skill: tSkill(sk.id) });
-          html = renderSkillDetail(sk, sprite);
+          html = renderSkillDetail(sk, sprite, linkIndex);
         } else {
           html = renderSkillsList(data);
         }
@@ -560,16 +617,16 @@ async function bootWiki(): Promise<void> {
       }
     } else if (section === 'spells') {
       titleSuffix = t('wiki.side.spells');
-      html = renderSpellsPage(data, getFilterState('spells'), sprite);
+      html = renderSpellsPage(data, getFilterState('spells'), sprite, linkIndex);
     } else if (section === 'prayers') {
       titleSuffix = t('wiki.side.prayers');
-      html = renderPrayersPage(data);
+      html = renderPrayersPage(data, linkIndex);
     } else if (section === 'dungeons') {
       if (slug) {
         const d = data.dungeons.find((x) => x.id === slug);
         if (d) {
           titleSuffix = d.name;
-          html = renderDungeonDetail(d);
+          html = renderDungeonDetail(d, sprite, linkIndex);
         } else {
           html = renderDungeonsList(data, getFilterState('dungeons'));
         }

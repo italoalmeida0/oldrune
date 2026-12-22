@@ -14,6 +14,7 @@ import {
   FLOOR_HEIGHT,
   FULL_WALK_BLOCK,
   GraphicsQuality,
+  GravestoneSummary,
   HintArrowState,
   LUMBRIDGE_SPAWN,
   ObjectDeltaEvent,
@@ -130,6 +131,19 @@ export interface RenderStats {
 }
 
 export type PickHit =
+  | {
+      kind: 'gravestone';
+      gravestoneId: string;
+      ownerName: string;
+      regionName: string;
+      itemCount: number;
+      remainingSeconds: number;
+      totalFeeGp: number;
+      tileX: number;
+      tileZ: number;
+      plane: Plane;
+      distance: number;
+    }
   | {
       kind: 'npc';
       npcId: number;
@@ -251,6 +265,7 @@ const tmpPlayerHits: Extract<PickHit, { kind: 'player' }>[] = [];
 const tmpGroundHits: Extract<PickHit, { kind: 'ground_item' }>[] = [];
 
 const PICK_PRIORITY: Record<PickHit['kind'], number> = {
+  gravestone: 0,
   npc: 0,
   player: 1,
   ground_item: 2,
@@ -319,6 +334,20 @@ export class GameRenderer {
   private questHelperShowArrows = true;
   private savedGroundMarkers: readonly GroundMarkerDef[] = [];
   private savedQuestHelperTarget: QuestBeaconTarget | null = null;
+
+  // Wave 18 Smart Auto-Roof Hiding focus tracking (dialogue NPC + nearby indoor Tutorial/Quest targets!)
+  private currentHintArrow: HintArrowState | null = null;
+  private dialogueFocusNpc: {
+    npcId?: number;
+    npcTypeId?: string;
+    npcName?: string;
+    x?: number;
+    z?: number;
+    plane?: Plane;
+  } | null = null;
+  private readonly externalFocusBuildingIds = new Set<number>();
+  private readonly computedFocusBuildingIds = new Set<number>();
+  private readonly activeFocusBuildingIds = new Set<number>();
 
   // Wave 14C Admin Spectator Free-Fly Noclip state (#917 / #920)
   private spectatorEnabled = false;
@@ -1314,6 +1343,7 @@ export class GameRenderer {
       fog.skyRgb
     );
     this.npcs.update(dt, fx, fz, frustum);
+    this.syncFocusBuildingIds();
     this.terrain.update(elapsedSec, fx, fz, false, frustum);
     this.architecture.update(
       dt,
@@ -1352,6 +1382,7 @@ export class GameRenderer {
       fx,
       fz
     );
+    this.overlay.setHintArrowTarget(this.vfx.getHintArrowWorldTarget());
 
     // Render @pixi/3d WebGPU / WebGL2 scene!
     this.sceneManager.render();
@@ -1610,7 +1641,186 @@ export class GameRenderer {
   }
 
   public setHintArrow(hint: HintArrowState | null): void {
+    this.currentHintArrow = hint;
     this.vfx.setHintArrow(hint);
+    if (!hint || hint.type === 'none' || hint.type === 'tab') {
+      this.overlay.setHintArrowTarget(null);
+    }
+    this.syncFocusBuildingIds();
+  }
+
+  /**
+   * Wave 18 3D Sculpted Gravestone Monument + Floating Countdown Tag sync.
+   */
+  public setGravestone(gravestone: GravestoneSummary | null): void {
+    this.vfx.setGravestone(gravestone);
+    this.overlay.setGravestone(gravestone);
+  }
+
+  public getActiveGravestone(): GravestoneSummary | null {
+    return this.vfx.getActiveGravestone();
+  }
+
+  /**
+   * Wave 18 Smart Auto-Roof Hiding: explicitly force-focus additional building IDs
+   * (combined automatically with active NPC dialogue + nearby indoor Tutorial/Quest Helper targets).
+   */
+  public setFocusBuildingIds(ids: ReadonlySet<number>): void {
+    this.externalFocusBuildingIds.clear();
+    for (const id of ids) {
+      if (id > 0) this.externalFocusBuildingIds.add(id);
+    }
+    this.syncFocusBuildingIds();
+  }
+
+  public getFocusBuildingIds(): ReadonlySet<number> {
+    return this.activeFocusBuildingIds;
+  }
+
+  public setDialogueFocusNpc(
+    focus: {
+      npcId?: number;
+      npcTypeId?: string;
+      npcName?: string;
+      x?: number;
+      z?: number;
+      plane?: Plane;
+    } | null
+  ): void {
+    this.dialogueFocusNpc = focus;
+    this.syncFocusBuildingIds();
+  }
+
+  private lookupBuildingIdAt(plane: Plane, tx: number, tz: number): number {
+    const mapSize = this.worldMap.size || WORLD_SIZE;
+    const cx = Math.max(0, Math.min(mapSize - 1, Math.floor(tx)));
+    const cz = Math.max(0, Math.min(mapSize - 1, Math.floor(tz)));
+    const direct =
+      this.worldMap.buildingIds[getTileIndex(plane, cx, cz)] ||
+      (plane > 0 ? this.worldMap.buildingIds[getTileIndex(0, cx, cz)] : 0);
+    if (direct > 0) return direct;
+    return this.resolveCourtyardBuildingId(plane, cx, cz);
+  }
+
+  private syncFocusBuildingIds(): void {
+    const next = this.computedFocusBuildingIds;
+    next.clear();
+    for (const id of this.externalFocusBuildingIds) {
+      if (id > 0) next.add(id);
+    }
+
+    const soaringOverRoofs = this.spectatorEnabled && this.spectatorFlyY >= SPECTATOR_ROOF_REVEAL_ALTITUDE;
+    if (!soaringOverRoofs) {
+      const selfX = this.selfTileX + 0.5;
+      const selfZ = this.selfTileZ + 0.5;
+      const FOCUS_RADIUS_SQ = 14 * 14;
+
+      // 1. Active NPC dialogue: hide the speaker's building roof while dialogue is open!
+      const dlg = this.dialogueFocusNpc;
+      if (dlg) {
+        let bestNpcDistSq = 16 * 16;
+        let dlgX: number | null = null;
+        let dlgZ: number | null = null;
+        let dlgPlane: Plane = dlg.plane ?? this.activePlane;
+        const matchName = dlg.npcName?.trim().toLowerCase();
+        for (const n of this.npcs.getTrackedNpcs()) {
+          if (n.state.dead) continue;
+          const matches =
+            (dlg.npcId !== undefined && n.state.id === dlg.npcId) ||
+            (dlg.npcTypeId !== undefined && n.archetype.typeId === dlg.npcTypeId) ||
+            (matchName !== undefined &&
+              matchName.length > 0 &&
+              n.archetype.name.trim().toLowerCase() === matchName);
+          if (!matches) continue;
+          const dSq = (n.worldX - selfX) ** 2 + (n.worldZ - selfZ) ** 2;
+          if (dSq < bestNpcDistSq) {
+            bestNpcDistSq = dSq;
+            dlgX = n.worldX;
+            dlgZ = n.worldZ;
+            dlgPlane = n.plane;
+          }
+        }
+        if (dlgX === null && dlg.x !== undefined && dlg.z !== undefined) {
+          dlgX = dlg.x + 0.5;
+          dlgZ = dlg.z + 0.5;
+        }
+        if (dlgX !== null && dlgZ !== null) {
+          const bId = this.lookupBuildingIdAt(dlgPlane, dlgX, dlgZ);
+          if (bId > 0) next.add(bId);
+        }
+      }
+
+      // 2. Active Tutorial / Hint Arrow target inside a building when player is within 14 tiles!
+      const h = this.currentHintArrow;
+      if (h && h.type !== 'none') {
+        const resolved = this.vfx.getHintArrowWorldTarget();
+        let hx: number | null = resolved ? resolved.x : null;
+        let hz: number | null = resolved ? resolved.z : null;
+        let hPlane: Plane = resolved ? resolved.plane : (h.plane ?? this.activePlane);
+
+        const focusType = h.focusNpcTypeId ?? h.npcTypeId;
+        if (hx === null && focusType) {
+          let bestDistSq = Infinity;
+          for (const n of this.npcs.getTrackedNpcs()) {
+            if (n.state.dead || n.archetype.typeId !== focusType) continue;
+            const dSq = (n.worldX - selfX) ** 2 + (n.worldZ - selfZ) ** 2;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              hx = n.worldX;
+              hz = n.worldZ;
+              hPlane = n.plane;
+            }
+          }
+        }
+        if (hx === null && h.focusX !== undefined && h.focusZ !== undefined) {
+          hx = h.focusX + 0.5;
+          hz = h.focusZ + 0.5;
+          hPlane = h.plane ?? this.activePlane;
+        } else if (hx === null && h.x !== undefined && h.z !== undefined) {
+          hx = h.x + 0.5;
+          hz = h.z + 0.5;
+          hPlane = h.plane ?? this.activePlane;
+        }
+        if (hx !== null && hz !== null) {
+          const dSq = (hx - selfX) ** 2 + (hz - selfZ) ** 2;
+          if (dSq <= FOCUS_RADIUS_SQ) {
+            const bId = this.lookupBuildingIdAt(hPlane, hx, hz);
+            if (bId > 0) next.add(bId);
+          }
+        }
+      }
+
+      // 3. Active Quest Helper objective inside a building when player is within 14 tiles!
+      const qt = this.runeLitePlugins.questHelper !== false ? this.savedQuestHelperTarget : null;
+      if (qt) {
+        const qx = qt.x + 0.5;
+        const qz = qt.z + 0.5;
+        const dSq = (qx - selfX) ** 2 + (qz - selfZ) ** 2;
+        if (dSq <= FOCUS_RADIUS_SQ) {
+          const bId = this.lookupBuildingIdAt(qt.plane, qx, qz);
+          if (bId > 0) next.add(bId);
+        }
+      }
+    }
+
+    // Fast set-equality check -> 0.00ms steady-state when unchanged!
+    if (next.size === this.activeFocusBuildingIds.size) {
+      let same = true;
+      for (const id of next) {
+        if (!this.activeFocusBuildingIds.has(id)) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+
+    this.activeFocusBuildingIds.clear();
+    for (const id of next) {
+      this.activeFocusBuildingIds.add(id);
+    }
+    this.architecture.setFocusBuildingIds(this.activeFocusBuildingIds);
+    this.props.setFocusBuildingIds(this.activeFocusBuildingIds);
   }
 
   public triggerClickMarker(clientX: number, clientY: number, kind: 'yellow' | 'red'): void {
@@ -1737,6 +1947,7 @@ export class GameRenderer {
       this.runeLitePlugins.questHelper !== false && this.questHelperShowArrows ? target : null;
     this.vfx.setQuestHelperTarget(active);
     this.overlay.setQuestHelperTarget(active);
+    this.syncFocusBuildingIds();
   }
 
   /**
@@ -1893,6 +2104,7 @@ export class GameRenderer {
           : null;
       this.vfx.setQuestHelperTarget(activeQuest);
       this.overlay.setQuestHelperTarget(activeQuest);
+      this.syncFocusBuildingIds();
     }
   }
 
@@ -2039,6 +2251,7 @@ export class GameRenderer {
       fog.skyRgb
     );
     this.npcs.update(0.016, fx, fz, frustum);
+    this.syncFocusBuildingIds();
     this.terrain.update(elapsedSec, fx, fz, true, frustum);
     this.architecture.update(
       0.016,
@@ -2351,13 +2564,49 @@ export class GameRenderer {
     );
 
     const isInActiveBuilding = (tx: number, tz: number, plane: Plane): boolean => {
-      if (this.activeBuildingId === 0) return false;
+      if (this.activeBuildingId === 0 && this.activeFocusBuildingIds.size === 0) return false;
       const mapSize = this.worldMap.size || WORLD_SIZE;
       if (tx < 0 || tz < 0 || tx >= mapSize || tz >= mapSize) return false;
-      return this.worldMap.buildingIds[getTileIndex(plane, tx, tz)] === this.activeBuildingId;
+      const bId = this.worldMap.buildingIds[getTileIndex(plane, tx, tz)];
+      return bId > 0 && (bId === this.activeBuildingId || this.activeFocusBuildingIds.has(bId));
     };
 
     const hits: PickHit[] = [];
+
+    // 0. Player's Active 3D Gravestone (highest click priority on active plane!)
+    const activeGravestone = this.vfx.getActiveGravestone();
+    if (activeGravestone && activeGravestone.plane === this.activePlane) {
+      const gx = activeGravestone.x + 0.5;
+      const gz = activeGravestone.z + 0.5;
+      const dx = gx - camPos.x;
+      const dz = gz - camPos.z;
+      if (dx * dx + dz * dz <= maxRangeSq) {
+        const gy = getTileHeight(this.worldMap, activeGravestone.plane, gx, gz);
+        tmpBox.min.set(gx - 0.58, gy - 0.08, gz - 0.58);
+        tmpBox.max.set(gx + 0.58, gy + 1.58, gz + 0.58);
+        const dist = ray.intersectBoxT(tmpBox);
+        if (dist >= 0) {
+          if (
+            dist <= wallOcclusionDist + 0.45 ||
+            isInActiveBuilding(activeGravestone.x, activeGravestone.z, activeGravestone.plane)
+          ) {
+            hits.push({
+              kind: 'gravestone',
+              gravestoneId: activeGravestone.id,
+              ownerName: activeGravestone.ownerName,
+              regionName: activeGravestone.regionName,
+              itemCount: activeGravestone.itemCount,
+              remainingSeconds: this.vfx.getGravestoneRemainingSeconds(),
+              totalFeeGp: activeGravestone.totalFeeGp,
+              tileX: activeGravestone.x,
+              tileZ: activeGravestone.z,
+              plane: activeGravestone.plane,
+              distance: dist,
+            });
+          }
+        }
+      }
+    }
 
     // 1. NPCs (active plane only!)
     for (const n of this.npcs.getTrackedNpcs()) {
@@ -2385,7 +2634,9 @@ export class GameRenderer {
                       ? 0.72
                       : n.archetype.modelId === 'barrows_brother'
                         ? 0.56
-                        : n.archetype.size === 2
+                        : n.archetype.modelId === 'death_reaper'
+                          ? 0.54
+                          : n.archetype.size === 2
                           ? 0.92
                           : n.archetype.modelId === 'chicken' || n.archetype.modelId === 'imp'
                             ? 0.36
@@ -2409,7 +2660,8 @@ export class GameRenderer {
                       ? 1.85
                       : n.archetype.modelId === 'barrows_brother' ||
                           n.archetype.modelId === 'abyssal_demon' ||
-                          n.archetype.modelId === 'gargoyle'
+                          n.archetype.modelId === 'gargoyle' ||
+                          n.archetype.modelId === 'death_reaper'
                         ? 2.2
                         : n.archetype.modelId === 'blue_dragon'
                           ? 2.55
@@ -2645,12 +2897,24 @@ export class GameRenderer {
         const halfD = Math.max(0.52, obj.depth * 0.5);
         tmpBox.min.set(slot.x - halfW, slot.y - 0.08, slot.z - halfD);
         tmpBox.max.set(slot.x + halfW, slot.y + 2.75, slot.z + halfD);
-      } else if (obj.category === 'portal' || obj.modelId === 'mysterious_ruins') {
-        // Generous clickable bounds for cave breaches (Swamp Cave Hole), portals & altar ruins (#751/#753)
-        const halfW = Math.max(0.68, obj.width * 0.5);
-        const halfD = Math.max(0.68, obj.depth * 0.5);
+      } else if (
+        obj.category === 'portal' ||
+        obj.modelId === 'mysterious_ruins' ||
+        obj.modelId === 'deaths_domain_portal' ||
+        obj.questTag === 'deaths_domain_portal' ||
+        obj.resourceType === 'deaths_domain_portal' ||
+        /death'?s\s*domain/i.test(obj.name)
+      ) {
+        // Generous clickable bounds for cave breaches (Swamp Cave Hole), Death's Domain portal, portals & altar ruins (#751/#753)
+        const isDeathsDomain =
+          obj.modelId === 'deaths_domain_portal' ||
+          obj.questTag === 'deaths_domain_portal' ||
+          obj.resourceType === 'deaths_domain_portal' ||
+          /death'?s\s*domain/i.test(obj.name);
+        const halfW = Math.max(isDeathsDomain ? 0.95 : 0.68, obj.width * 0.5);
+        const halfD = Math.max(isDeathsDomain ? 0.85 : 0.68, obj.depth * 0.5);
         tmpBox.min.set(slot.x - halfW, slot.y - 0.1, slot.z - halfD);
-        tmpBox.max.set(slot.x + halfW, slot.y + 2.4, slot.z + halfD);
+        tmpBox.max.set(slot.x + halfW, slot.y + (isDeathsDomain ? 2.55 : 2.4), slot.z + halfD);
       } else if (
         obj.category === 'trapdoor' ||
         obj.modelId === 'trapdoor_open' ||
@@ -2884,6 +3148,11 @@ export class GameRenderer {
         delete win.__osrsCamera;
       }
     }
+    this.externalFocusBuildingIds.clear();
+    this.computedFocusBuildingIds.clear();
+    this.activeFocusBuildingIds.clear();
+    this.dialogueFocusNpc = null;
+    this.currentHintArrow = null;
     this.distantHorizons.dispose();
     this.terrain.dispose();
     this.architecture.dispose();

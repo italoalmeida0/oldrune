@@ -67,7 +67,9 @@ export type UiIconName =
   | 'prayerRanged'
   | 'prayerMagic'
   | 'prayerDef'
-  | 'prayerUtil';
+  | 'prayerUtil'
+  | 'gravestone'
+  | 'reaper';
 
 const SKILL_BODIES: Record<SkillIconId, string> = {
   overall:
@@ -382,6 +384,23 @@ const UI_BODIES: Record<UiIconName, string> = {
   prayerUtil:
     '<path d="M12 3.4l2 5.4 5.6 1-4.2 3.6 1.2 5.6L12 16l-4.6 3 1.2-5.6-4.2-3.6 5.6-1 2-5.4z" fill="#f5d57a" stroke="#8c5f14" stroke-width="1"/>' +
     '<circle cx="12" cy="11.6" r="2.2" fill="#5ce696"/>',
+
+  gravestone:
+    '<rect x="3.5" y="18.2" width="17" height="3.2" rx="0.8" fill="#58544e" stroke="#181512" stroke-width="1.1"/>' +
+    '<path d="M6.2 18.2V9.8a5.8 5.8 0 0 1 11.6 0v8.4z" fill="#8b8882" stroke="#1e1b18" stroke-width="1.2"/>' +
+    '<path d="M12 4.4a5.4 5.4 0 0 1 5.4 5.4v8.2H12z" fill="#6d6a64" fill-opacity="0.55"/>' +
+    '<path d="M12 7.2v6.6M9.4 9.8h5.2" stroke="#2c2925" stroke-width="1.7" stroke-linecap="round"/>' +
+    '<path d="M12 7.2v6.6M9.4 9.8h5.2" stroke="#78e8ff" stroke-width="0.9" stroke-linecap="round"/>' +
+    '<circle cx="6.2" cy="6.4" r="1.1" fill="#78e8ff" fill-opacity="0.75"/>' +
+    '<circle cx="18.2" cy="7.8" r="0.9" fill="#ffe078" fill-opacity="0.8"/>',
+
+  reaper:
+    '<path d="M12 3C8.2 3 6 6 5.4 10.2L4 20.5h16L18.6 10.2C18 6 15.8 3 12 3z" fill="#25232b" stroke="#0d0c10" stroke-width="1.2"/>' +
+    '<ellipse cx="12" cy="9.6" rx="3.4" ry="3.8" fill="#0d0c12"/>' +
+    '<circle cx="10.7" cy="9.4" r="0.85" fill="#78f0ff"/>' +
+    '<circle cx="13.3" cy="9.4" r="0.85" fill="#78f0ff"/>' +
+    '<path d="M17.8 4.2L15.4 20.6" stroke="#7d5932" stroke-width="1.5" stroke-linecap="round"/>' +
+    '<path d="M17.8 4.2C20.8 4.6 22.2 6.8 21.5 9.8c-1.5-1.6-2.9-2.2-4.2-2.2z" fill="#cfd9e6" stroke="#364152" stroke-width="0.9"/>',
 };
 
 const SKILL_ALIASES: Record<string, SkillIconId> = {
