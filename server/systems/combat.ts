@@ -512,8 +512,27 @@ const DEMON_NPC_TYPES = new Set([
 
 const antifireUntilTick = new Map<number, number>();
 
+export interface PendingPlayerDeath {
+  deathPlane: Plane;
+  deathX: number;
+  deathZ: number;
+  safeDeath: boolean;
+  wildyLevel: number;
+  killerPlayerId: number | null;
+  isWildyPvpDeath: boolean;
+  skulled: boolean;
+  protectItem: boolean;
+}
+
+const pendingDeaths = new Map<number, PendingPlayerDeath>();
+
+export function hasPendingPlayerDeath(playerId: number): boolean {
+  return pendingDeaths.has(playerId);
+}
+
 export function clearPlayerCombatState(playerId: number): void {
   antifireUntilTick.delete(playerId);
+  pendingDeaths.delete(playerId);
   clearPlayerPoison(playerId);
   clearPlayerWildernessState(playerId);
 }
@@ -993,13 +1012,31 @@ export interface KeptOnDeathResult {
 export function computeItemsKeptOnDeath(
   world: WorldHost,
   player: ServerPlayer,
-  opts?: { pvpDeath?: boolean }
+  opts?: {
+    pvpDeath?: boolean;
+    skulledOverride?: boolean;
+    protectItemOverride?: boolean;
+    safeAreaOverride?: boolean;
+    wildernessLevelOverride?: number;
+  }
 ): KeptOnDeathResult {
-  const skulled = isPlayerSkulled(world, player);
+  const skulled =
+    opts?.skulledOverride !== undefined
+      ? opts.skulledOverride
+      : isPlayerSkulled(world, player);
   const mult = getCachedPrayerMultipliers(player.activePrayers);
-  const protectItem = Boolean(mult.protectItem);
-  const wildernessLevel = getWildernessLevel(player.x, player.z, player.plane);
-  const isSafeArea = isSafeDeathArea(player);
+  const protectItem =
+    opts?.protectItemOverride !== undefined
+      ? opts.protectItemOverride
+      : Boolean(mult.protectItem);
+  const wildernessLevel =
+    opts?.wildernessLevelOverride !== undefined
+      ? opts.wildernessLevelOverride
+      : getWildernessLevel(player.x, player.z, player.plane);
+  const isSafeArea =
+    opts?.safeAreaOverride !== undefined
+      ? opts.safeAreaOverride
+      : isSafeDeathArea(player);
   const isPvp =
     Boolean(opts?.pvpDeath) ||
     (opts?.pvpDeath === undefined && wildernessLevel > 0 && skulled);
@@ -1116,7 +1153,7 @@ export function startPlayerDeath(
     player.dead = false;
     return;
   }
-  // Atomically cancel any active trade & close economy modals BEFORE death item drops!
+  // Atomically cancel any active trade & close economy modals BEFORE locking the dying player!
   if (player.activeTradeId) {
     cancelPlayerTrade(world, player, 'Trade cancelled.');
   }
@@ -1137,19 +1174,31 @@ export function startPlayerDeath(
   const safeDeath = isSafeDeathArea(player);
   const wildyLevel = getWildernessLevel(deathX, deathZ, deathPlane);
 
-  // Resolve PvP killer attribution BEFORE clearing PvP state!
+  // Snapshot killer attribution, skull, and Protect Item prayer at tick 0 of death BEFORE clearing combat/prayers!
   const killerPlayerId =
     explicitKillerPlayerId ?? resolvePvpKillerId(world, player.id);
   const isWildyPvpDeath = Boolean(
     killerPlayerId && killerPlayerId !== player.id && wildyLevel > 0
   );
+  const skulled = isPlayerSkulled(world, player);
+  const protectItem = Boolean(
+    getCachedPrayerMultipliers(player.activePrayers).protectItem
+  );
 
-  // Authentic OSRS death rules:
-  // - Safe area (Tutorial / Fight Cave / Duel Arena): keep ALL items!
-  // - Wilderness PvP death: skulled ? 0 : 3 (+1 Protect Item) kept, rest dropped for killer!
-  // - Standard PvM death (everywhere else): 3 (+1 Protect Item) + untradeables kept, rest -> 15:00 Gravestone!
-  const deathCalc = computeItemsKeptOnDeath(world, player, {
-    pvpDeath: isWildyPvpDeath,
+  // Stage 1 (tick 0 of death):
+  // Lock player actions/movement/item mutations while KEEPING equipment & visuals intact during
+  // the 4-tick (2.4s) death collapse animation! Gravestone / PvP drops finalize atomically at
+  // `deathTick` (or immediately on disconnect/shutdown) via `finalizePlayerDeath`!
+  pendingDeaths.set(player.id, {
+    deathPlane,
+    deathX,
+    deathZ,
+    safeDeath,
+    wildyLevel,
+    killerPlayerId,
+    isWildyPvpDeath,
+    skulled,
+    protectItem,
   });
 
   player.dead = true;
@@ -1160,9 +1209,47 @@ export function startPlayerDeath(
   player.path = [];
   player.pendingTeleport = null;
 
+  clearPlayerPoison(player.id);
+  clearPlayerPvpDamage(player.id);
+  clearAllPrayers(world, player);
+  player.specArmed = false;
+  player.protectionDisabledUntilTick = 0;
+  player.combatTargetKind = null;
+  player.combatTargetId = null;
+  player.lastAttackerNpcId = null;
+
   world.playPlayerAnim(player, 'death', 4);
   world.broadcastSfx(deathPlane, deathX, deathZ, 'player_death', 16);
   world.addChat(player, 'Oh dear, you are dead!', 'alert');
+  world.sendSkills(player);
+  player.dirty = true;
+}
+
+/**
+ * Stage 2 (deathTick / respawn tick, or disconnect/shutdown while `player.dead === true`):
+ * Atomically & idempotently computes kept-on-death vs lost items using the tick-0 snapshot,
+ * strips lost equipment/inventory, spawns the 3D Gravestone or Wilderness PvP loot on the
+ * exact death tile, and clears death-scoped combat flags — right as the collapsed body vanishes!
+ */
+export function finalizePlayerDeath(
+  world: WorldHost,
+  player: ServerPlayer
+): boolean {
+  const pending = pendingDeaths.get(player.id);
+  if (!pending) return false;
+  pendingDeaths.delete(player.id);
+
+  const {
+    deathPlane,
+    deathX,
+    deathZ,
+    safeDeath,
+    wildyLevel,
+    killerPlayerId,
+    isWildyPvpDeath,
+    skulled,
+    protectItem,
+  } = pending;
 
   if (safeDeath) {
     world.addChat(
@@ -1171,6 +1258,17 @@ export function startPlayerDeath(
       'game'
     );
   } else if (!player.ephemeral) {
+    // Authentic OSRS death rules:
+    // - Wilderness PvP death: skulled ? 0 : 3 (+1 Protect Item) kept, rest dropped for killer!
+    // - Standard PvM death (everywhere else): 3 (+1 Protect Item) + untradeables kept, rest -> 15:00 Gravestone!
+    const deathCalc = computeItemsKeptOnDeath(world, player, {
+      pvpDeath: isWildyPvpDeath,
+      skulledOverride: skulled,
+      protectItemOverride: protectItem,
+      safeAreaOverride: safeDeath,
+      wildernessLevelOverride: wildyLevel,
+    });
+
     for (let i = 0; i < player.inventory.length; i++) {
       player.inventory[i] = null;
     }
@@ -1219,12 +1317,11 @@ export function startPlayerDeath(
     }
   }
 
-  // Clear Wilderness PK Skull, Tele Block, Poison, PvP damage history, and prayers on death!
+  // Clear Wilderness PK Skull, Tele Block, Poison, PvP damage history, and stat boosts!
   clearPlayerSkull(player);
   clearPlayerTeleBlock(player.id, player);
   clearPlayerPoison(player.id);
   clearPlayerPvpDamage(player.id);
-  clearAllPrayers(world, player);
   for (const skillId of SKILL_IDS) {
     if (skillId !== 'hitpoints') {
       player.skills[skillId].boostedLevel = player.skills[skillId].level;
@@ -1235,15 +1332,15 @@ export function startPlayerDeath(
   player.combatTargetKind = null;
   player.combatTargetId = null;
   player.lastAttackerNpcId = null;
-  player.metaVersion++;
   world.recalcWeight(player);
   world.sendInventory(player);
   world.sendEquipment(player);
-  world.sendSkills(player);
   world.savePlayerDirty(player, true);
+  return true;
 }
 
 function finishPlayerRespawn(world: WorldHost, player: ServerPlayer): void {
+  finalizePlayerDeath(world, player);
   player.currentHp = player.skills.hitpoints.level;
   player.skills.hitpoints.boostedLevel = player.currentHp;
   player.currentPrayer = player.skills.prayer.level;
@@ -2688,6 +2785,7 @@ export function handleCombatMessage(
   msg: C2SMessage
 ): boolean {
   if (msg.t === 'set_combat_style') {
+    if (player.dead) return true;
     if (typeof msg.style !== 'string' || !VALID_COMBAT_STYLES.has(msg.style)) {
       return true;
     }
@@ -2716,6 +2814,7 @@ export function handleCombatMessage(
   }
 
   if (msg.t === 'toggle_special') {
+    if (player.dead) return true;
     const weapon = getEquippedWeapon(player);
     const authSpec = getAuthenticSpecialAttack(weapon);
     if (!authSpec) {

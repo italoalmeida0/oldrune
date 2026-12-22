@@ -1,11 +1,11 @@
-// PixiJS 3D (@pixi/3d) Authentic 2007 OSRS Rigged & Animated NPC / Monster Renderer
-// Auto-instanced BonePit Model3D rigs across all 33 sculpted Blender .glb NPCs & monsters
-// (idle, walk, attack, death + 0.14s ClipCrossFader), dynamic sheep_woolly <-> sheep_sheared swap,
-// SW-anchored 2x2 center positioning, translucent glowing restless_ghost, distinct boss tints/scales
-// (elvarg_dragon, red_dragon, ice_giant, obor, bryophyta, delrith), and static fallback beyond 48 active nearby NPCs.
+// PixiJS 3D (@pixi/3d) Authentic 2007 OSRS / HDOS Rigged & Animated NPC / Monster Renderer
+// Auto-instanced BonePit Model3D rigs across all 103 sculpted Blender HDOS .glb NPCs & bosses
+// (smooth BEZIER idle/walk/attack/death + 0.14s ClipCrossFader), dynamic sheep_woolly <-> sheep_sheared swap,
+// SW-anchored 2x2 center positioning, buoyant swimming ducks w/ animated water ripples, spectral/hovering wights &
+// fairies, and curated per-typeId PBR palette differentiation across all 256/256 archetypes!
 
 import { Container3D, FlatMaterial, Geometry3D, Material3D, Mesh3D, Model3D } from '@pixi/3d';
-import type { BaseMaterial3D } from '@pixi/3d';
+import type { BaseMaterial3D, ShaderBit } from '@pixi/3d';
 import {
   AnimId,
   NPC_ARCHETYPES,
@@ -21,14 +21,10 @@ import {
 import { AssetLoader, NpcModelAsset } from './AssetLoader.js';
 import {
   ClipCrossFader,
-  RawMeshBuffers,
-  buffersToGeometry3D,
-  createHdosPbrMaterial,
-  createPrimitiveBuffers,
   createUnlitMaterial,
   getBlobShadowResources,
+  hexToLinearTuple,
   hexToRgbNumber,
-  mergeRawBuffers,
 } from './materials.js';
 import { TickFrameSource, osrsFacingToYaw } from './CharacterRenderer.js';
 
@@ -80,47 +76,151 @@ function npcAnimSpeed(id: number): number {
   return 0.86 + (frac < 0 ? frac + 1 : frac) * 0.28;
 }
 
+const MAX_VARIANT_MAT_CACHE = 320; // Strictly bounded per-(modelId:typeId) PBR palette cache (> 256 archetypes, zero GPU leaks!)
+
+/** Complete registry of all 103 bespoke sculpted Wave 21 HDOS NPC & Boss GLBs on disk. */
 const EXTRA_RIGGED_NPC_MODEL_IDS: readonly string[] = [
+  // Bosses & Dragons (12)
+  'king_black_dragon',
+  'elvarg_dragon',
+  'blue_dragon',
+  'red_dragon',
+  'tztok_jad',
+  'general_graardor',
+  'giant_mole',
+  'obor',
+  'bryophyta',
+  'tree_spirit',
+  'count_draynor',
+  'death_reaper',
+  // Barrows & Demons (15)
+  'barrows_brother',
+  'barrows_dharok',
+  'barrows_ahrim',
+  'barrows_karil',
+  'barrows_verac',
+  'barrows_torag',
+  'barrows_guthan',
+  'greater_demon',
+  'lesser_demon',
+  'black_demon',
+  'delrith',
+  'tzhaar',
+  'abyssal_demon',
+  'gargoyle',
+  'imp',
+  // Giants & Golems (12)
+  'hill_giant',
+  'moss_giant',
+  'ice_giant',
+  'cyclops',
+  'ogress',
+  'ogress_shaman',
+  'minotaur',
+  'hellhound',
+  'golem_stone',
+  'golem_chaos',
+  'ancient_guardian',
+  'earth_warrior',
+  // Undead & Bugs (13)
+  'skeleton',
+  'zombie',
+  'ghost',
+  'restless_ghost',
+  'shade',
+  'ankou',
+  'giant_spider',
+  'deadly_red_spider',
+  'scorpion',
+  'king_scorpion',
+  'flesh_crawler',
+  'catablepon',
+  'giant_rat',
+  // Wildlife & Goblins (17)
+  'cow',
+  'chicken',
   'sheep_woolly',
   'sheep_sheared',
   'duck',
   'frog',
+  'giant_frog',
   'seagull',
-  'unicorn',
   'bear',
-  'minotaur',
+  'grizzly_bear',
   'wolf',
-  'flesh_crawler',
-  'catablepon',
-  'ankou',
-  'ghost',
-  'hobgoblin',
-  'black_knight',
-  'ice_warrior',
-  'ogress',
-  // Wave 4 iconic bonus bosses & monsters
-  'king_black_dragon',
-  'blue_dragon',
-  'giant_mole',
-  'cyclops',
-  'barrows_brother',
-  'hellhound',
-  'greater_demon',
-  // Wave 6 legendary endgame bosses & slayer monsters (58/58 rigged GLBs!)
-  'tztok_jad',
-  'general_graardor',
-  'abyssal_demon',
-  'gargoyle',
-  // Wave 14 armored Level-5 Goblin variant
+  'stray_dog',
+  'unicorn',
+  'goblin',
   'goblin_lvl5',
+  'goblin_general',
+  'hobgoblin',
+  // Humanoids A (16)
+  'guard',
+  'white_knight',
+  'black_knight',
+  'al_kharid_warrior',
+  'barbarian',
+  'ice_warrior',
+  'highwayman',
+  'pirate',
+  'pirate_captain',
+  'vannaka',
+  'duke',
+  'king_roald',
+  'prince_ali',
+  'wise_old_man',
+  'dwarf',
+  'leprechaun',
+  // Humanoids B (18)
+  'man',
+  'woman',
+  'shopkeeper',
+  'banker',
+  'ge_clerk',
+  'cook',
+  'guide',
+  'monk',
+  'monk_of_zamorak',
+  'druid',
+  'chaos_druid',
+  'dark_wizard',
+  'wizard_blue',
+  'archmage',
+  'witch',
+  'farmer',
+  'sailor',
+  'fairy',
 ];
-
-function isDeathReaperNpc(typeId: string, modelId: string): boolean {
-  return typeId === 'death_reaper' || modelId === 'death_reaper';
-}
 
 function isSwimmingDuckNpc(typeId: string, modelId: string): boolean {
   return modelId === 'duck' || typeId.includes('duck');
+}
+
+function isBarrowsBrotherModel(modelId: string): boolean {
+  return (
+    modelId === 'barrows_brother' ||
+    modelId === 'barrows_dharok' ||
+    modelId === 'barrows_ahrim' ||
+    modelId === 'barrows_karil' ||
+    modelId === 'barrows_verac' ||
+    modelId === 'barrows_torag' ||
+    modelId === 'barrows_guthan'
+  );
+}
+
+/** Native-floating GLBs already sculpted above Y=0 (+0.12..+0.18m) so smooth bobbing never clips underground. */
+function isNativeHoveringNpc(typeId: string, modelId: string): boolean {
+  return (
+    modelId === 'ghost' ||
+    modelId === 'restless_ghost' ||
+    modelId === 'shade' ||
+    modelId === 'death_reaper' ||
+    modelId === 'fairy' ||
+    typeId === 'ghost' ||
+    typeId === 'restless_ghost' ||
+    typeId === 'shade' ||
+    typeId === 'death_reaper'
+  );
 }
 
 interface DuckRippleResources {
@@ -194,285 +294,16 @@ function buildDuckRippleResources(): DuckRippleResources {
   return { geometry, material };
 }
 
-interface DeathReaperResources {
-  bodyGeo: Geometry3D;
-  glowGeo: Geometry3D;
-  bodyMat: Material3D;
-  glowMat: Material3D;
-}
-
-function buildDeathReaperResources(): DeathReaperResources {
-  const bodyParts: RawMeshBuffers[] = [
-    // Flowing dark flared reaper cloak skirt
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.25,
-      radiusBottom: 0.46,
-      height: 1.05,
-      radialSegments: 9,
-      ty: 0.56,
-      hex: '#14161E',
-      topLift: 0.08,
-      bottomDarken: 0.22,
-    }),
-    // Tattered lower cloak hem pleats (4 subtle uneven fringes)
-    createPrimitiveBuffers('cone', {
-      radius: 0.17,
-      height: 0.34,
-      radialSegments: 5,
-      tx: 0.28,
-      ty: 0.19,
-      tz: 0.18,
-      rx: 0.12,
-      hex: '#0E1016',
-    }),
-    createPrimitiveBuffers('cone', {
-      radius: 0.17,
-      height: 0.34,
-      radialSegments: 5,
-      tx: -0.28,
-      ty: 0.19,
-      tz: -0.18,
-      rx: -0.12,
-      hex: '#0E1016',
-    }),
-    // Torso tunic & draped gothic shoulder mantle
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.31,
-      radiusBottom: 0.24,
-      height: 0.56,
-      radialSegments: 8,
-      ty: 1.28,
-      hex: '#1A1D27',
-      topLift: 0.1,
-      bottomDarken: 0.15,
-    }),
-    // Broad hooded shoulder cowl / mantle
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.26,
-      radiusBottom: 0.42,
-      height: 0.28,
-      radialSegments: 8,
-      ty: 1.54,
-      hex: '#1E222E',
-      topLift: 0.12,
-      bottomDarken: 0.18,
-    }),
-    // Weathered bone-rope waist sash
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.27,
-      radiusBottom: 0.27,
-      height: 0.075,
-      radialSegments: 8,
-      ty: 1.04,
-      hex: '#B4AA94',
-    }),
-    // Shadowed inner void face under the hood
-    createPrimitiveBuffers('icosahedron', {
-      radius: 0.16,
-      detail: 0,
-      ty: 1.72,
-      tz: 0.04,
-      hex: '#050608',
-    }),
-    // Deep pointed Grim Reaper hood (back + brow overhang + rear tip)
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.21,
-      radiusBottom: 0.25,
-      height: 0.34,
-      radialSegments: 8,
-      ty: 1.78,
-      tz: -0.02,
-      hex: '#161922',
-      topLift: 0.08,
-      bottomDarken: 0.2,
-    }),
-    createPrimitiveBuffers('cone', {
-      radius: 0.22,
-      height: 0.36,
-      radialSegments: 7,
-      ty: 2.02,
-      tz: -0.08,
-      rx: -0.42,
-      hex: '#161922',
-      topLift: 0.06,
-      bottomDarken: 0.18,
-    }),
-    // Hood overhanging brow visor casting shadow over eyes
-    createPrimitiveBuffers('cube', {
-      width: 0.36,
-      height: 0.08,
-      depth: 0.2,
-      ty: 1.88,
-      tz: 0.13,
-      rx: 0.22,
-      hex: '#1C202B',
-    }),
-    // Draped flowing sleeves (left & right)
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.1,
-      radiusBottom: 0.15,
-      height: 0.52,
-      radialSegments: 6,
-      tx: -0.34,
-      ty: 1.24,
-      tz: 0.08,
-      rz: 0.26,
-      rx: 0.22,
-      hex: '#161922',
-    }),
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.1,
-      radiusBottom: 0.15,
-      height: 0.52,
-      radialSegments: 6,
-      tx: 0.34,
-      ty: 1.28,
-      tz: 0.14,
-      rz: -0.28,
-      rx: 0.42,
-      hex: '#161922',
-    }),
-    // Skeletal hands gripping the scythe & gesturing
-    createPrimitiveBuffers('icosahedron', {
-      radius: 0.075,
-      detail: 0,
-      tx: -0.38,
-      ty: 1.0,
-      tz: 0.16,
-      hex: '#CFC7B5',
-    }),
-    createPrimitiveBuffers('icosahedron', {
-      radius: 0.078,
-      detail: 0,
-      tx: 0.42,
-      ty: 1.12,
-      tz: 0.25,
-      hex: '#CFC7B5',
-    }),
-    // Iconic Grim Reaper Scythe — gnarled dark hardwood shaft
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.032,
-      radiusBottom: 0.036,
-      height: 2.15,
-      radialSegments: 6,
-      tx: 0.46,
-      ty: 1.12,
-      tz: 0.24,
-      rz: 0.07,
-      rx: 0.04,
-      hex: '#3A2517',
-    }),
-    // Iron collar binding blade to shaft
-    createPrimitiveBuffers('cylinder', {
-      radiusTop: 0.056,
-      radiusBottom: 0.052,
-      height: 0.12,
-      radialSegments: 6,
-      tx: 0.39,
-      ty: 2.14,
-      tz: 0.28,
-      rz: 0.07,
-      hex: '#4A525C',
-    }),
-    // Sweeping wickedly curved crescent scythe blade (continuous tapered silver-steel arc sweeping cleanly downward!)
-    createPrimitiveBuffers('cube', {
-      width: 0.36,
-      height: 0.13,
-      depth: 0.032,
-      tx: 0.24,
-      ty: 2.18,
-      tz: 0.28,
-      rz: 0.08,
-      hex: '#AAB8C4',
-      topLift: 0.14,
-      bottomDarken: 0.12,
-    }),
-    createPrimitiveBuffers('cube', {
-      width: 0.34,
-      height: 0.105,
-      depth: 0.028,
-      tx: -0.04,
-      ty: 2.12,
-      tz: 0.28,
-      rz: 0.34,
-      hex: '#C4D2DE',
-      topLift: 0.16,
-      bottomDarken: 0.1,
-    }),
-    createPrimitiveBuffers('cone', {
-      radius: 0.055,
-      height: 0.36,
-      radialSegments: 4,
-      tx: -0.29,
-      ty: 1.94,
-      tz: 0.28,
-      rz: 2.28,
-      hex: '#DCE8F2',
-    }),
-  ];
-
-  const glowParts: RawMeshBuffers[] = [
-    // Two piercing glowing pale-cyan eyes recessed inside Death's dark hood!
-    createPrimitiveBuffers('icosahedron', {
-      radius: 0.034,
-      detail: 0,
-      tx: -0.068,
-      ty: 1.75,
-      tz: 0.185,
-      hex: '#84FAFF',
-    }),
-    createPrimitiveBuffers('icosahedron', {
-      radius: 0.034,
-      detail: 0,
-      tx: 0.068,
-      ty: 1.75,
-      tz: 0.185,
-      hex: '#84FAFF',
-    }),
-    // Subtle spectral cyan sheen nestled right along inner crescent scythe edge
-    createPrimitiveBuffers('cube', {
-      width: 0.32,
-      height: 0.022,
-      depth: 0.036,
-      tx: -0.02,
-      ty: 2.07,
-      tz: 0.28,
-      rz: 0.34,
-      hex: '#64EEFF',
-    }),
-  ];
-
-  const bodyMat = createHdosPbrMaterial({
-    label: 'NPC_DeathReaper_BodyMat',
-    baseColor: 0xffffff,
-    vertexColors: true,
-    roughness: 0.78,
-    metallic: 0.16,
-  });
-  const glowMat = createHdosPbrMaterial({
-    label: 'NPC_DeathReaper_GlowMat',
-    baseColor: 0x8afaff,
-    vertexColors: true,
-    roughness: 0.2,
-    emissiveColor: 0x56f0ff,
-    emissiveStrength: 3.4,
-    fog: false,
-  });
-
-  return {
-    bodyGeo: buffersToGeometry3D(mergeRawBuffers(bodyParts), { quantizeNormals: false }),
-    glowGeo: buffersToGeometry3D(mergeRawBuffers(glowParts), { quantizeNormals: false }),
-    bodyMat,
-    glowMat,
-  };
-}
-
-function isSpectralGhostNpc(typeId: string, modelId: string): boolean {
-  return typeId === 'restless_ghost' || typeId === 'ghost' || modelId === 'ghost';
-}
-
 function isTranslucentNpc(typeId: string, modelId: string): boolean {
-  if (isSpectralGhostNpc(typeId, modelId)) return true;
+  if (
+    modelId === 'ghost' ||
+    modelId === 'restless_ghost' ||
+    modelId === 'shade' ||
+    modelId === 'ankou' ||
+    isBarrowsBrotherModel(modelId)
+  ) {
+    return true;
+  }
   const v = getBossVariantVisual(typeId);
   return v.alpha !== undefined && v.alpha < 1;
 }
@@ -482,18 +313,43 @@ function getNpcBlobShadowScale(modelId: string, size: 1 | 2, scale = 1.0): numbe
   if (modelId === 'king_black_dragon') return 2.75;
   if (modelId === 'tztok_jad') return 2.65;
   if (modelId === 'elvarg_dragon' || modelId === 'red_dragon' || modelId === 'blue_dragon') return 2.35;
-  if (modelId === 'giant_mole' || modelId === 'general_graardor') return 2.08;
+  if (
+    modelId === 'giant_mole' ||
+    modelId === 'general_graardor' ||
+    modelId === 'black_demon' ||
+    modelId === 'delrith' ||
+    modelId === 'obor' ||
+    modelId === 'bryophyta' ||
+    modelId === 'tree_spirit'
+  ) {
+    return 2.08;
+  }
   if (
     modelId === 'greater_demon' ||
+    modelId === 'lesser_demon' ||
     modelId === 'moss_giant' ||
     modelId === 'hill_giant' ||
     modelId === 'ice_giant' ||
     modelId === 'ogress' ||
-    modelId === 'cyclops'
+    modelId === 'ogress_shaman' ||
+    modelId === 'cyclops' ||
+    modelId === 'ancient_guardian' ||
+    modelId === 'golem_chaos'
   ) {
     return 1.9 * (sc < 0.9 ? sc : 1);
   }
-  if (size === 2 || modelId === 'bear' || modelId === 'unicorn' || modelId === 'catablepon' || modelId === 'gargoyle') {
+  if (
+    size === 2 ||
+    modelId === 'bear' ||
+    modelId === 'grizzly_bear' ||
+    modelId === 'unicorn' ||
+    modelId === 'catablepon' ||
+    modelId === 'gargoyle' ||
+    modelId === 'golem_stone' ||
+    modelId === 'tzhaar' ||
+    modelId === 'deadly_red_spider' ||
+    modelId === 'king_scorpion'
+  ) {
     return 1.65 * (sc !== 1 ? Math.min(1.25, sc) : 1);
   }
   if (
@@ -501,14 +357,27 @@ function getNpcBlobShadowScale(modelId: string, size: 1 | 2, scale = 1.0): numbe
     modelId === 'wolf' ||
     modelId === 'flesh_crawler' ||
     modelId === 'hellhound' ||
-    modelId === 'abyssal_demon'
+    modelId === 'abyssal_demon' ||
+    modelId === 'goblin_general' ||
+    modelId === 'hobgoblin'
   ) {
     return 1.18 * sc;
   }
-  if (modelId === 'barrows_brother') return 0.95;
+  if (
+    isBarrowsBrotherModel(modelId) ||
+    modelId === 'death_reaper' ||
+    modelId === 'vannaka' ||
+    modelId === 'king_roald' ||
+    modelId === 'pirate_captain'
+  ) {
+    return 0.98 * sc;
+  }
   if (modelId === 'giant_spider') return 0.95 * sc;
-  if (modelId === 'sheep_woolly' || modelId === 'sheep_sheared' || modelId === 'scorpion') return 0.76 * sc;
-  if (modelId === 'giant_rat') return 0.58 * sc;
+  if (modelId === 'sheep_woolly' || modelId === 'sheep_sheared' || modelId === 'scorpion' || modelId === 'stray_dog') {
+    return 0.76 * sc;
+  }
+  if (modelId === 'dwarf') return 0.74 * sc;
+  if (modelId === 'giant_rat' || modelId === 'leprechaun') return 0.58 * sc;
   if (
     modelId === 'chicken' ||
     modelId === 'imp' ||
@@ -553,83 +422,431 @@ const COLOSSAL_BOSS_MODELS = new Set<string>([
   'king_black_dragon',
   'elvarg_dragon',
   'blue_dragon',
+  'red_dragon',
   'giant_mole',
   'greater_demon',
+  'black_demon',
+  'delrith',
+  'obor',
+  'bryophyta',
+  'tree_spirit',
   'moss_giant',
   'hill_giant',
+  'ice_giant',
+  'ancient_guardian',
 ]);
 
 interface BossVariantVisual {
   scaleMult: number;
+  /** Bold medieval cloth/garment target hex applied ONLY to non-skin cloth pixels via `osrsNpcClothPaletteBit`! */
   tintHex?: string;
+  /** Optional subtle tint for secondary metallic/armor trim materials (e.g. Wartface vs Bentnoze, Sir Prysin). */
+  metalTintHex?: string;
+  /** Optional emissive glow tint for runic/spectral accents on non-emissive surfaces (e.g. Barrows wight aura). */
   emissiveHex?: string;
   emissiveIntensity?: number;
+  /** Optional rune emissive override ONLY for emissive/rune materials (e.g. flawed_golem vs mind_golem vs body_golem). */
+  runeEmissiveHex?: string;
+  /** Cloth-recolor blend strength (default 0.90) */
+  clothMix?: number;
+  /** Luminosity lift multiplier for dark base garments (e.g. 1.48 for witch dark robes) */
+  clothLift?: number;
   alpha?: number;
 }
 
-function getBossVariantVisual(typeId: string): BossVariantVisual {
-  switch (typeId) {
-    case 'red_dragon':
-      return { scaleMult: 1.05, tintHex: '#E04238', emissiveHex: '#50120C', emissiveIntensity: 0.2 };
-    case 'elvarg_dragon':
-      return { scaleMult: 1.08 };
-    case 'ice_giant':
-      return { scaleMult: 1.04, tintHex: '#9CD8FA', emissiveHex: '#184466', emissiveIntensity: 0.22 };
-    case 'obor':
-      return { scaleMult: 1.18, tintHex: '#D8BC98' };
-    case 'bryophyta':
-      return { scaleMult: 1.16, tintHex: '#A2E88E', emissiveHex: '#1E6424', emissiveIntensity: 0.24 };
-    case 'delrith':
-      return { scaleMult: 1.14, tintHex: '#B82824', emissiveHex: '#681410', emissiveIntensity: 0.28 };
-    // Wave 4 & Wave 6 iconic bosses & monsters (bespoke GLBs preserve exact sculpted materials & emissives!)
-    case 'king_black_dragon':
-    case 'blue_dragon':
-    case 'giant_mole':
-    case 'cyclops':
-    case 'hellhound':
-    case 'tztok_jad':
-    case 'general_graardor':
-    case 'abyssal_demon':
-    case 'gargoyle':
-      return { scaleMult: 1.0 };
-    case 'vannaka':
-      // Towering steel-clad Slayer Master distinct from white Falador knights
-      return { scaleMult: 1.06, tintHex: '#969EA8' };
-    case 'tzhaar_shopkeeper':
-      // Volcanic obsidian TzHaar merchant w/ warm magma fissures
-      return { scaleMult: 1.0, tintHex: '#3A2C2E', emissiveHex: '#9E2A08', emissiveIntensity: 0.28 };
-    case 'black_demon':
-      // Remapped to greater_demon.glb with obsidian-crimson demon aura
-      return { scaleMult: 0.92, tintHex: '#3A3442', emissiveHex: '#7A161A', emissiveIntensity: 0.28 };
-    case 'tree_spirit':
-      // Luminous emerald Dramen bark/leaf spirit
-      return { scaleMult: 1.02, tintHex: '#8AE8B6', emissiveHex: '#1F7A54', emissiveIntensity: 0.3 };
-    // 6 Spectral Barrows Brothers sharing barrows_brother.glb w/ distinct translucent wight auras!
-    case 'dharok':
-      return { scaleMult: 1.02, tintHex: '#C69C96', emissiveHex: '#4E1E24', emissiveIntensity: 0.24, alpha: 0.82 };
-    case 'ahrim':
-      return { scaleMult: 1.0, tintHex: '#ACA0DE', emissiveHex: '#3A2874', emissiveIntensity: 0.28, alpha: 0.78 };
-    case 'karil':
-      return { scaleMult: 0.98, tintHex: '#A4BC98', emissiveHex: '#284C30', emissiveIntensity: 0.22, alpha: 0.8 };
-    case 'verac':
-      return { scaleMult: 1.02, tintHex: '#CCE0EE', emissiveHex: '#2E5872', emissiveIntensity: 0.24, alpha: 0.8 };
-    case 'torag':
-      return { scaleMult: 1.03, tintHex: '#A8B6C8', emissiveHex: '#243448', emissiveIntensity: 0.2, alpha: 0.82 };
-    case 'guthan':
-      return { scaleMult: 1.01, tintHex: '#96D8B8', emissiveHex: '#1E6648', emissiveIntensity: 0.26, alpha: 0.8 };
-    // Humanoid Wave 4 quest & Zanaris NPCs
-    case 'kaqemeex':
-    case 'sanfew':
-      return { scaleMult: 1.0, tintHex: '#E8F2EC' };
-    case 'shamus':
-      return { scaleMult: 1.0, tintHex: '#68D27A' };
-    case 'fairy_shopkeeper':
-      return { scaleMult: 1.0, tintHex: '#F4C6EE', emissiveHex: '#5E2A64', emissiveIntensity: 0.18 };
-    case 'kamfreena':
-      return { scaleMult: 1.02, tintHex: '#D8E6F8' };
-    default:
-      return { scaleMult: 1.0 };
+/**
+ * Dual-backend (WGSL + GLSL ES 3.0) Skin-Safe NPC Cloth Palette ShaderBit!
+ * Attached ONLY to shared-group NPC override materials (1 shared ShaderBit -> 1 shader variant, zero BonePit break!):
+ * - Unconditionally protects ALL human skin tones (#BA7C52..#F2D4C4, witch #D6C4A8, rosy cheeks/lips),
+ *   bright sclera/white linen, and dark outlines/pupils from ANY tint leak!
+ * - Mode-selects primary cloth channels per shared archetype group so vests/dresses/tunics/robes shift into
+ *   unmistakable medieval OSRS palettes while faces, hands, hair, aprons, and boots remain 100% natural!
+ *   - `clothParams.x`: 0=general skin-safe cloth, 1=green vest/tunic, 2=burgundy dress, 3=blue/indigo tunic/robe, 4=dark violet witch robe
+ *   - `clothParams.y`: luminosity lift factor (0.95..1.50)
+ */
+const osrsNpcClothPaletteBit: ShaderBit = {
+  name: 'osrsNpcClothPalette',
+  bindings: {
+    material: {
+      clothColor: 'vec4<f32>',
+      clothParams: 'vec4<f32>',
+    },
+  },
+  gpu: {
+    fragment: {
+      material: /* wgsl */ `{
+  let mixAmt = clamp(material.clothColor.a, 0.0, 1.0);
+  if (mixAmt > 0.001) {
+    let srgb = pow(max(albedo, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+    let luma = dot(srgb, vec3<f32>(0.299, 0.587, 0.114));
+    let mx = max(srgb.r, max(srgb.g, srgb.b));
+    let mn = min(srgb.r, min(srgb.g, srgb.b));
+    let sat = mx - mn;
+    let gr = srgb.g / max(srgb.r, 0.001);
+    let br = srgb.b / max(srgb.r, 0.001);
+
+    let warmSkin = (srgb.r > srgb.g) && (srgb.g > srgb.b) && (srgb.r > 0.44) &&
+      (gr > 0.52) && (gr < 0.96) && (br > 0.32) && (br < 0.89) && (sat > 0.06) && (sat < 0.50);
+    let rosySkin = (srgb.r > srgb.g) && (srgb.r > srgb.b) && (srgb.r > 0.36) &&
+      (gr > 0.42) && (gr < 0.74) && (br > 0.36) && (br < 0.70) && (abs(srgb.g - srgb.b) < 0.16);
+    let neutralBright = (sat < 0.075) && (luma > 0.58);
+    let veryDark = luma < 0.085;
+    let protectedPx = warmSkin || rosySkin || neutralBright || veryDark;
+
+    if (!protectedPx) {
+      let mode = material.clothParams.x;
+      var clothMask = 1.0;
+      if (mode > 0.5 && mode < 1.5) {
+        // Mode 1: green vest/tunic/trim (shopkeeper, farmer, guide, druid)
+        clothMask = smoothstep(0.015, 0.06, srgb.g - max(srgb.r, srgb.b));
+      } else if (mode >= 1.5 && mode < 2.5) {
+        // Mode 2: burgundy/crimson dress & bodice (woman)
+        let redLead = srgb.r - max(srgb.g * 1.28, srgb.b * 1.18);
+        clothMask = smoothstep(0.015, 0.08, redLead) * (1.0 - smoothstep(0.32, 0.42, srgb.g));
+      } else if (mode >= 2.5 && mode < 3.5) {
+        // Mode 3: blue/indigo tunic, robes, hat & sailor stripes (man, wizard_blue, archmage, sailor)
+        let blueLead = srgb.b - max(srgb.r * 1.04, srgb.g * 0.94);
+        let indigoLead = (srgb.b - srgb.g * 1.12) * step(srgb.r, 0.46) * step(0.15, srgb.b);
+        clothMask = max(smoothstep(0.015, 0.07, blueLead), smoothstep(0.015, 0.07, indigoLead));
+      } else if (mode >= 3.5) {
+        // Mode 4: dark violet/plum witch dress, shawl, waist sash & hatband (witch — 100% skin-safe!)
+        let isDarkViolet = step(srgb.r, 0.64) * step(srgb.g, 0.36) *
+          smoothstep(0.0, 0.035, (srgb.b - srgb.g) + 0.018);
+        clothMask = isDarkViolet;
+      }
+      let w = clamp(clothMask * mixAmt, 0.0, 1.0);
+      if (w > 0.001) {
+        let lift = max(0.5, material.clothParams.y);
+        let fold = clamp((luma / 0.34) * lift, 0.32, 1.38);
+        let remapped = material.clothColor.rgb * pow(fold, 2.2);
+        albedo = mix(albedo, remapped, w);
+        fresnelF0 = mix(vec3<f32>(0.04), albedo, metallic);
+      }
+    }
   }
+}`,
+    },
+  },
+  gl: {
+    fragment: {
+      material: /* glsl */ `{
+  float mixAmt = clamp(material.clothColor.a, 0.0, 1.0);
+  if (mixAmt > 0.001) {
+    vec3 srgb = pow(max(albedo, vec3(0.0)), vec3(1.0 / 2.2));
+    float luma = dot(srgb, vec3(0.299, 0.587, 0.114));
+    float mx = max(srgb.r, max(srgb.g, srgb.b));
+    float mn = min(srgb.r, min(srgb.g, srgb.b));
+    float sat = mx - mn;
+    float gr = srgb.g / max(srgb.r, 0.001);
+    float br = srgb.b / max(srgb.r, 0.001);
+
+    bool warmSkin = (srgb.r > srgb.g) && (srgb.g > srgb.b) && (srgb.r > 0.44) &&
+      (gr > 0.52) && (gr < 0.96) && (br > 0.32) && (br < 0.89) && (sat > 0.06) && (sat < 0.50);
+    bool rosySkin = (srgb.r > srgb.g) && (srgb.r > srgb.b) && (srgb.r > 0.36) &&
+      (gr > 0.42) && (gr < 0.74) && (br > 0.36) && (br < 0.70) && (abs(srgb.g - srgb.b) < 0.16);
+    bool neutralBright = (sat < 0.075) && (luma > 0.58);
+    bool veryDark = luma < 0.085;
+    bool protectedPx = warmSkin || rosySkin || neutralBright || veryDark;
+
+    if (!protectedPx) {
+      float mode = material.clothParams.x;
+      float clothMask = 1.0;
+      if (mode > 0.5 && mode < 1.5) {
+        clothMask = smoothstep(0.015, 0.06, srgb.g - max(srgb.r, srgb.b));
+      } else if (mode >= 1.5 && mode < 2.5) {
+        float redLead = srgb.r - max(srgb.g * 1.28, srgb.b * 1.18);
+        clothMask = smoothstep(0.015, 0.08, redLead) * (1.0 - smoothstep(0.32, 0.42, srgb.g));
+      } else if (mode >= 2.5 && mode < 3.5) {
+        float blueLead = srgb.b - max(srgb.r * 1.04, srgb.g * 0.94);
+        float indigoLead = (srgb.b - srgb.g * 1.12) * step(srgb.r, 0.46) * step(0.15, srgb.b);
+        clothMask = max(smoothstep(0.015, 0.07, blueLead), smoothstep(0.015, 0.07, indigoLead));
+      } else if (mode >= 3.5) {
+        float isDarkViolet = step(srgb.r, 0.64) * step(srgb.g, 0.36) *
+          smoothstep(0.0, 0.035, (srgb.b - srgb.g) + 0.018);
+        clothMask = isDarkViolet;
+      }
+      float w = clamp(clothMask * mixAmt, 0.0, 1.0);
+      if (w > 0.001) {
+        float lift = max(0.5, material.clothParams.y);
+        float fold = clamp((luma / 0.34) * lift, 0.32, 1.38);
+        vec3 remapped = material.clothColor.rgb * pow(fold, 2.2);
+        albedo = mix(albedo, remapped, w);
+        fresnelF0 = mix(vec3(0.04), albedo, metallic);
+      }
+    }
+  }
+}`,
+    },
+  },
+};
+
+function getClothChannelModeForModel(modelId: string): number {
+  const base = modelId.split(':')[0];
+  if (base === 'shopkeeper' || base === 'farmer' || base === 'guide' || base === 'druid') return 1.0;
+  if (base === 'woman') return 2.0;
+  if (base === 'man' || base === 'wizard_blue' || base === 'archmage' || base === 'sailor') return 3.0;
+  if (base === 'witch') return 4.0;
+  return 0.0;
+}
+
+/**
+ * Curated per-typeId PBR cloth palette overrides differentiating EVERY archetype inside the 34 shared modelId groups!
+ * Because `osrsNpcClothPaletteBit` masks out skin, sclera, hair, and dark outlines in fragment shader space,
+ * we can assign bold, rich, unmistakable medieval OSRS garment hues with ZERO skin/face tint leak!
+ */
+const NPC_PALETTE_OVERRIDES: Readonly<Record<string, Omit<BossVariantVisual, 'scaleMult'>>> = {
+  // 6 Spectral Barrows Brothers: native bespoke GLB geometry/colors + translucent wight aura on non-glow parts!
+  dharok: { alpha: 0.82, emissiveHex: '#284C3A', emissiveIntensity: 0.16 },
+  ahrim: { alpha: 0.78, emissiveHex: '#3A2866', emissiveIntensity: 0.22 },
+  karil: { alpha: 0.8, emissiveHex: '#244A34', emissiveIntensity: 0.16 },
+  verac: { alpha: 0.8, emissiveHex: '#28524A', emissiveIntensity: 0.18 },
+  torag: { alpha: 0.82, emissiveHex: '#243C4A', emissiveIntensity: 0.16 },
+  guthan: { alpha: 0.8, emissiveHex: '#20523E', emissiveIntensity: 0.18 },
+
+  // Goblin Village Generals — iconic Green vs Orange/Brown armor rivalry!
+  general_wartface: { tintHex: '#2FA64C', metalTintHex: '#A8E2B4', clothMix: 0.65 },
+  general_bentnoze: { tintHex: '#D87228', metalTintHex: '#F0BC90', clothMix: 0.65 },
+
+  // Camdozaal Runic Stone Golems — distinct rune core & mineral hue
+  flawed_golem: { tintHex: '#B69A7E', runeEmissiveHex: '#E0A854', clothMix: 0.52 },
+  mind_golem: { tintHex: '#6E8AC4', runeEmissiveHex: '#7A9CFF', clothMix: 0.55 },
+  body_golem: { tintHex: '#9278B8', runeEmissiveHex: '#5EE8FF', clothMix: 0.55 },
+
+  // Witches (3) — bold robe colorways + 100.0% UNTOUCHED natural warm human skin!
+  shop_aggie: { tintHex: '#6E2E96', clothMix: 0.92, clothLift: 1.48 }, // Royal plum-violet robes
+  shop_betty: { tintHex: '#9E1E34', clothMix: 0.94, clothLift: 1.5 }, // Deep crimson-wine robes + normal warm skin!
+  hetty: { tintHex: '#1F723E', clothMix: 0.94, clothLift: 1.5 }, // Dark forest-emerald robes + normal warm skin!
+
+  // Pairs (13 shared 2-archetype groups — crisp visual contrast)
+  dairy_cow: { tintHex: '#D8B478', clothMix: 0.42 },
+  wormbrain: { tintHex: '#5E8A44', clothMix: 0.45 },
+  rat: { tintHex: '#A88A72', clothMix: 0.45 },
+  spider: { tintHex: '#7A6860', clothMix: 0.42 },
+  minotaur_lvl27: { tintHex: '#B64638', metalTintHex: '#E6C2B4', clothMix: 0.5 },
+  skeleton_warlock: { tintHex: '#7A9AD6', emissiveHex: '#26426C', emissiveIntensity: 0.14, clothMix: 0.45 },
+  count_check: { tintHex: '#3A589C', clothMix: 0.78 },
+  guildmaster: { tintHex: '#B87A24', clothMix: 0.75 },
+  hassan: { tintHex: '#C49238', clothMix: 0.78 },
+  combat_instructor: { tintHex: '#4E6A8E', metalTintHex: '#D8E4F2', clothMix: 0.7 },
+  arsen: { tintHex: '#784836', clothMix: 0.72 },
+  captain_tock: { tintHex: '#244A8E', metalTintHex: '#DCE6F6', clothMix: 0.85 },
+  account_guide: { tintHex: '#2C5896', clothMix: 0.8 },
+
+  // Al Kharid Warriors (3)
+  shop_shantay: { tintHex: '#C48A34', clothMix: 0.84 },
+  osman: { tintHex: '#5A3278', clothMix: 0.84 },
+
+  // Barbarians (3)
+  peksa: { tintHex: '#A6542C', clothMix: 0.7 },
+  checkal: { tintHex: '#3E5E7C', clothMix: 0.7 },
+
+  // White Knights (4)
+  sir_prysin: { tintHex: '#2D62B4', metalTintHex: '#DDE8F8', clothMix: 0.82 },
+  sir_amik_varze: { tintHex: '#C89B2E', metalTintHex: '#FFF6DC', clothMix: 0.84 },
+  kamfreena: { tintHex: '#247E62', metalTintHex: '#E2F0EC', clothMix: 0.82 },
+
+  // Druids (4 — green botanical trim selector, ivory robe stays pure!)
+  sanfew: { tintHex: '#1D8A96', clothMix: 0.92 },
+  jatix: { tintHex: '#B88824', clothMix: 0.92 },
+  shop_apothecary: { tintHex: '#7A42B2', clothMix: 0.92 },
+
+  // Cooks (4)
+  master_chef: { tintHex: '#C4862C', clothMix: 0.75 },
+  head_chef: { tintHex: '#2C56A0', clothMix: 0.78 },
+  gnocci: { tintHex: '#2D8448', clothMix: 0.78 },
+
+  // Blue Wizards (5 — vivid robe/hat blue selector!)
+  magic_instructor: { tintHex: '#2C78D4', clothMix: 0.92, clothLift: 1.06 },
+  shop_zaff: { tintHex: '#3A7C9E', clothMix: 0.92, clothLift: 1.06 },
+  shop_aubury: { tintHex: '#168694', clothMix: 0.94, clothLift: 1.08 },
+  wizard_traiborn: { tintHex: '#6E34BA', clothMix: 0.94, clothLift: 1.12 },
+
+  // Dark Wizards (5)
+  dark_wizard_lvl20: { tintHex: '#9C1C34', clothMix: 0.78, clothLift: 1.25 },
+  melzar_the_mad: { tintHex: '#6E32A8', clothMix: 0.82, clothLift: 1.28 },
+  ithoi_the_navigator: { tintHex: '#22647C', clothMix: 0.8, clothLift: 1.22 },
+  ithoi: { tintHex: '#22647C', clothMix: 0.8, clothLift: 1.22 },
+
+  // Highwaymen / Bandits (5)
+  mugger: { tintHex: '#784830', clothMix: 0.75, clothLift: 1.15 },
+  noterazzo: { tintHex: '#943428', clothMix: 0.78, clothLift: 1.18 },
+  straven: { tintHex: '#344878', clothMix: 0.78, clothLift: 1.18 },
+  marley: { tintHex: '#3A623C', clothMix: 0.78, clothLift: 1.18 },
+
+  // Archmages (6 — vivid robe/hat blue-indigo selector!)
+  wizard_mizgog: { tintHex: '#6836B4', clothMix: 0.92, clothLift: 1.18 },
+  lundail: { tintHex: '#B66C24', clothMix: 0.92, clothLift: 1.18 },
+  mikasi_magic_tutor: { tintHex: '#1A88A8', clothMix: 0.92, clothLift: 1.18 },
+  magic_tutor: { tintHex: '#2494B4', clothMix: 0.92, clothLift: 1.18 },
+  makeover_mage: { tintHex: '#C83496', clothMix: 0.94, clothLift: 1.22 },
+
+  // Farmers & Gardeners (6 — green tunic selector!)
+  fred_the_farmer: { tintHex: '#B87C2A', clothMix: 0.92 },
+  gardener: { tintHex: '#268C44', clothMix: 0.92 },
+  luthas: { tintHex: '#C68E22', clothMix: 0.92 },
+  wyson_the_gardener: { tintHex: '#1E7A5C', clothMix: 0.92 },
+  martin_master_gardener: { tintHex: '#6C8E26', clothMix: 0.92 },
+
+  // Guides & Scholars (6 — olive tunic selector!)
+  survival_expert: { tintHex: '#2A7C3E', clothMix: 0.92 },
+  quest_guide: { tintHex: '#265EB8', clothMix: 0.94 },
+  professor_oddenstein: { tintHex: '#5E6884', clothMix: 0.92 },
+  reldo: { tintHex: '#9A383E', clothMix: 0.94 },
+  curator_haig_halen: { tintHex: '#7A4A94', clothMix: 0.92 },
+
+  // Sailors (7 — navy stripe/cap selector!)
+  customs_officer: { tintHex: '#204C9C', clothMix: 0.9, clothLift: 1.15 },
+  captain_ned: { tintHex: '#9C4E26', clothMix: 0.92, clothLift: 1.18 },
+  ned: { tintHex: '#9C542C', clothMix: 0.92, clothLift: 1.18 },
+  colin: { tintHex: '#1C7C78', clothMix: 0.92, clothLift: 1.18 },
+  veos: { tintHex: '#5E368E', clothMix: 0.92, clothLift: 1.18 },
+  barfy_bill: { tintHex: '#3A743C', clothMix: 0.92, clothLift: 1.18 },
+
+  // Monks & Priests (7)
+  brother_brace: { tintHex: '#8E6A42', clothMix: 0.65 },
+  father_aereck: { tintHex: '#325EA2', clothMix: 0.85, clothLift: 1.05 }, // Saradomin blue priest robes!
+  father_urhney: { tintHex: '#5A6058', clothMix: 0.72 },
+  father_lawrence: { tintHex: '#8A3A3A', clothMix: 0.78 },
+  brother_jered: { tintHex: '#3A6E48', clothMix: 0.78 },
+  abbot_langley: { tintHex: '#A6883C', clothMix: 0.76 },
+
+  // Dwarves (7)
+  mining_instructor: { tintHex: '#A66C2C', clothMix: 0.65 },
+  doric: { tintHex: '#42628C', clothMix: 0.72 },
+  nurmof: { tintHex: '#B45E2A', clothMix: 0.72 },
+  drogo: { tintHex: '#545E6C', clothMix: 0.68 },
+  thurgo: { tintHex: '#A62C32', clothMix: 0.78 }, // Iconic Redberry-Pie crimson Thurgo!
+  burntof: { tintHex: '#7C5A34', clothMix: 0.68 },
+
+  // Citizens — Men (8 — vivid blue tunic selector! man = classic royal blue!)
+  hans: { tintHex: '#B8282E', clothMix: 0.95, clothLift: 0.98 }, // Iconic crimson-red Hans tunic!
+  romeo: { tintHex: '#1E826E', clothMix: 0.95, clothLift: 0.98 }, // Vibrant emerald-teal Romeo doublet!
+  dr_harlow: { tintHex: '#B4762C', clothMix: 0.94, clothLift: 0.98 }, // Weathered tavern ochre!
+  charlie_the_tramp: { tintHex: '#686E58', clothMix: 0.92, clothLift: 0.92 }, // Muted olive-grey!
+  morgan: { tintHex: '#643A7E', clothMix: 0.94, clothLift: 0.98 }, // Vampire-hunter twilight plum!
+  jonny_the_beard: { tintHex: '#8A4A2E', clothMix: 0.94, clothLift: 0.98 }, // Russet alehouse tunic!
+  hairdresser: { tintHex: '#9248B8', clothMix: 0.95, clothLift: 1.02 }, // Stylish Falador lavender!
+
+  // Guards & Knights-in-Training (8)
+  border_guard: { tintHex: '#C28A28', clothMix: 0.8 },
+  captain_rovin: { tintHex: '#2856A8', metalTintHex: '#E2ECFA', clothMix: 0.84 },
+  guard_joe: { tintHex: '#7C623E', clothMix: 0.75 },
+  squire: { tintHex: '#3A74B8', metalTintHex: '#F4F8FF', clothMix: 0.78 },
+  harlan_melee_tutor: { tintHex: '#A82630', clothMix: 0.82 },
+  melee_tutor: { tintHex: '#A82A34', clothMix: 0.82 },
+  warrior_adventurer: { tintHex: '#2E7648', clothMix: 0.82 },
+
+  // Citizens — Women (20 — vivid burgundy dress selector! woman = classic burgundy!)
+  shop_thessalia: { tintHex: '#248A4C', clothMix: 0.95, clothLift: 1.02 }, // Vibrant emerald dress!
+  shop_falador_armour: { tintHex: '#2458A8', clothMix: 0.95, clothLift: 1.02 }, // Royal sapphire-navy dress!
+  juliet: { tintHex: '#8E62C8', clothMix: 0.95, clothLift: 1.06 }, // Romantic lavender-violet dress!
+  lady_keli: { tintHex: '#4E1E2E', clothMix: 0.92, clothLift: 0.9 }, // Dark crimson-charcoal!
+  gypsy_aris: { tintHex: '#C42E8C', clothMix: 0.95, clothLift: 1.06 }, // Vibrant magenta fortune-teller!
+  gertrude: { tintHex: '#7C3E6E', clothMix: 0.94, clothLift: 1.0 }, // Warm plum!
+  veronica: { tintHex: '#3474BA', clothMix: 0.95, clothLift: 1.02 }, // Sky-blue gown!
+  oracle: { tintHex: '#5E44A8', clothMix: 0.94, clothLift: 1.02 }, // Mystic indigo!
+  shop_olivia: { tintHex: '#388E3C', clothMix: 0.95, clothLift: 1.02 }, // Draynor seed-green!
+  valaine: { tintHex: '#B88424', clothMix: 0.95, clothLift: 1.04 }, // Champions' Guild gold!
+  shop_rising_sun: { tintHex: '#C46828', clothMix: 0.95, clothLift: 1.02 }, // Tavern warm amber!
+  ranael: { tintHex: '#B46438', clothMix: 0.94, clothLift: 1.02 }, // Al Kharid terracotta!
+  shop_ranael: { tintHex: '#B46438', clothMix: 0.94, clothLift: 1.02 },
+  katrine: { tintHex: '#3A425C', clothMix: 0.94, clothLift: 0.95 }, // Black Arm Gang charcoal-slate!
+  abigale: { tintHex: '#2C7A8E', clothMix: 0.94, clothLift: 1.02 }, // Coastal teal!
+  willow: { tintHex: '#288C68', clothMix: 0.95, clothLift: 1.02 }, // Draynor willow-mint!
+  nemarti_ranged_tutor: { tintHex: '#227238', clothMix: 0.95, clothLift: 1.0 }, // Archer forest-green!
+  ranged_tutor: { tintHex: '#267A3C', clothMix: 0.95, clothLift: 1.0 },
+  millie_miller: { tintHex: '#A68854', clothMix: 0.92, clothLift: 1.04 }, // Warm wheat-cream!
+
+  // Shopkeepers (47 — vivid green-vest selector! Skins, white shirts, aprons & hair stay 100% untouched!)
+  shop_bob: { tintHex: '#B8262E', clothMix: 0.95, clothLift: 0.98 }, // Rich crimson vest!
+  shop_horvik: { tintHex: '#3B6490', clothMix: 0.95, clothLift: 0.98 }, // Steel-slate blue vest!
+  shop_lowe: { tintHex: '#1F7E42', clothMix: 0.94, clothLift: 0.98 }, // Emerald forest vest!
+  shop_lumbridge_general: { tintHex: '#B8782C', clothMix: 0.95, clothLift: 0.98 }, // Warm saddle-ochre vest!
+  shop_port_sarim_fishing: { tintHex: '#20487E', clothMix: 0.95, clothLift: 0.98 }, // Deep navy vest!
+  shop_zeke: { tintHex: '#C69226', clothMix: 0.95, clothLift: 1.02 }, // Desert gold vest!
+  diango: { tintHex: '#D02C34', clothMix: 0.96, clothLift: 1.02 }, // Bright festive scarlet!
+  shop_diango: { tintHex: '#D02C34', clothMix: 0.96, clothLift: 1.02 },
+  baraek: { tintHex: '#9C5C28', clothMix: 0.95, clothLift: 0.98 }, // Fur-trader amber-brown!
+  oziach: { tintHex: '#3A467A', clothMix: 0.95, clothLift: 0.96 }, // Dark iron-indigo!
+  ellis_tanner: { tintHex: '#A66A36', clothMix: 0.94, clothLift: 0.98 },
+  shop_silk_trader: { tintHex: '#2A62B8', clothMix: 0.95, clothLift: 1.0 },
+  shop_gem_trader: { tintHex: '#7A38AC', clothMix: 0.95, clothLift: 1.0 },
+  shop_varrock_swords: { tintHex: '#445C7E', clothMix: 0.94, clothLift: 0.98 },
+  shop_varrock_general: { tintHex: '#9E6E30', clothMix: 0.94, clothLift: 0.98 },
+  shop_bartender: { tintHex: '#A6283C', clothMix: 0.95, clothLift: 0.98 },
+  shop_rimmington_general: { tintHex: '#647C34', clothMix: 0.94, clothLift: 0.98 },
+  shop_brian: { tintHex: '#8E3828', clothMix: 0.95, clothLift: 0.98 },
+  shop_sheared_ram: { tintHex: '#B8964A', clothMix: 0.94, clothLift: 1.02 },
+  fortunato: { tintHex: '#8C327E', clothMix: 0.95, clothLift: 1.0 },
+  shop_fortunato: { tintHex: '#8C327E', clothMix: 0.95, clothLift: 1.0 },
+  shop_jolly_boar: { tintHex: '#A84A2C', clothMix: 0.94, clothLift: 0.98 },
+  shop_dancing_donkey: { tintHex: '#8E5834', clothMix: 0.94, clothLift: 0.98 },
+  sawmill_operator: { tintHex: '#966A30', clothMix: 0.94, clothLift: 0.98 },
+  scavvo: { tintHex: '#247E68', clothMix: 0.95, clothLift: 0.98 },
+  shop_falador_general: { tintHex: '#3472B8', clothMix: 0.95, clothLift: 1.0 },
+  wayne: { tintHex: '#485E84', clothMix: 0.94, clothLift: 0.98 },
+  flynn: { tintHex: '#644888', clothMix: 0.94, clothLift: 0.98 },
+  herquin: { tintHex: '#7E3CA4', clothMix: 0.95, clothLift: 1.0 },
+  shop_edgeville_general: { tintHex: '#5A605C', clothMix: 0.92, clothLift: 0.96 },
+  wydin: { tintHex: '#B48828', clothMix: 0.95, clothLift: 1.0 },
+  grum: { tintHex: '#C29422', clothMix: 0.95, clothLift: 1.02 },
+  brian_archery: { tintHex: '#227446', clothMix: 0.94, clothLift: 0.98 },
+  rommik: { tintHex: '#8A623C', clothMix: 0.94, clothLift: 0.98 },
+  shop_rusty_anchor: { tintHex: '#9C3238', clothMix: 0.95, clothLift: 0.98 },
+  shop_al_kharid_general: { tintHex: '#C0822C', clothMix: 0.95, clothLift: 1.0 },
+  dommik: { tintHex: '#A66838', clothMix: 0.94, clothLift: 0.98 },
+  shop_dommik: { tintHex: '#A66838', clothMix: 0.94, clothLift: 0.98 },
+  louie_legs: { tintHex: '#8A5634', clothMix: 0.94, clothLift: 0.98 },
+  shop_louie_legs: { tintHex: '#8A5634', clothMix: 0.94, clothLift: 0.98 },
+  karim: { tintHex: '#BA5C28', clothMix: 0.95, clothLift: 1.0 },
+  shop_karim: { tintHex: '#BA5C28', clothMix: 0.95, clothLift: 1.0 },
+  ali_morrisane: { tintHex: '#3E4EA8', clothMix: 0.95, clothLift: 1.0 },
+  shop_karamja_general: { tintHex: '#6C8A28', clothMix: 0.95, clothLift: 1.0 },
+  zambo: { tintHex: '#C87822', clothMix: 0.95, clothLift: 1.02 },
+  shop_corsair_general: { tintHex: '#1E7A8C', clothMix: 0.95, clothLift: 1.0 },
+  lidio: { tintHex: '#2E8654', clothMix: 0.94, clothLift: 0.98 },
+};
+
+function getBossVariantVisual(typeId: string): BossVariantVisual {
+  const override = NPC_PALETTE_OVERRIDES[typeId];
+  if (override) {
+    return { scaleMult: 1.0, ...override };
+  }
+  return { scaleMult: 1.0 };
+}
+
+function isEmissiveOrGlowMaterial(mat: BaseMaterial3D): boolean {
+  const lbl = (mat.label || '').toLowerCase();
+  if (
+    lbl.includes('emissive') ||
+    lbl.includes('emit_') ||
+    lbl.includes('glow') ||
+    lbl.includes('eyes') ||
+    lbl.includes('fire') ||
+    lbl.includes('flame') ||
+    lbl.includes('arcane') ||
+    lbl.includes('spectral') ||
+    lbl.includes('lava') ||
+    lbl.includes('magma') ||
+    lbl.includes('runes')
+  ) {
+    return true;
+  }
+  return mat instanceof Material3D && Boolean(mat.emissive);
+}
+
+function isMetallicTrimMaterial(mat: BaseMaterial3D): boolean {
+  if (mat instanceof Material3D && (mat.metallic ?? 0) >= 0.45) return true;
+  const lbl = (mat.label || '').toLowerCase();
+  return (
+    lbl.includes('gold') ||
+    lbl.includes('brass') ||
+    lbl.includes('bronze') ||
+    lbl.includes('steel') ||
+    lbl.includes('iron') ||
+    lbl.includes('plate') ||
+    lbl.includes('metal')
+  );
 }
 
 interface VisibleNpcSlot {
@@ -700,10 +917,10 @@ export class NpcRenderer {
   private readonly getWaterSurfaceY: (wx: number, wz: number) => number;
   private readonly npcs = new Map<number, TrackedNpcVisual>();
 
-  // Shared cached variant material lists so identical bosses / ghosts auto-instance via BonePit with zero leaks!
+  // Shared cached variant material lists so identical NPCs/bosses auto-instance via BonePit with zero leaks!
   private readonly variantMatCache = new Map<string, BaseMaterial3D[]>();
   private readonly staticVariantMatCache = new Map<string, BaseMaterial3D>();
-  private deathReaperRes: DeathReaperResources | null = null;
+  private readonly ownedVariantMats = new Set<BaseMaterial3D>();
   private duckRippleRes: DuckRippleResources | null = null;
 
   // Reused per-frame sort buffers (zero GC churn!)
@@ -751,9 +968,10 @@ export class NpcRenderer {
     if (!tracked.modelRoot) return;
     tracked.modelRoot.traverse((node) => {
       if (node instanceof Mesh3D) {
-        const isEmissiveEye = node.label === 'DeathReaper_GlowingEyes';
-        node.castShadow = isEmissiveEye ? false : castShadow;
-        node.receiveShadow = isEmissiveEye ? false : receiveShadow;
+        const mat = node.material;
+        const isGlow = Boolean(mat && isEmissiveOrGlowMaterial(mat));
+        node.castShadow = isGlow ? false : castShadow;
+        node.receiveShadow = isGlow ? false : receiveShadow;
         node.invalidate();
       }
     });
@@ -798,16 +1016,12 @@ export class NpcRenderer {
     for (let i = 0; i < NPC_ARCHETYPES.length; i++) {
       ids.add(NPC_ARCHETYPES[i].modelId);
     }
-    ids.delete('death_reaper'); // Procedural sculpted Grim Reaper built directly in NpcRenderer.ts!
     return Array.from(ids);
   }
 
   private resolveModelId(arch: NpcArchetype, sheared: boolean): string {
     if (arch.isShearableSheep || arch.modelId === 'sheep_woolly') {
       return sheared ? 'sheep_sheared' : 'sheep_woolly';
-    }
-    if (arch.typeId === 'black_demon') {
-      return 'greater_demon';
     }
     return arch.modelId;
   }
@@ -1084,13 +1298,13 @@ export class NpcRenderer {
     // Drop any cached variant materials built against fallback materials for this modelId
     for (const [k, mats] of this.variantMatCache) {
       if (k.startsWith(`${modelId}:`)) {
-        for (let i = 0; i < mats.length; i++) mats[i].destroy();
+        this.destroyOwnedMaterials(mats);
         this.variantMatCache.delete(k);
       }
     }
     for (const [k, mat] of this.staticVariantMatCache) {
       if (k.startsWith(`${modelId}:`)) {
-        mat.destroy();
+        this.destroyOwnedMaterial(mat);
         this.staticVariantMatCache.delete(k);
       }
     }
@@ -1105,70 +1319,157 @@ export class NpcRenderer {
     }
   }
 
+  private destroyOwnedMaterial(mat: BaseMaterial3D): void {
+    if (this.ownedVariantMats.delete(mat)) {
+      mat.destroy();
+    }
+  }
+
+  private destroyOwnedMaterials(mats: readonly BaseMaterial3D[]): void {
+    for (let i = 0; i < mats.length; i++) {
+      this.destroyOwnedMaterial(mats[i]);
+    }
+  }
+
+  private hasVariantOverrides(variant: BossVariantVisual): boolean {
+    return Boolean(
+      variant.tintHex ||
+        variant.metalTintHex ||
+        variant.runeEmissiveHex ||
+        variant.emissiveHex ||
+        (variant.alpha !== undefined && variant.alpha < 1)
+    );
+  }
+
+  /**
+   * Smart material-targeted PBR variant cloning:
+   * - Emissive / glow / eye / rune materials stay untouched (unless `runeEmissiveHex` is explicitly requested)
+   * - Separate metallic gold/steel/brass trims stay pure metallic (unless `metalTintHex` or wight `alpha` is set)
+   * - Primary matte/cloth materials attach `osrsNpcClothPaletteBit` (skin/sclera/outline-protected fragment cloth recolor!)
+   *   so 256/256 NPCs wear vivid, unmistakable medieval outfits with ZERO skin/face tint leak!
+   */
   private cloneMaterialForVariant(
     src: BaseMaterial3D,
-    isGhost: boolean,
-    variant: BossVariantVisual
+    modelId: string,
+    variant: BossVariantVisual,
+    hasDedicatedClothMat: boolean
   ): BaseMaterial3D {
-    if (isGhost) {
-      if (src instanceof Material3D) {
-        return src.clone({
-          baseColor: 0xc8f4fc,
-          alphaMode: 'blend',
-          alpha: 0.64,
-          roughness: 0.35,
-          emissive: { color: 0x44a8c8, strength: 0.42 },
+    const isGlow = isEmissiveOrGlowMaterial(src);
+    if (isGlow) {
+      if (variant.runeEmissiveHex && src instanceof Material3D) {
+        const hex = hexToRgbNumber(variant.runeEmissiveHex);
+        const cloned = src.clone({
+          baseColor: hex,
+          emissive: { color: hex, strength: 1.6 },
         });
+        this.ownedVariantMats.add(cloned);
+        return cloned;
       }
-      return src.clone({
-        baseColor: 0xc4f0f8,
-        alphaMode: 'blend',
-        alpha: 0.64,
-      });
+      return src;
     }
 
-    if (variant.tintHex || variant.alpha !== undefined) {
-      const tint = variant.tintHex ? hexToRgbNumber(variant.tintHex) : undefined;
-      const alphaOpts =
-        variant.alpha !== undefined && variant.alpha < 1
-          ? { alphaMode: 'blend' as const, alpha: variant.alpha }
-          : {};
-      if (src instanceof Material3D) {
-        return src.clone({
-          ...(tint !== undefined ? { baseColor: tint } : {}),
-          ...alphaOpts,
-          emissive:
-            variant.emissiveHex && variant.emissiveIntensity
-              ? { color: hexToRgbNumber(variant.emissiveHex), strength: variant.emissiveIntensity }
-              : undefined,
-        });
-      }
-      return src.clone({
-        ...(tint !== undefined ? { baseColor: tint } : {}),
+    const isMetal = isMetallicTrimMaterial(src);
+    const alphaOpts =
+      variant.alpha !== undefined && variant.alpha < 1
+        ? { alphaMode: 'blend' as const, alpha: variant.alpha }
+        : {};
+    const emissiveOpt =
+      variant.emissiveHex && variant.emissiveIntensity
+        ? { color: hexToRgbNumber(variant.emissiveHex), strength: variant.emissiveIntensity }
+        : undefined;
+
+    if (isMetal) {
+      const metalHex = variant.metalTintHex ?? (hasDedicatedClothMat ? undefined : variant.tintHex);
+      if (!metalHex && variant.alpha === undefined && !emissiveOpt) return src;
+      const tint = metalHex ? hexToRgbNumber(metalHex) : undefined;
+      const cloned =
+        src instanceof Material3D
+          ? src.clone({
+              ...(tint !== undefined ? { baseColor: tint } : {}),
+              ...alphaOpts,
+              ...(emissiveOpt ? { emissive: emissiveOpt } : {}),
+            })
+          : src.clone({
+              ...(tint !== undefined ? { baseColor: tint } : {}),
+              ...alphaOpts,
+            });
+      this.ownedVariantMats.add(cloned);
+      return cloned;
+    }
+
+    if (!variant.tintHex && variant.alpha === undefined && !emissiveOpt) {
+      return src;
+    }
+
+    // Use skin-safe `osrsNpcClothPaletteBit` for all non-metallic cloth/matte palette overrides!
+    if (variant.tintHex && src instanceof Material3D) {
+      const existingBits = src.extraBits ?? [];
+      const hasBit = existingBits.includes(osrsNpcClothPaletteBit);
+      const cloned = src.clone({
         ...alphaOpts,
+        ...(emissiveOpt ? { emissive: emissiveOpt } : {}),
+        extraBits: hasBit ? existingBits : [...existingBits, osrsNpcClothPaletteBit],
       });
+      const lin: [number, number, number] = [1, 1, 1];
+      hexToLinearTuple(variant.tintHex, lin);
+      const mode = getClothChannelModeForModel(modelId);
+      const mixAmt = variant.clothMix ?? 0.9;
+      const lift = variant.clothLift ?? 1.0;
+      cloned.data.clothColor = [lin[0], lin[1], lin[2], mixAmt];
+      cloned.data.clothParams = [mode, lift, 0, 0];
+      this.ownedVariantMats.add(cloned);
+      return cloned;
     }
 
-    return src;
+    const tint = variant.tintHex ? hexToRgbNumber(variant.tintHex) : undefined;
+    const cloned =
+      src instanceof Material3D
+        ? src.clone({
+            ...(tint !== undefined ? { baseColor: tint } : {}),
+            ...alphaOpts,
+            ...(emissiveOpt ? { emissive: emissiveOpt } : {}),
+          })
+        : src.clone({
+            ...(tint !== undefined ? { baseColor: tint } : {}),
+            ...alphaOpts,
+          });
+    this.ownedVariantMats.add(cloned);
+    return cloned;
   }
 
   private getOrCreateVariantMaterials(
     modelId: string,
     typeId: string,
     sourceMaterials: readonly BaseMaterial3D[],
-    isGhost: boolean,
     variant: BossVariantVisual
   ): BaseMaterial3D[] | undefined {
-    if (!isGhost && !variant.tintHex && variant.alpha === undefined) return undefined;
+    if (!this.hasVariantOverrides(variant)) return undefined;
     const key = `${modelId}:${typeId}`;
     const cached = this.variantMatCache.get(key);
     if (cached && cached.length === sourceMaterials.length) return cached;
     if (cached) {
-      for (let i = 0; i < cached.length; i++) cached[i].destroy();
+      this.destroyOwnedMaterials(cached);
+      this.variantMatCache.delete(key);
+    }
+    if (this.variantMatCache.size >= MAX_VARIANT_MAT_CACHE) {
+      const oldestKey = this.variantMatCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        const oldMats = this.variantMatCache.get(oldestKey);
+        if (oldMats) this.destroyOwnedMaterials(oldMats);
+        this.variantMatCache.delete(oldestKey);
+      }
+    }
+    let hasDedicatedClothMat = false;
+    for (let i = 0; i < sourceMaterials.length; i++) {
+      const m = sourceMaterials[i];
+      if (!isEmissiveOrGlowMaterial(m) && !isMetallicTrimMaterial(m)) {
+        hasDedicatedClothMat = true;
+        break;
+      }
     }
     const created: BaseMaterial3D[] = new Array(sourceMaterials.length);
     for (let i = 0; i < sourceMaterials.length; i++) {
-      created[i] = this.cloneMaterialForVariant(sourceMaterials[i], isGhost, variant);
+      created[i] = this.cloneMaterialForVariant(sourceMaterials[i], modelId, variant, hasDedicatedClothMat);
     }
     this.variantMatCache.set(key, created);
     return created;
@@ -1178,14 +1479,21 @@ export class NpcRenderer {
     modelId: string,
     typeId: string,
     baseMat: Material3D,
-    isGhost: boolean,
     variant: BossVariantVisual
   ): BaseMaterial3D {
-    if (!isGhost && !variant.tintHex && variant.alpha === undefined) return baseMat;
+    if (!this.hasVariantOverrides(variant)) return baseMat;
     const key = `${modelId}:${typeId}:static`;
     const cached = this.staticVariantMatCache.get(key);
     if (cached) return cached;
-    const created = this.cloneMaterialForVariant(baseMat, isGhost, variant);
+    if (this.staticVariantMatCache.size >= MAX_VARIANT_MAT_CACHE) {
+      const oldestKey = this.staticVariantMatCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        const oldMat = this.staticVariantMatCache.get(oldestKey);
+        if (oldMat) this.destroyOwnedMaterial(oldMat);
+        this.staticVariantMatCache.delete(oldestKey);
+      }
+    }
+    const created = this.cloneMaterialForVariant(baseMat, modelId, variant, false);
     this.staticVariantMatCache.set(key, created);
     return created;
   }
@@ -1194,11 +1502,9 @@ export class NpcRenderer {
     this.destroyNpcVisual(tracked);
 
     const modelId = tracked.resolvedModelId;
-    const isReaper = isDeathReaperNpc(tracked.archetype.typeId, modelId);
     const isDuck = isSwimmingDuckNpc(tracked.archetype.typeId, modelId);
-    // Procedural-only NPC models (e.g. death_reaper) have no .glb on disk -> never query AssetLoader (0 404 errors!).
-    const asset = isReaper ? null : this.assets.getNpcModelSync(modelId);
-    const isGhost = isSpectralGhostNpc(tracked.archetype.typeId, modelId);
+    const asset = this.assets.getNpcModelSync(modelId);
+    const isTranslucent = isTranslucentNpc(tracked.archetype.typeId, modelId);
     const variant = getBossVariantVisual(tracked.archetype.typeId);
     const scale = (tracked.archetype.scale ?? 1.0) * variant.scaleMult;
     tracked.baseScale = scale;
@@ -1236,47 +1542,10 @@ export class NpcRenderer {
       container.addChild(rippleMesh);
     }
 
-    const allowSunShadow = this.shadowsEnabled && !isGhost && !isDuck && !(variant.alpha !== undefined && variant.alpha < 1);
+    const allowSunShadow = this.shadowsEnabled && !isTranslucent && !isDuck;
     const castSunShadow = castSunShadowOverride !== undefined ? castSunShadowOverride && allowSunShadow : allowSunShadow;
 
-    if (isReaper) {
-      if (!this.deathReaperRes) {
-        this.deathReaperRes = buildDeathReaperResources();
-      }
-      const res = this.deathReaperRes;
-      const reaperRoot = new Container3D({ label: `NpcDeathReaper_${tracked.state.id}` });
-      new Mesh3D({
-        label: 'DeathReaper_CloakAndScythe',
-        geometry: res.bodyGeo,
-        material: res.bodyMat,
-        castShadow: castSunShadow,
-        receiveShadow: this.shadowsEnabled,
-        parent: reaperRoot,
-      });
-      new Mesh3D({
-        label: 'DeathReaper_GlowingEyes',
-        geometry: res.glowGeo,
-        material: res.glowMat,
-        castShadow: false,
-        receiveShadow: false,
-        parent: reaperRoot,
-      });
-      reaperRoot.scale.set(scale, scale, scale);
-      container.addChild(reaperRoot);
-
-      tracked.container = container;
-      tracked.modelRoot = reaperRoot;
-      tracked.model = null;
-      tracked.staticFallbackMesh = null;
-      tracked.shadowMesh = shadowMesh;
-      tracked.rippleMesh = rippleMesh;
-      tracked.fader = null;
-      tracked.currentClip = '';
-      tracked.mountedModelId = modelId;
-      tracked.mountedIsFallback = false;
-      tracked.isRigged = false;
-      tracked.shadowCasting = castSunShadow;
-    } else if (rigged && asset?.source) {
+    if (rigged && asset?.source) {
       // Auto-instanced BonePit animated Model3D!
       const useCoalesced = Boolean(asset.skinnedParts && asset.skinnedParts.length > 0);
       const variantMats = useCoalesced
@@ -1285,7 +1554,6 @@ export class NpcRenderer {
             modelId,
             tracked.archetype.typeId,
             asset.source.materials,
-            isGhost,
             variant
           );
       const model = new Model3D({
@@ -1297,7 +1565,7 @@ export class NpcRenderer {
         materials: variantMats,
       });
 
-      // Wave 16H Skinned NPC Coalescing: replaces 6-7 individual body/gear SkinnedMeshes with 1-2
+      // Wave 16H Skinned NPC Coalescing: replaces 6-7 individual body/gear SkinnedMeshes with 1-3
       // coalesced skinned Mesh3Ds bound to the exact same model.skeletons[0] (-70 to -105 city DE calls!)
       if (useCoalesced && asset.skinnedParts && model.skeletons.length === 1) {
         const rawMeshes: Mesh3D[] = [];
@@ -1314,19 +1582,20 @@ export class NpcRenderer {
           `${modelId}:coal`,
           tracked.archetype.typeId,
           coalBaseMats,
-          isGhost,
           variant
         );
         const skel = model.skeletons[0];
         for (let i = 0; i < asset.skinnedParts.length; i++) {
           const part = asset.skinnedParts[i];
+          const mat = coalVariantMats ? coalVariantMats[i] : part.material;
+          const isGlow = isEmissiveOrGlowMaterial(mat);
           const coalMesh = new Mesh3D({
             label: `NpcCoal_${modelId}_${i}`,
             geometry: part.geometry,
-            material: coalVariantMats ? coalVariantMats[i] : part.material,
+            material: mat,
             skeleton: skel,
-            castShadow: castSunShadow,
-            receiveShadow: this.shadowsEnabled,
+            castShadow: isGlow ? false : castSunShadow,
+            receiveShadow: isGlow ? false : this.shadowsEnabled,
           });
           model.addChild(coalMesh);
         }
@@ -1360,7 +1629,6 @@ export class NpcRenderer {
         modelId,
         tracked.archetype.typeId,
         asset.staticMaterial,
-        isGhost,
         variant
       );
       const mesh = new Mesh3D({
@@ -1520,16 +1788,18 @@ export class NpcRenderer {
       const sway = Math.sin(tInd * 2.6 + phaseOff);
       rollZ += sway * 0.05;
       syMult += Math.sin(tInd * 2.9 + phaseOff) * 0.02;
-    } else if (isDeathReaperNpc(typeId, mid)) {
-      // Ominous slow Grim Reaper levitation + gentle cloak sway!
-      offsetY += 0.08 + Math.sin(tInd * 2.0 + phaseOff) * 0.06;
-      rollZ += Math.sin(tInd * 1.25 + phaseOff * 0.6) * 0.032;
-      pitchX += Math.sin(tInd * 1.6 + phaseOff) * 0.025;
-    } else if (isTranslucentNpc(typeId, mid)) {
-      // Eerie levitating hover for Ghosts & all 6 Barrows Brothers!
-      offsetY += 0.12 + Math.sin(tInd * 2.2 + phaseOff) * 0.085;
-      rollZ += Math.sin(tInd * 1.4 + phaseOff * 0.7) * 0.04;
-    } else if (mid === 'giant_spider' || mid === 'spider' || typeId.includes('spider')) {
+    } else if (isNativeHoveringNpc(typeId, mid)) {
+      // Smooth ethereal hover for native-elevated GLBs (ghost, restless_ghost, shade, death_reaper, fairy; minY >= +0.12m!)
+      const bobAmp = mid === 'fairy' ? 0.065 : 0.055;
+      const bobFreq = mid === 'fairy' ? 2.8 : 2.1;
+      offsetY += Math.sin(tInd * bobFreq + phaseOff) * bobAmp;
+      rollZ += Math.sin(tInd * 1.35 + phaseOff * 0.7) * 0.032;
+      pitchX += Math.sin(tInd * 1.6 + phaseOff) * 0.022;
+    } else if (isBarrowsBrotherModel(mid)) {
+      // Eerie tomb-wight levitation for all 6 Barrows Brothers (GLB minY = 0.0 -> floats cleanly +0.02..+0.11m!)
+      offsetY += 0.065 + Math.sin(tInd * 2.2 + phaseOff) * 0.045;
+      rollZ += Math.sin(tInd * 1.4 + phaseOff * 0.7) * 0.032;
+    } else if (mid === 'giant_spider' || mid === 'deadly_red_spider' || mid === 'spider' || typeId.includes('spider')) {
       // Grounded arachnid breathing pulse with all 8 legs planted on terrain!
       const pulse = Math.sin(tInd * 2.8 + phaseOff);
       syMult += pulse * 0.022;
@@ -1692,11 +1962,10 @@ export class NpcRenderer {
       }
 
       // Mount or swap model (e.g. sheep_woolly <-> sheep_sheared OR LOD switch OR fallback -> loaded GLB)
-      const isProceduralReaper = isDeathReaperNpc(tracked.archetype.typeId, tracked.resolvedModelId);
-      const latestAsset = isProceduralReaper ? null : this.assets.getNpcModelSync(tracked.resolvedModelId);
-      const canUpgradeRig = !isProceduralReaper && wantRigged && !tracked.isRigged && latestAsset?.source !== null;
-      const canUpgradeFallback = !isProceduralReaper && tracked.mountedIsFallback && latestAsset !== null && !latestAsset.isFallback;
-      const shouldDemoteRig = !isProceduralReaper && !wantRigged && tracked.isRigged;
+      const latestAsset = this.assets.getNpcModelSync(tracked.resolvedModelId);
+      const canUpgradeRig = wantRigged && !tracked.isRigged && latestAsset?.source !== null;
+      const canUpgradeFallback = tracked.mountedIsFallback && latestAsset !== null && !latestAsset.isFallback;
+      const shouldDemoteRig = !wantRigged && tracked.isRigged;
       if (
         !tracked.container ||
         tracked.mountedModelId !== tracked.resolvedModelId ||
@@ -1748,21 +2017,12 @@ export class NpcRenderer {
       this.destroyNpcVisual(tracked);
     }
     this.npcs.clear();
-    for (const mats of this.variantMatCache.values()) {
-      for (let i = 0; i < mats.length; i++) mats[i].destroy();
-    }
-    this.variantMatCache.clear();
-    for (const mat of this.staticVariantMatCache.values()) {
+    for (const mat of this.ownedVariantMats) {
       mat.destroy();
     }
+    this.ownedVariantMats.clear();
+    this.variantMatCache.clear();
     this.staticVariantMatCache.clear();
-    if (this.deathReaperRes) {
-      this.deathReaperRes.bodyGeo.destroy(true);
-      this.deathReaperRes.glowGeo.destroy(true);
-      this.deathReaperRes.bodyMat.destroy();
-      this.deathReaperRes.glowMat.destroy();
-      this.deathReaperRes = null;
-    }
     if (this.duckRippleRes) {
       this.duckRippleRes.geometry.destroy(true);
       this.duckRippleRes.material.destroy();

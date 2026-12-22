@@ -217,6 +217,11 @@ export class SceneManager {
   private bloomEffect: BloomEffect | null = null;
   private readonly graphDebugger: RenderGraphDebugger;
 
+  // Tracked CSS viewport & backing buffer alignment state (prevents early-session WebGL2 gl.viewport drift!)
+  private lastViewportCssW = 0;
+  private lastViewportCssH = 0;
+  private lastViewportDpr = 0;
+
   // Throttled RenderGraphDebugger metrics cache (never capture every frame!)
   private lastGraphSampleMs = 0;
   private cachedDrawCalls = 0;
@@ -617,6 +622,8 @@ export class SceneManager {
     this.app.stage.addChild(this.view);
     this.initialized = true;
     this.applyGraphicsQuality(this.config.graphicsQuality);
+    // Guarantee renderer screen, View3D, backing canvas, and WebGL2 gl.viewport match live CSS immediately after async init!
+    this.syncViewportCanvasAlignment(true);
   }
 
   private isTypingInInput(target: EventTarget | null): boolean {
@@ -669,6 +676,10 @@ export class SceneManager {
       this.zoom = OSRS_DEFAULT_ZOOM;
       this.targetZoom = OSRS_DEFAULT_ZOOM;
       this.updateCameraTransform();
+    }
+    if (!active) {
+      // Force full renderer/view/gl.viewport alignment when transitioning out of login flyover!
+      this.syncViewportCanvasAlignment(true);
     }
   }
 
@@ -1395,6 +1406,42 @@ export class SceneManager {
     this.app.renderer.resize(w, h, dpr);
     this.view.setSize(w, h);
     this.view.autoResize = true;
+    if (!this.isWebGPU) {
+      const gl = (this.app.renderer as WebGLRenderer).gl;
+      if (gl && this.canvas.width > 0 && this.canvas.height > 0) {
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      }
+    }
+    this.lastViewportCssW = w;
+    this.lastViewportCssH = h;
+    this.lastViewportDpr = dpr;
+  }
+
+  /**
+   * Zero-alloc viewport alignment guard: detects any drift between CSS canvas size, PixiJS renderer.screen,
+   * View3D size, backing canvas dimensions, or DPR (e.g. during async WebGL2 init or login->world transition)
+   * and re-syncs immediately. Returns true if a resize was performed.
+   */
+  public syncViewportCanvasAlignment(force = false): boolean {
+    if (!this.initialized || this.disposed || !this.app?.renderer) return false;
+    const w = Math.max(1, Math.round(this.canvas.clientWidth || window.innerWidth));
+    const h = Math.max(1, Math.round(this.canvas.clientHeight || window.innerHeight));
+    const dpr = this.getTargetResolution();
+    const expectedBackingW = Math.max(1, Math.round(w * dpr));
+    const expectedBackingH = Math.max(1, Math.round(h * dpr));
+    const scr = this.app.renderer.screen;
+    const drifted =
+      force ||
+      w !== this.lastViewportCssW ||
+      h !== this.lastViewportCssH ||
+      Math.abs(dpr - this.lastViewportDpr) > 1e-3 ||
+      Math.round(scr.width) !== w ||
+      Math.round(scr.height) !== h ||
+      Math.abs(this.canvas.width - expectedBackingW) > 1 ||
+      Math.abs(this.canvas.height - expectedBackingH) > 1;
+    if (!drifted) return false;
+    this.resize(w, h);
+    return true;
   }
 
   public render(): void {

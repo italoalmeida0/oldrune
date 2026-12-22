@@ -75,6 +75,8 @@ interface StunStarRig {
 
 export type ActionVfxKind =
   | 'melee_slash'
+  | 'melee_stab'
+  | 'melee_crush'
   | 'spec_slash'
   | 'teleport'
   | 'woodcut'
@@ -290,6 +292,146 @@ function buildQuestBeaconGeometry(): Geometry3D {
       pushTri(b0, b1, t1, 1.0);
       pushTri(b0, t1, t0, 1.0);
     }
+  }
+
+  return new Geometry3D({
+    positions: new Float32Array(pos),
+    normals: new Float32Array(norm),
+    uvs: new Float32Array(uv),
+    colors: new Float32Array(col),
+    indices: new Uint16Array(idx),
+  });
+}
+
+/**
+ * Sleek curved crescent sword-slash ribbon sweeping around +Z forward:
+ * tapers cleanly to razor tips with soft per-vertex RGBA feathering (zero opaque rectangular bar!).
+ */
+function buildCrescentSlashGeometry(): Geometry3D {
+  const segs = 16;
+  const halfSpan = (64 * Math.PI) / 180; // 128 deg graceful curved sweep
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const ang = -halfSpan + u * (halfSpan * 2);
+    const tipEnv = Math.sin(u * Math.PI);
+    const width = Math.pow(tipEnv, 0.78) * 0.16;
+    const rOuter = 0.74 + tipEnv * 0.06;
+    const rInner = Math.max(0.46, rOuter - width);
+    const yTilt = (u - 0.5) * 0.16;
+    const s = Math.sin(ang);
+    const c = Math.cos(ang);
+
+    // Outer leading blade edge (crisp translucent silver-white) & inner trailing wake (fades to 0 alpha!)
+    const outerAlpha = Math.pow(tipEnv, 0.65) * 0.94;
+    pos.push(s * rInner, yTilt, c * rInner, s * rOuter, yTilt, c * rOuter);
+    norm.push(0, 1, 0, 0, 1, 0);
+    uv.push(u, 0, u, 1);
+    col.push(0.86, 0.92, 1.0, 0.0, 1.0, 1.0, 1.0, outerAlpha);
+  }
+
+  for (let i = 0; i < segs; i++) {
+    const a = i * 2;
+    const b = (i + 1) * 2;
+    idx.push(a, a + 1, b + 1, a, b + 1, b);
+  }
+
+  return new Geometry3D({
+    positions: new Float32Array(pos),
+    normals: new Float32Array(norm),
+    uvs: new Float32Array(uv),
+    colors: new Float32Array(col),
+    indices: new Uint16Array(idx),
+  });
+}
+
+/**
+ * Slender crossed-ribbon forward thrust streak for `attack_stab` (feathered tail -> needle point along +Z).
+ */
+function buildStabStreakGeometry(): Geometry3D {
+  const segs = 10;
+  const zStart = 0.26;
+  const zEnd = 0.98;
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  let vBase = 0;
+
+  const pushBladeRibbon = (vertical: boolean) => {
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const z = zStart + (zEnd - zStart) * u;
+      // Slender needle envelope peaking near front tip (u ~ 0.72), zero at both ends
+      const env = u < 0.72 ? Math.pow(u / 0.72, 0.85) : Math.pow((1 - u) / 0.28, 0.75);
+      const halfW = env * 0.072;
+      const alpha = Math.pow(u, 0.7) * Math.sin(u * Math.PI) * 0.92;
+      if (vertical) {
+        pos.push(0, -halfW, z, 0, 0, z, 0, halfW, z);
+        norm.push(1, 0, 0, 1, 0, 0, 1, 0, 0);
+      } else {
+        pos.push(-halfW, 0, z, 0, 0, z, halfW, 0, z);
+        norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+      }
+      uv.push(u, 0, u, 0.5, u, 1);
+      col.push(0.88, 0.94, 1.0, 0.0, 1.0, 1.0, 1.0, alpha, 0.88, 0.94, 1.0, 0.0);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = vBase + i * 3;
+      const b = vBase + (i + 1) * 3;
+      idx.push(a, b, b + 1, a, b + 1, a + 1);
+      idx.push(a + 1, b + 1, b + 2, a + 1, b + 2, a + 2);
+    }
+    vBase += (segs + 1) * 3;
+  };
+
+  pushBladeRibbon(false);
+  pushBladeRibbon(true);
+
+  return new Geometry3D({
+    positions: new Float32Array(pos),
+    normals: new Float32Array(norm),
+    uvs: new Float32Array(uv),
+    colors: new Float32Array(col),
+    indices: new Uint16Array(idx),
+  });
+}
+
+/**
+ * Subtle radial shockwave ring on the XZ plane for `attack_crush` downward impacts (feathered inner/outer alpha).
+ */
+function buildCrushImpactGeometry(): Geometry3D {
+  const segs = 20;
+  const rInner = 0.18;
+  const rMid = 0.36;
+  const rOuter = 0.54;
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const ang = u * Math.PI * 2;
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    pos.push(c * rInner, 0, s * rInner, c * rMid, 0.015, s * rMid, c * rOuter, 0, s * rOuter);
+    norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    uv.push(u, 0, u, 0.5, u, 1);
+    col.push(0.92, 0.88, 0.78, 0.0, 1.0, 0.97, 0.9, 0.82, 0.88, 0.82, 0.72, 0.0);
+  }
+  for (let i = 0; i < segs; i++) {
+    const a = i * 3;
+    const b = (i + 1) * 3;
+    idx.push(a, b, b + 1, a, b + 1, a + 1);
+    idx.push(a + 1, b + 1, b + 2, a + 1, b + 2, a + 2);
   }
 
   return new Geometry3D({
@@ -1060,6 +1202,8 @@ export class VfxRenderer {
   private readonly starGeo: Geometry3D;
   private readonly sparkGeo: Geometry3D;
   private readonly slashGeo: Geometry3D;
+  private readonly stabGeo: Geometry3D;
+  private readonly crushRingGeo: Geometry3D;
   private readonly ringGeo: Geometry3D;
   private readonly homeTpArcGeo: Geometry3D;
   private readonly homeTpSigilGeo: Geometry3D;
@@ -1200,9 +1344,10 @@ export class VfxRenderer {
         lastKey: '',
       };
     };
-    this.trueTileOutline = makeTileOutline('RL_TrueTileMat', '#00E5FF', 0.9, 0.14, 0.048);
-    this.destTileOutline = makeTileOutline('RL_DestTileMat', '#FFD54F', 0.92, 0.17, 0.056);
-    this.hoverTileOutline = makeTileOutline('RL_HoverTileMat', '#FFFFFF', 0.56, 0.07, 0.04);
+    // Flush terrain-conforming hollow RuneLite tile borders (interior fill 0.0 -> zero boot-sole clipping/tinting!).
+    this.trueTileOutline = makeTileOutline('RL_TrueTileMat', '#00E5FF', 0.94, 0.0, 0.014);
+    this.destTileOutline = makeTileOutline('RL_DestTileMat', '#FFD54F', 0.94, 0.0, 0.016);
+    this.hoverTileOutline = makeTileOutline('RL_HoverTileMat', '#FFFFFF', 0.58, 0.0, 0.012);
 
     // Wave 15 RuneLite Ground Markers (1 DC), Shortest Path Trail (1 DC) & Quest Helper Beacon (1 DC)
     this.groundMarkersMat = createUnlitMaterial({
@@ -1268,15 +1413,10 @@ export class VfxRenderer {
     this.puffGeo = new IcosahedronGeometry({ radius: 0.14, detail: 0 });
     this.starGeo = new IcosahedronGeometry({ radius: 0.085, detail: 0 });
     this.sparkGeo = new IcosahedronGeometry({ radius: 0.075, detail: 0 });
-    // Curved crescent slash arc for melee & special attack swings!
-    this.slashGeo = buffersToGeometry3D(
-      createPrimitiveBuffers('cube', {
-        width: 1.05,
-        height: 0.08,
-        depth: 0.24,
-        tz: 0.65,
-      })
-    );
+    // Sleek curved crescent slash ribbon, slender thrust streak & radial crush impact ring (zero rectangular plank!)
+    this.slashGeo = buildCrescentSlashGeometry();
+    this.stabGeo = buildStabStreakGeometry();
+    this.crushRingGeo = buildCrushImpactGeometry();
 
     // Authentic 3-phase OSRS Home Teleport Ritual shared procedural geometries (shared across all players, zero leak!)
     const arcStep = (Math.PI * 2) / HOME_TP_ARC_COUNT;
@@ -2337,23 +2477,29 @@ export class VfxRenderer {
 
     const color =
       kind === 'spec_slash'
-        ? 0xff5a18
+        ? 0xff7a24
         : kind === 'melee_slash'
-          ? 0xfff2cc
-          : kind === 'teleport'
-            ? 0x8e54ff
-            : kind === 'woodcut'
-              ? 0xc68a44
-              : kind === 'mining'
-                ? 0xffcf44
-                : kind === 'fishing'
-                  ? 0x6cd8ff
-                  : kind === 'prayer'
-                    ? 0xffe868
-                    : kind === 'heal'
-                      ? 0x4eff7a
-                      : 0xffb838;
+          ? 0xe8f2fc
+          : kind === 'melee_stab'
+            ? 0xf0f6ff
+            : kind === 'melee_crush'
+              ? 0xe4d6ba
+              : kind === 'teleport'
+                ? 0x8e54ff
+                : kind === 'woodcut'
+                  ? 0xc68a44
+                  : kind === 'mining'
+                    ? 0xffcf44
+                    : kind === 'fishing'
+                      ? 0x6cd8ff
+                      : kind === 'prayer'
+                        ? 0xffe868
+                        : kind === 'heal'
+                          ? 0x4eff7a
+                          : 0xffb838;
 
+    const isMelee =
+      kind === 'melee_slash' || kind === 'melee_stab' || kind === 'melee_crush' || kind === 'spec_slash';
     const isEmissive = kind !== 'woodcut';
     const isHalo = kind === 'teleport' || kind === 'prayer';
     const baseAlpha =
@@ -2362,28 +2508,44 @@ export class VfxRenderer {
         : kind === 'prayer'
           ? 0.38
           : kind === 'spec_slash'
-            ? 0.82
+            ? 0.64
             : kind === 'melee_slash'
-              ? 0.68
-              : 0.88;
+              ? 0.42
+              : kind === 'melee_stab'
+                ? 0.48
+                : kind === 'melee_crush'
+                  ? 0.46
+                  : 0.88;
+    // Keep normal melee emissive strictly below BloomEffect threshold (1.02) so slashes look sleek & metallic, NEVER neon white!
+    const emissiveStrength =
+      kind === 'spec_slash'
+        ? 1.15
+        : kind === 'melee_slash' || kind === 'melee_stab'
+          ? 0.35
+          : kind === 'melee_crush'
+            ? 0.3
+            : kind === 'teleport'
+              ? 1.75
+              : kind === 'prayer'
+                ? 1.45
+                : 1.65;
     const mat = createHdosPbrMaterial({
       label: `VFX_Act_${kind}`,
       baseColor: color,
-      vertexColors: false,
-      roughness: 0.25,
+      vertexColors: isMelee,
+      roughness: isMelee ? 0.35 : 0.25,
       alphaMode: 'blend',
       alpha: baseAlpha,
-      doubleSided: isHalo || kind === 'melee_slash' || kind === 'spec_slash',
+      doubleSided: isHalo || isMelee,
       ...(isEmissive
         ? {
             emissiveColor: color,
-            emissiveStrength:
-              kind === 'spec_slash' ? 2.8 : kind === 'teleport' ? 1.75 : kind === 'prayer' ? 1.45 : 2.0,
+            emissiveStrength,
           }
         : {}),
       fog: false,
     });
-    if (isHalo || kind === 'melee_slash' || kind === 'spec_slash') {
+    if (isHalo || isMelee) {
       mat.state.depthMask = false;
     }
 
@@ -2396,31 +2558,85 @@ export class VfxRenderer {
         const m = new Mesh3D({
           geometry: this.slashGeo,
           material: mat,
-          position: { x: 0, y: 1.08 + a * 0.22, z: 0 },
-          scale: kind === 'spec_slash' ? 1.45 : 0.92,
+          position: { x: 0, y: 1.06 + a * 0.2, z: 0 },
+          scale: kind === 'spec_slash' ? 1.18 : 0.94,
           castShadow: false,
           receiveShadow: false,
           parent: g,
         });
-        m.rotation.set(a === 0 ? 0.25 : -0.35, yaw - 0.9, 0);
-        parts.push({ mesh: m, vel: new Vector3(0, 0, 0), spin: kind === 'spec_slash' ? 9.5 : 7.5 });
+        m.rotation.set(a === 0 ? 0.22 : -0.32, yaw - 0.55, a === 0 ? -0.14 : 0.2);
+        parts.push({ mesh: m, vel: new Vector3(0, 0, 0), spin: kind === 'spec_slash' ? 6.8 : 4.8 });
       }
       if (kind === 'spec_slash') {
-        for (let i = 0; i < 6; i++) {
-          const ang = yaw + ((i - 2.5) * 0.35);
+        for (let i = 0; i < 5; i++) {
+          const ang = yaw + (i - 2) * 0.32;
           const m = new Mesh3D({
             geometry: this.sparkGeo,
             material: mat,
-            position: { x: Math.sin(ang) * 0.55, y: 1.12, z: Math.cos(ang) * 0.55 },
-            scale: 1.15,
+            position: { x: Math.sin(ang) * 0.58, y: 1.12, z: Math.cos(ang) * 0.58 },
+            scale: 0.48,
             castShadow: false,
             receiveShadow: false,
             parent: g,
           });
-          parts.push({ mesh: m, vel: new Vector3(Math.sin(ang) * 2.2, 1.3 + (i % 3) * 0.4, Math.cos(ang) * 2.2), spin: 8 });
+          parts.push({ mesh: m, vel: new Vector3(Math.sin(ang) * 1.9, 1.15 + (i % 3) * 0.3, Math.cos(ang) * 1.9), spin: 7 });
         }
       }
-      this.actionBursts.push({ group: g, kind, parts, material: mat, baseAlpha, elapsed: 0, duration: kind === 'spec_slash' ? 0.42 : 0.28, baseYaw: yaw });
+      this.actionBursts.push({ group: g, kind, parts, material: mat, baseAlpha, elapsed: 0, duration: kind === 'spec_slash' ? 0.34 : 0.22, baseYaw: yaw });
+      return;
+    }
+
+    if (kind === 'melee_stab') {
+      const m = new Mesh3D({
+        geometry: this.stabGeo,
+        material: mat,
+        position: { x: 0, y: 1.08, z: 0 },
+        scale: 1.0,
+        castShadow: false,
+        receiveShadow: false,
+        parent: g,
+      });
+      m.rotation.set(0, yaw, 0);
+      parts.push({
+        mesh: m,
+        vel: new Vector3(Math.sin(yaw) * 1.35, 0, Math.cos(yaw) * 1.35),
+        spin: 0,
+      });
+      this.actionBursts.push({ group: g, kind, parts, material: mat, baseAlpha, elapsed: 0, duration: 0.22, baseYaw: yaw });
+      return;
+    }
+
+    if (kind === 'melee_crush') {
+      const fx = Math.sin(yaw) * 0.62;
+      const fz = Math.cos(yaw) * 0.62;
+      const ring = new Mesh3D({
+        geometry: this.crushRingGeo,
+        material: mat,
+        position: { x: fx, y: 0.12, z: fz },
+        scale: 0.52,
+        castShadow: false,
+        receiveShadow: false,
+        parent: g,
+      });
+      parts.push({ mesh: ring, vel: new Vector3(0, 0.08, 0), spin: 1.4 });
+      for (let i = 0; i < 4; i++) {
+        const ang = yaw + (i / 4) * Math.PI * 2 + 0.35;
+        const dust = new Mesh3D({
+          geometry: this.puffGeo,
+          material: mat,
+          position: { x: fx + Math.cos(ang) * 0.16, y: 0.14, z: fz + Math.sin(ang) * 0.16 },
+          scale: 0.28,
+          castShadow: false,
+          receiveShadow: false,
+          parent: g,
+        });
+        parts.push({
+          mesh: dust,
+          vel: new Vector3(Math.cos(ang) * 0.85, 0.95 + (i % 2) * 0.25, Math.sin(ang) * 0.85),
+          spin: 4.5,
+        });
+      }
+      this.actionBursts.push({ group: g, kind, parts, material: mat, baseAlpha, elapsed: 0, duration: 0.28, baseYaw: yaw });
       return;
     }
 
@@ -2593,19 +2809,32 @@ export class VfxRenderer {
       const t = Math.min(1, b.elapsed / b.duration);
       b.material.alpha = Math.max(0, (1 - t * t) * b.baseAlpha);
       const gravity =
-        b.kind === 'teleport' || b.kind === 'prayer' || b.kind === 'heal' || b.kind === 'melee_slash' || b.kind === 'spec_slash'
+        b.kind === 'teleport' ||
+        b.kind === 'prayer' ||
+        b.kind === 'heal' ||
+        b.kind === 'melee_slash' ||
+        b.kind === 'melee_stab' ||
+        b.kind === 'spec_slash'
           ? 0
-          : 5.2;
+          : b.kind === 'melee_crush'
+            ? 3.6
+            : 5.2;
       for (let k = 0; k < b.parts.length; k++) {
         const pt = b.parts[k];
         pt.mesh.position.addScaledVector(pt.vel, clampedDt);
-        if (gravity > 0) pt.vel.y -= gravity * clampedDt;
+        if (gravity > 0 && !(b.kind === 'melee_crush' && k === 0)) pt.vel.y -= gravity * clampedDt;
         pt.mesh.rotation.y += pt.spin * clampedDt;
         if (b.kind === 'teleport' && k < 2) {
           const s = 0.88 + t * 0.34;
           pt.mesh.scale.set(s, 1, s);
         } else if (b.kind === 'prayer' && k === 0) {
           const s = 0.82 + t * 0.28;
+          pt.mesh.scale.set(s, 1, s);
+        } else if (b.kind === 'melee_crush' && k === 0) {
+          const s = 0.52 + t * 0.82;
+          pt.mesh.scale.set(s, 1, s);
+        } else if (b.kind === 'melee_slash' && k === 0) {
+          const s = 0.88 + t * 0.16;
           pt.mesh.scale.set(s, 1, s);
         }
       }
@@ -2667,8 +2896,12 @@ export class VfxRenderer {
       if (prevAnim !== undefined && prevAnim !== animKey) {
         if (aid === 'spec_attack') {
           this.triggerActionVfx('spec_slash', p.worldX, p.worldY, p.worldZ, p.currentYaw);
-        } else if (aid === 'attack_slash' || aid === 'attack_stab' || aid === 'attack_crush') {
+        } else if (aid === 'attack_slash') {
           this.triggerActionVfx('melee_slash', p.worldX, p.worldY, p.worldZ, p.currentYaw);
+        } else if (aid === 'attack_stab') {
+          this.triggerActionVfx('melee_stab', p.worldX, p.worldY, p.worldZ, p.currentYaw);
+        } else if (aid === 'attack_crush') {
+          this.triggerActionVfx('melee_crush', p.worldX, p.worldY, p.worldZ, p.currentYaw);
         } else if (aid === 'teleport_cast') {
           this.recentTeleportCastMs.set(p.state.id, nowMs);
           this.triggerActionVfx('teleport', p.worldX, p.worldY, p.worldZ, p.currentYaw);
@@ -2941,14 +3174,25 @@ export class VfxRenderer {
     fillAlpha: number,
     yLift: number
   ): Geometry3D {
-    const pad = 0.035;
-    const bw = 0.075; // Crisp 7.5cm RuneLite border ribbon!
+    const pad = 0.028;
+    const bw = 0.056; // Sleek 5.6cm hollow RuneLite border ribbon (leaves generous 0.83m clear interior for boots!)
     const o0 = pad;
     const o1 = 1 - pad;
     const i0 = pad + bw;
     const i1 = 1 - pad - bw;
 
-    const sampleY = (u: number, v: number) => getTileHeight(this.worldMap, plane, tx + u, tz + v) + yLift;
+    // Sample the exact 4 terrain corner heights matching terrainChunk.worker.ts (safe even on world border!).
+    const stride = this.worldMap.size + 1;
+    const planeOffsetY = getTileHeight(this.worldMap, plane, tx, tz) - this.worldMap.heights[tz * stride + tx];
+    const h00 = this.worldMap.heights[tz * stride + tx] + planeOffsetY;
+    const h10 = this.worldMap.heights[tz * stride + tx + 1] + planeOffsetY;
+    const h01 = this.worldMap.heights[(tz + 1) * stride + tx] + planeOffsetY;
+    const h11 = this.worldMap.heights[(tz + 1) * stride + tx + 1] + planeOffsetY;
+    const sampleY = (u: number, v: number) => {
+      const top = h00 + (h10 - h00) * u;
+      const bot = h01 + (h11 - h01) * u;
+      return top + (bot - top) * v + yLift;
+    };
 
     const pos: number[] = [];
     const norm: number[] = [];
@@ -2982,11 +3226,20 @@ export class VfxRenderer {
       vBase += 4;
     };
 
-    // 4 crisp mitered outer border ribbons (N, S, W, E) + subtle translucent inner fill
-    pushQuad(o0, o0, o0, i0, o1, i0, o1, o0, borderAlpha); // North
-    pushQuad(o0, i1, o0, o1, o1, o1, o1, i1, borderAlpha); // South
-    pushQuad(o0, i0, o0, i1, i0, i1, i0, i0, borderAlpha); // West
-    pushQuad(i1, i0, i1, i1, o1, i1, o1, i0, borderAlpha); // East
+    // 4 crisp terrain-conforming outer border ribbons (N, S, W, E), subdivided 2x along each edge for ridges/twists.
+    const segs = 2;
+    for (let s = 0; s < segs; s++) {
+      const t0 = s / segs;
+      const t1 = (s + 1) / segs;
+      const uA = o0 + (o1 - o0) * t0;
+      const uB = o0 + (o1 - o0) * t1;
+      pushQuad(uA, o0, uA, i0, uB, i0, uB, o0, borderAlpha); // North
+      pushQuad(uA, i1, uA, o1, uB, o1, uB, i1, borderAlpha); // South
+      const vA = i0 + (i1 - i0) * t0;
+      const vB = i0 + (i1 - i0) * t1;
+      pushQuad(o0, vA, o0, vB, i0, vB, i0, vA, borderAlpha); // West
+      pushQuad(i1, vA, i1, vB, o1, vB, o1, vA, borderAlpha); // East
+    }
     if (fillAlpha > 0.001) {
       pushQuad(i0, i0, i0, i1, i1, i1, i1, i0, fillAlpha);
     }
@@ -3517,6 +3770,8 @@ export class VfxRenderer {
     this.starGeo.destroy(true);
     this.sparkGeo.destroy(true);
     this.slashGeo.destroy(true);
+    this.stabGeo.destroy(true);
+    this.crushRingGeo.destroy(true);
     this.ringGeo.destroy(true);
     this.homeTpArcGeo.destroy(true);
     this.homeTpSigilGeo.destroy(true);

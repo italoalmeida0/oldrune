@@ -1850,9 +1850,10 @@ const BARBARIAN_EDGEVILLE_NPC_SPAWNS: readonly NpcSpawnDef[] = [
   bsp('barbarian', 315, 588, 0, 0), bsp('barbarian', 315, 610, 0, 64),
   bsp('duck', 334, 588, 0, 0), bsp('duck', 336, 599, 0, 128), bsp('duck', 334, 612, 0, 64),
 
-  // Cooks' Guild Head Chef
+  // Cooks' Guild Head Chef & Varrock-Barbarian Woodland Grizzly Bears
   bsp('head_chef', 366, 576, 0, 0),
   bsp('master_chef', 366, 577, 0, 0),
+  bsp('grizzly_bear', 356, 602, 0, 64), bsp('grizzly_bear', 368, 610, 0, 192),
 
   // Ice Mountain Oracle, Willow (Camdozaal) & Dwarven Miners!
   bsp('oracle', 228, 528, 0, 0),
@@ -1866,13 +1867,15 @@ const BARBARIAN_EDGEVILLE_NPC_SPAWNS: readonly NpcSpawnDef[] = [
   bsp('black_knight', 237, 445, 1, 0), bsp('black_knight', 229, 444, 1, 192), bsp('black_knight', 243, 449, 1, 64),
   bsp('black_knight', 237, 445, 2, 0), bsp('black_knight', 242, 463, 2, 64),
   bsp('dark_wizard_lvl7', 270, 462, 0, 0),
+  bsp('monk_of_zamorak', 269, 461, 0, 128),
 
-  // Goblin Village: General Bentnoze, General Wartface & Goblins
+  // Goblin Village: General Bentnoze, General Wartface, Goblins & Captured Zamorak Temple Monks
   bsp('general_wartface', 178, 507, 0, 192), bsp('general_bentnoze', 182, 507, 0, 64),
   bsp('goblin', 171, 514, 0, 0), bsp('goblin', 176, 517, 0, 128),
   bsp('goblin_lvl5', 168, 519, 0, 192), bsp('goblin_lvl5', 178, 524, 0, 64),
   bsp('goblin', 172, 526, 0, 0), bsp('goblin', 168, 512, 0, 192),
   bsp('dark_wizard_lvl7', 168, 552, 0, 192),
+  bsp('monk_of_zamorak', 167, 551, 0, 64), bsp('monk_of_zamorak', 170, 552, 0, 192),
 
   // Burthorpe, Warriors' Guild (P0 + P1 + NEW P2 Cyclops Defender Arena!), Heroes' Guild, Druids' Circle & Taverley!
   bsp('banker', 52, 477, 0, 0), bsp('banker', 53, 477, 0, 0),

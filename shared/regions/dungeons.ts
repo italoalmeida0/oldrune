@@ -4796,9 +4796,10 @@ for (const [x, z] of [[838, 200], [848, 206], [868, 180], [878, 204], [896, 182]
 for (const [x, z] of [[838, 224], [866, 226], [878, 224]]) dsp('giant_spider', x, z);
 for (const [x, z] of [[844, 182], [870, 196]]) dsp('scorpion', x, z);
 
-// 3d. Stronghold Floor 4 — Sepulchre of Death (Ankous, Ghosts, Skeletons, Zombies)
+// 3d. Stronghold Floor 4 — Sepulchre of Death (Ankous, Shades, Ghosts, Skeletons)
 for (const [x, z] of [[944, 200], [954, 206], [974, 180], [982, 204], [1000, 186], [1002, 206]]) dsp('ankou', x, z);
 for (const [x, z] of [[942, 224], [968, 226], [982, 224]]) dsp('ghost', x, z);
+for (const [x, z] of [[954, 224], [976, 222], [988, 226]]) dsp('shade', x, z);
 for (const [x, z] of [[946, 184], [966, 194], [994, 196]]) dsp('skeleton', x, z);
 
 // 4. Edgeville Dungeon + Obor's Lair + Vannaka Slayer Master!
@@ -4807,12 +4808,14 @@ for (const [x, z] of [[832, 314], [842, 322], [852, 312], [862, 322], [874, 324]
 for (const [x, z] of [[840, 278], [850, 286], [858, 274]]) dsp('skeleton', x, z);
 for (const [x, z] of [[832, 288], [846, 296]]) dsp('zombie', x, z);
 for (const [x, z] of [[874, 268], [886, 268], [898, 274], [896, 286]]) dsp('chaos_druid', x, z);
+for (const [x, z] of [[892, 266], [902, 276], [902, 288]]) dsp('earth_warrior', x, z);
 for (const [x, z] of [[874, 292], [880, 296]]) dsp('hobgoblin', x, z);
 dsp('obor', 902, 328, 64); // OBOR THE HILL GIANT KING!
 
 // 5. Varrock Sewers + Bryophyta's Lair
 for (const [x, z] of [[942, 304], [956, 306], [970, 308], [950, 324], [966, 328], [980, 316]]) dsp('moss_giant', x, z);
 for (const [x, z] of [[936, 332], [950, 338], [964, 340], [978, 340]]) dsp('giant_spider', x, z);
+for (const [x, z] of [[942, 336], [972, 336]]) dsp('deadly_red_spider', x, z);
 for (const [x, z] of [[948, 270], [960, 274], [974, 272]]) dsp('zombie', x, z);
 for (const [x, z] of [[986, 270], [998, 276], [1006, 284]]) dsp('skeleton', x, z);
 for (const [x, z] of [[934, 274], [954, 280]]) dsp('giant_rat', x, z);
@@ -4823,6 +4826,7 @@ dsp('nurmof', 833, 415, 0); // Nurmof's Pickaxe Shop (Bronze..Rune Pickaxes)
 dsp('drogo', 833, 431, 0); // Drogo's Mining Emporium
 for (const [x, z] of [[836, 416], [836, 432], [848, 390], [854, 422], [866, 404], [896, 406], [896, 436]]) dsp('dwarf', x, z);
 for (const [x, z] of [[866, 428], [872, 438], [864, 438], [878, 434]]) dsp('scorpion', x, z);
+for (const [x, z] of [[870, 432], [876, 440]]) dsp('king_scorpion', x, z);
 
 // 7. Asgarnian Ice Dungeon
 for (const [x, z] of [[936, 384], [946, 382], [956, 392], [940, 398]]) dsp('pirate', x, z);
@@ -4832,6 +4836,7 @@ for (const [x, z] of [[994, 414], [1006, 412], [986, 432], [1002, 434], [978, 43
 
 // 8. Karamja Volcano Dungeon + Crandor Tunnel + Elvarg's Lair!
 for (const [x, z] of [[834, 504], [844, 510], [832, 526], [840, 548]]) dsp('giant_spider', x, z);
+for (const [x, z] of [[838, 516], [836, 538], [848, 540]]) dsp('deadly_red_spider', x, z);
 for (const [x, z] of [[856, 496], [862, 512], [858, 536], [860, 554], [876, 526], [878, 544]]) dsp('lesser_demon', x, z);
 for (const [x, z] of [[876, 504], [880, 514], [874, 562]]) dsp('skeleton', x, z);
 dsp('elvarg_dragon', 900, 548, 64); // ELVARG THE GREEN DRAGON (True Underground Volcanic Lair!)
@@ -4852,11 +4857,15 @@ dsp('zombie', 834, 618);
 for (const [x, z] of [[922, 616], [930, 628], [924, 646], [958, 614], [962, 636], [972, 650], [990, 620], [996, 636], [1002, 616], [988, 648]]) {
   dsp('ogress', x, z);
 }
+for (const [x, z] of [[978, 622], [992, 632], [998, 626]]) dsp('ogress_shaman', x, z);
 for (const [x, z] of [[946, 630], [984, 608]]) dsp('hill_giant', x, z);
 
 // 12. Ruins of Camdozaal
 dsp('dwarf', 846, 706, 128); // Ramarno by the Sacred Forge
 dsp('dwarf', 864, 722, 0);
+for (const [x, z] of [[866, 750], [872, 748], [878, 754]]) dsp('flawed_golem', x, z);
+for (const [x, z] of [[888, 740], [888, 748], [898, 744]]) dsp('mind_golem', x, z);
+for (const [x, z] of [[886, 756], [894, 760], [898, 764]]) dsp('body_golem', x, z);
 for (const [x, z] of [[874, 740], [884, 744], [894, 740], [904, 748], [876, 760], [890, 762], [902, 766]]) {
   dsp('chaos_golem', x, z);
 }

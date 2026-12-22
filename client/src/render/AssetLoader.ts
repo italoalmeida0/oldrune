@@ -1416,7 +1416,8 @@ export class AssetLoader {
     return promise;
   }
 
-  private static readonly PROCEDURAL_ONLY_NPC_MODELS = new Set<string>(['death_reaper']);
+  // Wave 21: ALL 103 NPCs/Bosses (including death_reaper.glb!) are real sculpted GLBs on disk!
+  private static readonly PROCEDURAL_ONLY_NPC_MODELS = new Set<string>();
 
   public getNpcModelSync(modelId: string): NpcModelAsset {
     const existing = this.npcModels.get(modelId);

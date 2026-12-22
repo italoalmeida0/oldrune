@@ -95,7 +95,7 @@ const LEGS_STYLE_MESHES: readonly (string | null)[] = [
   'legs_skirt', // 3: Knee-length pleated medieval skirt/kilt
 ];
 
-// Wave 20: 14 armature-skinned Wear_* sub-meshes built directly inside human_base.glb!
+// Wave 20/21: 17 armature-skinned Wear_* sub-meshes built directly inside human_base.glb!
 const BODY_WEAR_MESH: Readonly<Record<string, string>> = {
   armor_platebody: 'Wear_Platebody',
   armor_chainbody: 'Wear_Chainbody',
@@ -121,14 +121,20 @@ const FEET_WEAR_MESH: Readonly<Record<string, string>> = {
   boots_fighting: 'Wear_BootsFighting',
 };
 
+const CAPE_WEAR_MESH: Readonly<Record<string, string>> = {
+  cape_classic: 'Wear_CapeClassic',
+  cape_skill: 'Wear_CapeSkill',
+  cape_fire: 'Wear_CapeFire',
+};
+
 // Sleeveless torso garments keep bare skin Body_Arms visible (zero floating hands!)
 const SLEEVELESS_BODY_WEAR = new Set<string>(['Wear_TorsoVest']);
 
 // Knee-length skirts keep bare lower-leg Body_Legs visible below the hem
 const SHIN_EXPOSED_LEGS_WEAR = new Set<string>(['Wear_LegsSkirt']);
 
-// Vertex-colored Stronghold boots whose multi-color vertex paint must NOT be flat-tinted over
-const VERTEX_COLORED_WEAR = new Set<string>(['Wear_BootsFancy', 'Wear_BootsFighting']);
+// Vertex-colored wearables (Stronghold boots + molten Fire Cape) whose multi-color vertex paint must NOT be flat-tinted over
+const VERTEX_COLORED_WEAR = new Set<string>(['Wear_BootsFancy', 'Wear_BootsFighting', 'Wear_CapeFire']);
 
 function adjustHexLuminance(hex: string, scale: number, add: number): string {
   const clean = hex.startsWith('#') ? hex.slice(1) : hex;
@@ -581,6 +587,7 @@ export class CharacterRenderer {
   private readonly proceduralSpadeAsset: EquipmentMeshAsset;
 
   private fireCapeMaterial: Material3D | null = null;
+  private fireCapeWearMaterial: Material3D | null = null;
   public onHomeTeleportPhase: HomeTeleportPhaseCallback | null = null;
   private tier1Count = 0;
   private tier2Count = 0;
@@ -940,6 +947,7 @@ export class CharacterRenderer {
     }
     this.equipMatCache.clear();
     this.fireCapeMaterial = null;
+    this.fireCapeWearMaterial = null;
 
     // Upgrade existing pooled Tier-1 rigs
     for (let i = 0; i < this.rigPool.length; i++) {
@@ -2026,12 +2034,26 @@ export class CharacterRenderer {
   ): Material3D {
     const colorTag = preserveVertexColor ? 'VTX' : hex;
     const tierTag = metalTier ?? '';
-    const key = `${partName}:${colorTag}:${metallic ? 1 : 0}:${tierTag}`;
+    const key =
+      partName === 'Wear_CapeFire' ? 'Wear_CapeFire:VTX' : `${partName}:${colorTag}:${metallic ? 1 : 0}:${tierTag}`;
     const cached = this.bodyMatCache.get(key);
     if (cached) return cached;
     if (this.bodyMatCache.size >= MAX_BODY_MAT_CACHE) {
       // Never allocate an uncached, untracked Material3D that would leak on GPU!
       return baseMat;
+    }
+
+    if (partName === 'Wear_CapeFire') {
+      // Vivid glowing molten lava Fire Cape preserving 14x14 multi-tone magma vertex colors (pulsed per frame!)
+      const mat = baseMat.clone({
+        baseColor: 0xffffff,
+        metallic: 0.04,
+        roughness: 0.52,
+        emissive: { color: 0xcc2c06, strength: 0.56 },
+      });
+      this.bodyMatCache.set(key, mat);
+      this.fireCapeWearMaterial = mat;
+      return mat;
     }
 
     let pbrMetallic = metallic ? 0.62 : 0.0;
@@ -2132,7 +2154,7 @@ export class CharacterRenderer {
         m.visible = true;
       };
 
-      // Reset all 14 skinned Wear_* sub-meshes hidden first (0 extra draw calls for inactive garments!)
+      // Reset all 17 skinned Wear_* sub-meshes hidden first (0 extra draw calls for inactive garments!)
       for (const wearMesh of rig.wearMeshes.values()) {
         wearMesh.visible = false;
       }
@@ -2256,7 +2278,22 @@ export class CharacterRenderer {
         }
       }
 
-      // 1d. Hands: tint skinned Body_Hands with equipped gloves/vambraces (reverting to bare skinHex when unequipped!)
+      // 1d. Cape: multi-bone armature-skinned flowing capes (Chest -> Cape_Back -> Cape_Mid -> Cape_Hem)!
+      const capeItem = equip.cape ? getItemByNumericId(equip.cape) : undefined;
+      const capeMeshId = resolveEquipMeshId(capeItem?.equipMeshId);
+      const activeCapeWear = capeMeshId ? CAPE_WEAR_MESH[capeMeshId] : undefined;
+      const hasSkinnedCapeWear = Boolean(activeCapeWear && rig.wearMeshes.has(activeCapeWear));
+
+      if (hasSkinnedCapeWear && activeCapeWear && capeItem) {
+        const capeTint = capeItem.colorHex ?? tierColors[capeItem.metalTier] ?? '#FFFFFF';
+        const preserveVtx = VERTEX_COLORED_WEAR.has(activeCapeWear);
+        setWearPart(activeCapeWear, capeTint, false, capeItem.metalTier, preserveVtx);
+        this.clearSlotAttachment(rig, 'cape');
+      } else if (!capeItem || !capeMeshId) {
+        this.clearSlotAttachment(rig, 'cape');
+      }
+
+      // 1e. Hands: tint skinned Body_Hands with equipped gloves/vambraces (reverting to bare skinHex when unequipped!)
       const handsItem = equip.hands ? getItemByNumericId(equip.hands) : undefined;
       const handsMeshId = resolveEquipMeshId(handsItem?.equipMeshId);
       const handsTint = handsItem
@@ -2266,7 +2303,7 @@ export class CharacterRenderer {
       setBodyPart('Body_Hands', handsTint, handsMetal, true, handsItem?.metalTier);
       this.clearSlotAttachment(rig, 'hands');
 
-      // 1e. Skin & Base Hair
+      // 1f. Skin & Base Hair
       setBodyPart('Body_Skin', skinHex, false, true);
       setBodyPart('Body_Hair', hairHex, false, true);
 
@@ -2345,11 +2382,17 @@ export class CharacterRenderer {
         validTempTool !== null &&
         (!equippedWeaponMeshId || !this.matchesSkillingTool(equippedWeaponMeshId, tempTool));
 
-      // Rigid bone-socket equipment slots (head, cape, neck, weapon, shield; body/legs/hands/feet are skinned above!)
+      // Rigid bone-socket equipment slots (head, neck, weapon, shield, plus legacy cape fallback when Wear_Cape* absent)
       let handledNeckInLoop = false;
       for (let s = 0; s < VISIBLE_EQUIP_SLOTS.length; s++) {
         const slot = VISIBLE_EQUIP_SLOTS[s];
-        if (slot === 'body' || slot === 'legs' || slot === 'hands' || slot === 'feet') {
+        if (
+          slot === 'body' ||
+          slot === 'legs' ||
+          slot === 'hands' ||
+          slot === 'feet' ||
+          (slot === 'cape' && hasSkinnedCapeWear)
+        ) {
           continue;
         }
         if (slot === 'neck') handledNeckInLoop = true;
@@ -2819,11 +2862,13 @@ export class CharacterRenderer {
       const m = weaponEntry.mesh;
       if (isTwoHanded && rig.twoHandCarryBlend > 0.005) {
         const b = rig.twoHandCarryBlend;
-        const sway = isIdle ? Math.sin(phase) * 0.035 : tr.isMoving ? Math.sin(elapsedSec * 9) * 0.05 : 0;
-        const isHeavyAxeOrMaul = weaponMeshId === 'wpn_dharok_axe' || weaponMeshId === 'wpn_granite_maul';
-        // Rest heavy 2H blade/axe diagonally UP & ACROSS chest toward left shoulder (never vertical at hip!)
-        m.position.set(0.14 * b, 0.12 * b, -0.09 * b);
-        m.rotation.set((-0.86 + sway) * b, 0.18 * b, (isHeavyAxeOrMaul ? -0.46 : -0.58) * b);
+        const sway = isIdle ? Math.sin(phase) * 0.035 : tr.isMoving ? Math.sin(elapsedSec * 9) * 0.045 : 0;
+        const isGraniteMaul = weaponMeshId === 'wpn_granite_maul';
+        // Keep grip locked flush in Hand_R and carry upright & slightly outward/forward away from chest, pauldron & helmet! (#1218)
+        const carryPitchX = isGraniteMaul ? -0.92 : -0.98;
+        const carryRollZ = isGraniteMaul ? 0.3 : 0.24;
+        m.position.set(0, 0, 0);
+        m.rotation.set((carryPitchX + sway) * b, 0, carryRollZ * b);
       } else if (
         !isTwoHanded &&
         !isDead &&
@@ -2904,9 +2949,13 @@ export class CharacterRenderer {
     const now = performance.now();
     const clampedDt = Math.min(dt, 0.1);
 
-    // Animate pulsing molten lava emissive on shared Fire Cape material (zero shader recompiles!)
+    // Animate pulsing molten lava emissive on shared Fire Cape materials (skinned Wear_CapeFire + legacy fallback!)
+    const fireCapeEmissive = 0.46 + 0.22 * Math.sin(elapsedSec * 3.8);
     if (this.fireCapeMaterial && !this.fireCapeMaterial.destroyed && this.fireCapeMaterial.emissive) {
-      this.fireCapeMaterial.emissive.strength = 0.46 + 0.22 * Math.sin(elapsedSec * 3.8);
+      this.fireCapeMaterial.emissive.strength = fireCapeEmissive;
+    }
+    if (this.fireCapeWearMaterial && !this.fireCapeWearMaterial.destroyed && this.fireCapeWearMaterial.emissive) {
+      this.fireCapeWearMaterial.emissive.strength = fireCapeEmissive;
     }
 
     // Step 1: Interpolate positions & gather visible candidates sorted by distance to focus (zero per-frame allocs!)
@@ -3267,12 +3316,16 @@ export class CharacterRenderer {
         // Sync appearance & bone-attached equipment AFTER state machine so temp skilling tools match live clip!
         this.syncRigAppearanceAndEquipment(rig, tr, isSpectatingSelf);
 
-        // Hide equipped main-hand (weapon) and off-hand (shield / twin off-hand claw) during ALL emotes! (#862)
-        const hideHandsForEmote = rig.currentAnim.startsWith('emote_');
+        // Hide equipped main-hand (weapon) and off-hand (shield / twin off-hand claw) during emotes,
+        // Home Teleport ritual (reading spellbook!), and kneeling bone burial! (#862, #1218)
+        const hideHandsForAction =
+          rig.currentAnim.startsWith('emote_') ||
+          rig.currentAnim in HOME_TP_PHASE_BY_ANIM ||
+          rig.currentAnim === 'bury';
         const wpnEntry = rig.attachedMeshes.get('weapon');
-        if (wpnEntry) wpnEntry.mesh.visible = !hideHandsForEmote;
+        if (wpnEntry) wpnEntry.mesh.visible = !hideHandsForAction;
         const shdEntry = rig.attachedMeshes.get('shield');
-        if (shdEntry) shdEntry.mesh.visible = !hideHandsForEmote;
+        if (shdEntry) shdEntry.mesh.visible = !hideHandsForAction;
 
         // Advance animation player and IMMEDIATELY sync all 6 bone socket containers (0-frame lag!)
         if (rig.fader) {
@@ -3342,9 +3395,13 @@ export class CharacterRenderer {
           this.setTier2SlotVisible(base + 3, false);
         }
 
-        // +4: Weapon (gleaming metal for swords/scimitars, matte wood for bows/staves; hidden during emotes!)
-        const tier2Emoting = !tr.isMoving && tr.state.animId.startsWith('emote_');
-        if (tr.weaponTintHex && !tr.state.dead && !tier2Emoting) {
+        // +4: Weapon (gleaming metal for swords/scimitars, matte wood for bows/staves; hidden during emotes/home_tp/bury!)
+        const tier2HideHands =
+          !tr.isMoving &&
+          (tr.state.animId.startsWith('emote_') ||
+            tr.state.animId in HOME_TP_PHASE_BY_ANIM ||
+            tr.state.animId === 'bury');
+        if (tr.weaponTintHex && !tr.state.dead && !tier2HideHands) {
           writeSlotMat(base + 4, elems);
           writeSlotTint(base + 4, tr.weaponTintHex, tr.weaponIsMetal);
           this.setTier2SlotVisible(base + 4, true);
@@ -3352,8 +3409,8 @@ export class CharacterRenderer {
           this.setTier2SlotVisible(base + 4, false);
         }
 
-        // +5: Shield (gleaming metal for kite/sq shields, matte wood for wooden shields; hidden during emotes!)
-        if (tr.shieldTintHex && !tr.state.dead && !tier2Emoting) {
+        // +5: Shield (gleaming metal for kite/sq shields, matte wood for wooden shields; hidden during emotes/home_tp/bury!)
+        if (tr.shieldTintHex && !tr.state.dead && !tier2HideHands) {
           writeSlotMat(base + 5, elems);
           writeSlotTint(base + 5, tr.shieldTintHex, tr.shieldIsMetal);
           this.setTier2SlotVisible(base + 5, true);
@@ -3886,6 +3943,7 @@ export class CharacterRenderer {
     }
     this.equipMatCache.clear();
     this.fireCapeMaterial = null;
+    this.fireCapeWearMaterial = null;
     this.localAnticipation = null;
 
     this.visibleCandidatesBuf.length = 0;

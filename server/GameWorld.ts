@@ -187,6 +187,7 @@ import { isMultiCombatTile } from './systems/wilderness.js';
 import { skipTutorialToLumbridge } from './systems/tutorial.js';
 import { openBank } from './systems/banking.js';
 import { openHansAgeDialogue } from './systems/npcAI.js';
+import { finalizePlayerDeath } from './systems/combat.js';
 import {
   SECTORS_PER_AXIS,
   SECTORS_PER_PLANE,
@@ -1728,6 +1729,13 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       clearTimeout(this.tickTimer);
       this.tickTimer = null;
     }
+    // Finalize any players mid-death collapse before flushing to SQLite so zero gravestones or PvP drops are lost!
+    for (let i = 0; i < this.playersList.length; i++) {
+      const p = this.playersList[i];
+      if (p.dead) {
+        this.respawnPlayer(p);
+      }
+    }
     this.flushDirtyPlayers();
   }
 
@@ -2627,6 +2635,8 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       this.spectatorCount = Math.max(0, this.spectatorCount - 1);
     }
     if (wasDeadOnDisconnect) {
+      // Atomically finalize pending death drops / 3D Gravestone / PvP loot BEFORE resetting & saving to SQLite!
+      finalizePlayerDeath(this, player);
       const dest = player.tutorialStep < 25 ? TUTORIAL_SPAWN : LUMBRIDGE_SPAWN;
       player.dead = false;
       player.currentHp = player.skills.hitpoints.level;
@@ -3074,6 +3084,34 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       }
       this.addChat(player, 'You are jailed and cannot leave your cell.', 'alert');
       return;
+    }
+
+    // Authentic OSRS Death Collapse Lockout (ticks T..T+3 before finalizePlayerDeath at deathTick):
+    // Keeps equipment/visuals intact during the 4-tick collapse animation while strictly blocking
+    // ALL movement, combat, drops, item moves/uses, equip/unequip, banking, GE, shop, trade,
+    // alchemy, prayers, teleports, and commands so ZERO item-duping or drop-evasion is possible!
+    if (player.dead) {
+      const allowedWhileDead =
+        msg.t === 'chat_public' ||
+        msg.t === 'chat_pm' ||
+        msg.t === 'friend_add' ||
+        msg.t === 'friend_remove' ||
+        msg.t === 'ignore_add' ||
+        msg.t === 'ignore_remove' ||
+        msg.t === 'meta_req' ||
+        msg.t === 'music_unlock' ||
+        msg.t === 'tutorial_tab_opened' ||
+        msg.t === 'close_modal' ||
+        msg.t === 'items_kept_on_death_req' ||
+        ((msg.t === 'inv_use' ||
+          msg.t === 'interact_npc' ||
+          msg.t === 'interact_object' ||
+          msg.t === 'interact_ground' ||
+          msg.t === 'interact_player') &&
+          msg.action === 'Examine');
+      if (!allowedWhileDead) {
+        return;
+      }
     }
 
     // Block targeting a vanished spectating admin by any other player (treat as offline!)
@@ -7455,7 +7493,9 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
           npc.dead = true;
           npc.hp = 0;
           npc.combatTargetPlayerId = null;
-          npc.respawnAtTick = this.tick + npc.archetype.respawnTicks;
+          npc.respawnAtTick = npc.temporary
+            ? this.tick + 4
+            : this.tick + npc.archetype.respawnTicks;
           this.playNpcAnim(npc, 'death', 3);
 
           // Determine highest damage contributor for OSRS drop credit
@@ -7659,6 +7699,11 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
 
   private respawnPlayer(player: ServerPlayer): void {
     const wasDead = player.dead;
+    // Stage 2 of authentic OSRS death: strip lost gear & spawn 3D Gravestone / PvP loot on the death tile
+    // AT THE EXACT TICK the collapsed body vanishes and teleports to Lumbridge!
+    if (wasDead) {
+      finalizePlayerDeath(this, player);
+    }
     player.dead = false;
     player.currentHp = player.skills.hitpoints.level;
     player.skills.hitpoints.boostedLevel = player.currentHp;
@@ -7682,7 +7727,7 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
     this.teleportPlayer(player, dest.plane, dest.x, dest.z);
     this.sendPrayers(player);
     this.sendSkills(player);
-    this.markDirty(player, DirtyFlag.STATE | DirtyFlag.SKILLS);
+    this.savePlayerDirty(player, true);
   }
 
   // ============================================================================
@@ -8194,7 +8239,12 @@ export class GameWorld implements WorldHost, BotSpawnerHost {
       this.sectorNpcsOut.length = 0;
       for (let i = 0; i < nearbyN.length; i++) {
         const n = nearbyN[i];
-        if (n.dead && tick > n.respawnAtTick - n.archetype.respawnTicks + 4) {
+        if (
+          n.dead &&
+          (n.temporary
+            ? tick >= n.respawnAtTick
+            : tick > n.respawnAtTick - n.archetype.respawnTicks + 4)
+        ) {
           continue;
         }
         this.sectorNpcsOut.push(this.getOrUpdateNpcPublic(n));

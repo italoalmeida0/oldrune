@@ -27,6 +27,9 @@ LENS_MM = 50.0
 SENSOR_MM = 36.0
 FILL_RATIO = 0.80  # ~10% clean padding on every edge so horns/wings/plumes/weapons never touch borders
 
+HOVER_MODELS = {"death_reaper", "ghost", "restless_ghost", "shade", "fairy"}
+WATERLINE_MODELS = {"duck"}
+
 
 def setup_studio_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -40,8 +43,8 @@ def setup_studio_scene():
     scene.cycles.max_bounces = 6
     scene.cycles.diffuse_bounces = 3
     scene.cycles.glossy_bounces = 3
-    scene.cycles.transmission_bounces = 2
-    scene.cycles.transparent_max_bounces = 4
+    scene.cycles.transmission_bounces = 4
+    scene.cycles.transparent_max_bounces = 12
 
     scene.render.resolution_x = RES
     scene.render.resolution_y = RES
@@ -257,16 +260,16 @@ def position_studio_lights(lights, target: Vector, radius: float, basis):
     key_light.data.energy = 125.0 * (r ** 2)
     aim_object_at(key_light, target)
 
-    # Fill light: soft cool-neutral fill from camera left-low (keeps dark armor/legs readable!)
+    # Fill light: soft cool-neutral fill from camera left-low (keeps dark armor/demons/legs crisp & readable!)
     fill_light.location = target + back_v * (3.0 * r) - right_v * (3.2 * r) + up_v * (0.9 * r)
     fill_light.data.size = 4.2 * r
-    fill_light.data.energy = 62.0 * (r ** 2)
+    fill_light.data.energy = 74.0 * (r ** 2)
     aim_object_at(fill_light, target)
 
-    # Rim light: crisp cool silhouette rim from back-left-high (carves dark dragons & knights off backdrop!)
+    # Rim light: crisp cool silhouette rim from back-left-high (carves dark dragons, wraiths & knights off backdrop!)
     rim_light.location = target - back_v * (2.8 * r) - right_v * (2.1 * r) + up_v * (2.4 * r)
     rim_light.data.size = 2.2 * r
-    rim_light.data.energy = 135.0 * (r ** 2)
+    rim_light.data.energy = 152.0 * (r ** 2)
     aim_object_at(rim_light, target)
 
     # Warm gold edge kicker from back-right-mid
@@ -310,12 +313,17 @@ def render_all():
                 o.hide_render = True
                 o.hide_viewport = True
 
-        # Apply heroic 'idle' pose (frame 0) so NPCs look alive & grounded
+        # Apply heroic 'idle' pose (frame 0) w/ Blender 4.5 slotted-action binding so NPCs look alive & grounded
         arm = next((o for o in added_objs if o.type == "ARMATURE"), None)
-        if arm is not None and arm.animation_data is not None:
+        if arm is not None:
+            if arm.animation_data is None:
+                arm.animation_data_create()
+            arm.animation_data.use_nla = False
             idle_act = next((a for a in added_acts if a.name == "idle" or a.name.split(".")[0] == "idle"), None)
             if idle_act is not None:
                 arm.animation_data.action = idle_act
+                if hasattr(arm.animation_data, "action_slot") and hasattr(idle_act, "slots") and len(idle_act.slots) > 0:
+                    arm.animation_data.action_slot = idle_act.slots[0]
         scene.frame_set(0)
         bpy.context.view_layer.update()
         deps = bpy.context.evaluated_depsgraph_get()
@@ -325,16 +333,24 @@ def render_all():
             print(f"  [WARN] {stem}: no visible mesh vertices!")
             continue
 
+        # For swimming waterline models (e.g. legless Mallard Drake), frame the above-water silhouette cleanly
+        frame_verts = [p for p in verts if p.z >= -0.005] if stem in WATERLINE_MODELS else verts
+        if not frame_verts:
+            frame_verts = verts
+
         # Measure shape to select best 3/4 heroic front angle (wider angle for long quadrupeds/creatures)
-        xs = [p.x for p in verts]
-        ys = [p.y for p in verts]
-        zs = [p.z for p in verts]
+        xs = [p.x for p in frame_verts]
+        ys = [p.y for p in frame_verts]
+        zs = [p.z for p in frame_verts]
         w_x = max(xs) - min(xs)
         l_y = max(ys) - min(ys)
         h_z = max(zs) - min(zs)
 
-        if l_y > max(w_x, h_z) * 1.18:
-            # Quadrupeds, wolves, cows, dragons, crocodiles/rats/ducks: slightly wider 3/4 view shows full silhouette + face!
+        if stem in WATERLINE_MODELS:
+            az_deg = -36.0
+            pitch_deg = 15.0
+        elif l_y > max(w_x, h_z) * 1.18:
+            # Quadrupeds, wolves, cows, dragons, rats: slightly wider 3/4 view shows full silhouette + face!
             az_deg = -32.0
             pitch_deg = 13.0
         elif w_x > h_z * 1.15:
@@ -346,16 +362,26 @@ def render_all():
             az_deg = -25.0
             pitch_deg = 11.0
 
-        # Seat shadow-catcher floor cleanly flush beneath the lowest vertex
+        # Seat shadow-catcher floor cleanly:
+        #  - Hovering models cast a floating shadow on z=0 beneath them
+        #  - Waterline models float cleanly at z=-0.002
+        #  - Grounded models rest flush on min_z - 0.003
+        if stem in HOVER_MODELS:
+            floor_z = min(0.0, min_z - 0.003)
+        elif stem in WATERLINE_MODELS:
+            floor_z = -0.002
+        else:
+            floor_z = min_z - 0.003
+
         floor.location = (
             (min(xs) + max(xs)) * 0.5,
             (min(ys) + max(ys)) * 0.5,
-            min_z - 0.003,
+            floor_z,
         )
         floor_r = max(1.0, max(w_x, l_y, h_z) * 2.8)
         floor.scale = (floor_r, floor_r, 1.0)
 
-        target, radius, _, basis = fit_camera_to_vertices(cam_obj, verts, az_deg, pitch_deg)
+        target, radius, _, basis = fit_camera_to_vertices(cam_obj, frame_verts, az_deg, pitch_deg)
         position_studio_lights(lights, target, radius, basis)
 
         out_path = OUT_DIR / f"{stem}.webp"
@@ -363,9 +389,9 @@ def render_all():
         bpy.ops.render.render(write_still=True)
         kb = out_path.stat().st_size / 1024.0
         rendered.append((stem, kb, w_x, h_z, l_y))
-        print(f"  [{i:2d}/{len(glbs)}] OK {stem:20s} -> {out_path.name:25s} ({kb:5.1f} KB | az={az_deg:.0f} el={pitch_deg:.0f})")
+        print(f"  [{i:3d}/{len(glbs)}] OK {stem:22s} -> {out_path.name:26s} ({kb:5.1f} KB | az={az_deg:.0f} el={pitch_deg:.0f})")
 
-        # Clean up imported datablocks to keep memory flat across all 58 renders
+        # Clean up imported datablocks to keep memory flat across all renders
         for o in added_objs:
             bpy.data.objects.remove(o, do_unlink=True)
         for a in added_acts:

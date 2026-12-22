@@ -349,6 +349,9 @@ export class GameRenderer {
   private readonly computedFocusBuildingIds = new Set<number>();
   private readonly activeFocusBuildingIds = new Set<number>();
 
+  // Wave 21B viewport sync guard (prevents early-session WebGL2 vs OverlayCanvas misalignment!)
+  private firstInWorldViewportSynced = false;
+
   // Wave 14C Admin Spectator Free-Fly Noclip state (#917 / #920)
   private spectatorEnabled = false;
   private spectatorX: number = LUMBRIDGE_SPAWN.x + 0.5;
@@ -481,6 +484,7 @@ export class GameRenderer {
       if (this.disposed) return;
       this.scatter.setIsWebGpu(this.sceneManager.isWebGPU);
       this.props.setIsWebGpu(this.sceneManager.isWebGPU);
+      this.syncViewportCanvasAlignment(true);
     });
 
     // Scenic live-3D orbital Lumbridge Castle + sunlit sky + River Lum flyover until first player tick arrives
@@ -996,8 +1000,13 @@ export class GameRenderer {
    * Sync Admin Spectator Free-Fly Noclip mode (#917 / #920) from server `spectator_state` or self tick.
    */
   public setLoginFlyoverActive(active: boolean): void {
+    const wasActive = this.loginFlyoverActive;
     this.loginFlyoverActive = active;
     this.sceneManager.setLoginFlyoverActive(active);
+    if (!active && wasActive) {
+      this.firstInWorldViewportSynced = false;
+      this.syncViewportCanvasAlignment(true);
+    }
   }
 
   public isLoginFlyoverActive(): boolean {
@@ -1257,6 +1266,14 @@ export class GameRenderer {
     const dt = Math.min(0.1, Math.max(0.001, (now - this.lastFrameMs) / 1000));
     this.lastFrameMs = now;
     const elapsedSec = (now - this.startTimeMs) / 1000;
+
+    // Guarantee WebGL2 gl.viewport, Pixi3D View3D, and OverlayCanvas stay 100% locked on first in-world frame & any drift!
+    if (!this.loginFlyoverActive && this.selfId !== 0 && !this.firstInWorldViewportSynced && this.sceneManager.initialized) {
+      this.firstInWorldViewportSynced = true;
+      this.syncViewportCanvasAlignment(true);
+    } else {
+      this.syncViewportCanvasAlignment(false);
+    }
 
     this.fpsAccumFrames++;
     if (now - this.fpsLastSampleMs >= 500) {
@@ -1533,7 +1550,9 @@ export class GameRenderer {
     this.selfId = frame.selfId;
     if (this.loginFlyoverActive && frame.selfId !== 0) {
       this.loginFlyoverActive = false;
+      this.firstInWorldViewportSynced = false;
       this.sceneManager.setLoginFlyoverActive(false);
+      this.syncViewportCanvasAlignment(true);
     }
     this.overlay.setSelfId(frame.selfId);
     const src = frame.source ?? 'full';
@@ -2323,6 +2342,16 @@ export class GameRenderer {
     };
   }
 
+  public syncViewportCanvasAlignment(force = false): void {
+    const canvas = this.sceneManager.canvas;
+    const w = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
+    const h = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
+    const resized3d = this.sceneManager.syncViewportCanvasAlignment(force);
+    if (resized3d || force) {
+      this.overlay.resize(w, h);
+    }
+  }
+
   public resize(width?: number, height?: number): void {
     const canvas = this.sceneManager.canvas;
     const w = Math.max(1, width ?? (canvas.clientWidth || window.innerWidth));
@@ -2618,86 +2647,160 @@ export class GameRenderer {
       const mid = n.resolvedModelId || n.archetype.modelId;
       const sc = n.archetype.scale ?? 1.0;
       const baseR =
-        mid === 'tztok_jad'
+        mid === 'king_black_dragon'
           ? 1.85
-          : mid === 'king_black_dragon'
+          : mid === 'tztok_jad'
             ? 1.75
-            : mid === 'elvarg_dragon' || mid === 'blue_dragon'
-              ? 1.38
-              : mid === 'giant_mole' || mid === 'general_graardor'
+            : mid === 'elvarg_dragon' || mid === 'blue_dragon' || mid === 'red_dragon'
+              ? 1.5
+              : mid === 'giant_mole' ||
+                  mid === 'general_graardor' ||
+                  mid === 'black_demon' ||
+                  mid === 'delrith' ||
+                  mid === 'greater_demon'
                 ? 1.25
-                : mid === 'greater_demon' || mid === 'moss_giant'
-                  ? 1.05
-                  : mid === 'cyclops' || mid === 'hellhound' || mid === 'gargoyle'
-                    ? 0.85
-                    : mid === 'abyssal_demon'
+                : mid === 'obor' ||
+                    mid === 'bryophyta' ||
+                    mid === 'tree_spirit' ||
+                    mid === 'ancient_guardian' ||
+                    mid === 'moss_giant' ||
+                    mid === 'hill_giant' ||
+                    mid === 'ice_giant' ||
+                    mid === 'lesser_demon'
+                  ? 1.08
+                  : mid === 'cyclops' ||
+                      mid === 'hellhound' ||
+                      mid === 'gargoyle' ||
+                      mid === 'golem_chaos' ||
+                      mid === 'golem_stone' ||
+                      mid === 'ogress' ||
+                      mid === 'ogress_shaman' ||
+                      mid === 'minotaur' ||
+                      mid === 'grizzly_bear' ||
+                      mid === 'bear' ||
+                      mid === 'unicorn' ||
+                      mid === 'catablepon' ||
+                      mid === 'deadly_red_spider' ||
+                      mid === 'king_scorpion'
+                    ? 0.9
+                    : mid === 'abyssal_demon' || mid === 'tzhaar' || mid === 'death_reaper'
                       ? 0.72
-                      : mid === 'flesh_crawler'
-                        ? 0.65
-                        : mid === 'barrows_brother'
-                          ? 0.56
-                          : mid === 'death_reaper'
-                            ? 0.54
-                            : n.archetype.size === 2
-                              ? 0.92
-                              : mid === 'duck' || mid === 'seagull'
-                                ? 0.38
-                                : mid === 'chicken' || mid === 'imp' || mid === 'frog'
-                                  ? 0.36
-                                  : mid === 'giant_rat' || mid === 'giant_spider'
-                                    ? 0.42
-                                    : mid === 'sheep_woolly' || mid === 'sheep_sheared' || mid === 'wolf'
-                                      ? 0.48
-                                      : 0.44;
+                      : mid === 'barrows_dharok' ||
+                          mid === 'barrows_ahrim' ||
+                          mid === 'barrows_karil' ||
+                          mid === 'barrows_verac' ||
+                          mid === 'barrows_torag' ||
+                          mid === 'barrows_guthan' ||
+                          mid === 'barrows_brother' ||
+                          mid === 'flesh_crawler' ||
+                          mid === 'goblin_general' ||
+                          mid === 'hobgoblin'
+                        ? 0.64
+                        : n.archetype.size === 2
+                          ? 0.92
+                          : mid === 'duck' || mid === 'seagull'
+                            ? 0.38
+                            : mid === 'chicken' || mid === 'imp' || mid === 'frog' || mid === 'leprechaun'
+                              ? 0.36
+                              : mid === 'giant_rat' || mid === 'giant_spider' || mid === 'stray_dog'
+                                ? 0.42
+                                : mid === 'sheep_woolly' || mid === 'sheep_sheared' || mid === 'wolf' || mid === 'vannaka'
+                                  ? 0.5
+                                  : 0.46;
       const r = Math.max(0.28, baseR * (sc !== 1 ? Math.max(0.6, Math.min(1.45, sc)) : 1));
       const baseH =
         mid === 'frog'
-          ? 0.52
+          ? 0.48
           : mid === 'duck'
             ? 0.56
             : mid === 'seagull'
               ? 0.62
-              : mid === 'giant_rat'
-                ? 0.64
-                : mid === 'giant_spider'
-                  ? 0.68
-                  : mid === 'chicken'
-                    ? 0.72
-                    : mid === 'scorpion' || mid === 'flesh_crawler'
-                      ? 0.86
-                      : mid === 'imp' || mid === 'sheep_woolly' || mid === 'sheep_sheared'
-                        ? 0.96
-                        : mid === 'wolf'
-                          ? 1.12
-                          : mid === 'giant_frog'
-                            ? 1.18
-                            : mid === 'dwarf' || mid === 'goblin'
-                              ? 1.38
-                              : mid === 'cow' || mid === 'hellhound' || mid === 'bear' || mid === 'catablepon'
-                                ? 1.45
-                                : mid === 'goblin_lvl5'
-                                  ? 1.58
-                                  : mid === 'giant_mole'
-                                    ? 1.85
-                                    : mid === 'barrows_brother' ||
-                                        mid === 'abyssal_demon' ||
-                                        mid === 'gargoyle' ||
-                                        mid === 'death_reaper'
-                                      ? 2.25
-                                      : mid === 'blue_dragon' || mid === 'elvarg_dragon'
-                                        ? 2.55
-                                        : mid === 'tztok_jad'
-                                          ? 3.35
-                                          : mid === 'king_black_dragon' ||
-                                              mid === 'greater_demon' ||
-                                              mid === 'general_graardor'
-                                            ? 3.2
-                                            : mid === 'cyclops' ||
-                                                mid === 'moss_giant' ||
+              : mid === 'giant_rat' || mid === 'chicken'
+                ? 0.66
+                : mid === 'giant_spider' || mid === 'deadly_red_spider' || mid === 'stray_dog'
+                  ? 0.8
+                  : mid === 'flesh_crawler' || mid === 'scorpion'
+                    ? 0.92
+                    : mid === 'imp' || mid === 'sheep_woolly' || mid === 'sheep_sheared'
+                      ? 0.98
+                      : mid === 'wolf' || mid === 'leprechaun'
+                        ? 1.12
+                        : mid === 'giant_frog' || mid === 'king_scorpion'
+                          ? 1.22
+                          : mid === 'cow' || mid === 'dwarf' || mid === 'goblin'
+                            ? 1.35
+                            : mid === 'bear' || mid === 'hellhound' || mid === 'catablepon'
+                              ? 1.5
+                              : mid === 'goblin_lvl5' || mid === 'grizzly_bear'
+                                ? 1.66
+                                : mid === 'giant_mole' || mid === 'hobgoblin'
+                                  ? 1.8
+                                  : mid === 'goblin_general' ||
+                                      mid === 'fairy' ||
+                                      mid === 'ghost' ||
+                                      mid === 'restless_ghost' ||
+                                      mid === 'shade' ||
+                                      mid === 'wise_old_man'
+                                    ? 1.92
+                                    : mid === 'vannaka' ||
+                                        mid === 'king_roald' ||
+                                        mid === 'prince_ali' ||
+                                        mid === 'pirate_captain' ||
+                                        mid === 'archmage' ||
+                                        mid === 'wizard_blue' ||
+                                        mid === 'dark_wizard' ||
+                                        mid === 'witch' ||
+                                        mid === 'white_knight' ||
+                                        mid === 'black_knight' ||
+                                        mid === 'ice_warrior' ||
+                                        mid === 'barbarian' ||
+                                        mid === 'al_kharid_warrior' ||
+                                        mid === 'earth_warrior' ||
+                                        mid === 'count_draynor' ||
+                                        mid === 'unicorn' ||
+                                        mid === 'ankou'
+                                      ? 2.08
+                                      : mid === 'barrows_dharok' ||
+                                          mid === 'barrows_ahrim' ||
+                                          mid === 'barrows_karil' ||
+                                          mid === 'barrows_verac' ||
+                                          mid === 'barrows_torag' ||
+                                          mid === 'barrows_guthan' ||
+                                          mid === 'barrows_brother' ||
+                                          mid === 'gargoyle' ||
+                                          mid === 'tzhaar' ||
+                                          mid === 'golem_stone' ||
+                                          mid === 'ogress' ||
+                                          mid === 'minotaur'
+                                        ? 2.4
+                                        : mid === 'elvarg_dragon' ||
+                                            mid === 'blue_dragon' ||
+                                            mid === 'red_dragon' ||
+                                            mid === 'abyssal_demon' ||
+                                            mid === 'death_reaper'
+                                          ? 2.55
+                                          : mid === 'cyclops' ||
+                                              mid === 'golem_chaos' ||
+                                              mid === 'ogress_shaman' ||
+                                              mid === 'king_black_dragon'
+                                            ? 2.75
+                                            : mid === 'moss_giant' ||
                                                 mid === 'hill_giant' ||
+                                                mid === 'ice_giant' ||
                                                 mid === 'lesser_demon'
-                                              ? 2.85
-                                              : 1.82;
+                                              ? 2.95
+                                              : mid === 'general_graardor' ||
+                                                  mid === 'obor' ||
+                                                  mid === 'bryophyta' ||
+                                                  mid === 'tree_spirit' ||
+                                                  mid === 'ancient_guardian' ||
+                                                  mid === 'tztok_jad'
+                                                ? 3.25
+                                                : mid === 'greater_demon' || mid === 'delrith'
+                                                  ? 3.75
+                                                  : mid === 'black_demon'
+                                                    ? 4.05
+                                                    : 1.84;
       const h = Math.max(0.42, baseH * sc);
       tmpBox.min.set(n.worldX - r, n.worldY, n.worldZ - r);
       tmpBox.max.set(n.worldX + r, n.worldY + h, n.worldZ + r);

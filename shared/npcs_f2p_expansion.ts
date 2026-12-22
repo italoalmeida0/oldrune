@@ -228,8 +228,7 @@ addNpc({
   typeId: 'grizzly_bear',
   name: 'Grizzly bear',
   examine: 'An even larger, angrier woodland bear.',
-  modelId: 'bear',
-  scale: 1.15,
+  modelId: 'grizzly_bear',
   combatLevel: 21,
   maxHp: 27,
   size: 2,
@@ -254,8 +253,7 @@ addNpc({
   typeId: 'stray_dog',
   name: 'Stray dog',
   examine: 'Thbbbbt! A scruffy stray dog wandering Varrock Square.',
-  modelId: 'wolf',
-  scale: 0.72,
+  modelId: 'stray_dog',
   combatLevel: 0,
   maxHp: 10,
   size: 1,
@@ -454,8 +452,7 @@ addNpc({
   typeId: 'shade',
   name: 'Shade',
   examine: 'A dark phantom haunting the Sepulchre of Death.',
-  modelId: 'ghost',
-  scale: 1.08,
+  modelId: 'shade',
   combatLevel: 54,
   maxHp: 50,
   size: 1,
@@ -557,8 +554,7 @@ addNpc({
   typeId: 'ogress_shaman',
   name: 'Ogress Shaman',
   examine: 'A magic-slinging Ogress matriarch — drops the ultra-rare Shaman mask!',
-  modelId: 'ogress',
-  scale: 0.96,
+  modelId: 'ogress_shaman',
   combatLevel: 82,
   maxHp: 82,
   size: 2,
@@ -588,8 +584,8 @@ addNpc({
   typeId: 'flawed_golem',
   name: 'Flawed Golem',
   examine: 'A crumbling Imcando construct animated by mind runes.',
-  modelId: 'skeleton',
-  scale: 1.05,
+  modelId: 'golem_stone',
+  scale: 0.72,
   combatLevel: 10,
   maxHp: 12,
   size: 1,
@@ -612,8 +608,8 @@ addNpc({
   typeId: 'mind_golem',
   name: 'Mind Golem',
   examine: 'An ancient stone golem powered by Mind magic.',
-  modelId: 'skeleton',
-  scale: 1.15,
+  modelId: 'golem_stone',
+  scale: 0.88,
   combatLevel: 25,
   maxHp: 30,
   size: 1,
@@ -637,8 +633,7 @@ addNpc({
   typeId: 'body_golem',
   name: 'Body Golem',
   examine: 'A sturdy Imcando construct infused with Body runes.',
-  modelId: 'hill_giant',
-  scale: 0.72,
+  modelId: 'golem_stone',
   combatLevel: 45,
   maxHp: 50,
   size: 1,
@@ -662,8 +657,7 @@ addNpc({
   typeId: 'chaos_golem',
   name: 'Chaos Golem',
   examine: 'A crackling Chaos-infused guardian of deep Camdozaal!',
-  modelId: 'hill_giant',
-  scale: 0.85,
+  modelId: 'golem_chaos',
   combatLevel: 70,
   maxHp: 75,
   size: 2,
@@ -759,8 +753,7 @@ addNpc({
   typeId: 'deadly_red_spider',
   name: 'Deadly red spider',
   examine: 'A venomous crimson arachnid guarding nests of Red spiders\' eggs.',
-  modelId: 'giant_spider',
-  scale: 1.05,
+  modelId: 'deadly_red_spider',
   combatLevel: 34,
   maxHp: 35,
   size: 2,
@@ -781,7 +774,7 @@ addNpc({
   typeId: 'monk_of_zamorak',
   name: 'Monk of Zamorak',
   examine: 'A zealous crimson-robed guardian of the Wine of Zamorak.',
-  modelId: 'dark_wizard',
+  modelId: 'monk_of_zamorak',
   combatLevel: 22,
   maxHp: 15,
   size: 1,
@@ -810,7 +803,7 @@ addNpc({
   typeId: 'wizard',
   name: 'Wizard',
   examine: 'A scholarly mage of the Wizards\' Tower.',
-  modelId: 'dark_wizard',
+  modelId: 'wizard_blue',
   combatLevel: 9,
   maxHp: 14,
   size: 1,
@@ -866,8 +859,7 @@ addNpc({
   typeId: 'king_scorpion',
   name: 'King Scorpion',
   examine: 'A massive venomous desert scorpion guarding the Dwarven Mine & Crandor.',
-  modelId: 'scorpion',
-  scale: 1.35,
+  modelId: 'king_scorpion',
   combatLevel: 32,
   maxHp: 30,
   size: 1,
@@ -887,7 +879,7 @@ addNpc({
   typeId: 'earth_warrior',
   name: 'Earth warrior',
   examine: 'A fierce elemental warrior patrolling Wilderness Edgeville Dungeon.',
-  modelId: 'barbarian',
+  modelId: 'earth_warrior',
   combatLevel: 51,
   maxHp: 54,
   size: 1,
@@ -991,8 +983,7 @@ addNpc({
   typeId: 'ancient_guardian',
   name: 'Ancient Guardian',
   examine: 'A towering Imcando stone sentinel protecting the entrance to Camdozaal!',
-  modelId: 'hill_giant',
-  scale: 0.9,
+  modelId: 'ancient_guardian',
   combatLevel: 25,
   maxHp: 40,
   size: 2,
@@ -1033,7 +1024,7 @@ addNpc({
   typeId: 'gardener',
   name: 'Gardener',
   examine: 'Oi! Keep off the Falador Park flowers!',
-  modelId: 'man',
+  modelId: 'farmer',
   combatLevel: 4,
   maxHp: 10,
   size: 1,
@@ -1094,7 +1085,7 @@ addShopkeeper('shop_karamja_general', 'Shop keeper', 'karamja_general', 'Runs th
 addShopkeeper('zambo', 'Zambo', 'karamja_wines', 'Serves genuine Karamjan Rum (30 gp) at the Dead Man\'s Chest!');
 addShopkeeper('shop_corsair_general', 'Shop keeper', 'corsair_general', 'Runs the Corsair Cove General Store.');
 addShopkeeper('noterazzo', 'Noterazzo', 'bandit_duty_free', 'Runs the Wilderness Bandit Camp duty-free store (high alch buy prices!).', 'highwayman');
-addShopkeeper('lundail', 'Lundail', 'lundail_runes', 'Sells runes beside the Wilderness Mage Arena!', 'dark_wizard');
+addShopkeeper('lundail', 'Lundail', 'lundail_runes', 'Sells runes beside the Wilderness Mage Arena!', 'archmage');
 
 // ============================================================================
 // 6. ALL 10 MISSING QUEST CASTS, TUTORS, SALONS & CLASSIC TOWN NPCS
@@ -1104,16 +1095,16 @@ addFriendlyNpc('reldo', 'Reldo', 'Head librarian of Varrock Palace — knows lor
 addFriendlyNpc('straven', 'Straven', 'Lieutenant of the secretive Phoenix Gang in south Varrock.', 'highwayman');
 addFriendlyNpc('katrine', 'Katrine', 'Leader of the Black Arm Gang in south-west Varrock.', 'woman');
 addFriendlyNpc('curator_haig_halen', 'Curator Haig Halen', 'Curator of the prestigious Varrock Museum.', 'guide');
-addFriendlyNpc('king_roald', 'King Roald', 'The noble ruler of Misthalin seated in Varrock Palace.', 'duke', { wanderRadius: 1 });
+addFriendlyNpc('king_roald', 'King Roald', 'The noble ruler of Misthalin seated in Varrock Palace.', 'king_roald', { wanderRadius: 1 });
 addFriendlyNpc('charlie_the_tramp', 'Charlie the Tramp', 'A scruffy vagrant near Varrock South Gate — assigns Beginner Clue tasks!', 'man');
 
 // Prince Ali Rescue
-addFriendlyNpc('hassan', 'Chancellor Hassan', 'Chief advisor to Emir Shah in Al Kharid Palace.', 'duke', { wanderRadius: 1 });
+addFriendlyNpc('hassan', 'Chancellor Hassan', 'Chief advisor to Emir Shah in Al Kharid Palace.', 'prince_ali', { wanderRadius: 1 });
 addFriendlyNpc('osman', 'Osman', 'Al Kharid\'s shadowy spymaster.', 'al_kharid_warrior', { wanderRadius: 1 });
 addFriendlyNpc('lady_keli', 'Lady Keli', 'Notorious bandit leader holding Prince Ali in Draynor Jail.', 'woman', { wanderRadius: 1 });
 addFriendlyNpc('guard_joe', 'Joe', 'A thirsty mercenary guarding Draynor Jail.', 'guard', { wanderRadius: 1 });
-addFriendlyNpc('prince_ali', 'Prince Ali', 'The captive prince of Al Kharid locked inside Draynor Jail.', 'duke', { wanderRadius: 0 });
-addFriendlyNpc('ned', 'Ned', 'An old Draynor sailor who makes rope and woollen wigs.', 'man', { wanderRadius: 1 });
+addFriendlyNpc('prince_ali', 'Prince Ali', 'The captive prince of Al Kharid locked inside Draynor Jail.', 'prince_ali', { wanderRadius: 0 });
+addFriendlyNpc('ned', 'Ned', 'An old Draynor sailor who makes rope and woollen wigs.', 'sailor', { wanderRadius: 1 });
 
 // Black Knights' Fortress & The Knight's Sword
 addFriendlyNpc('sir_amik_varze', 'Sir Amik Varze', 'Commander of the White Knights of Falador.', 'white_knight', { wanderRadius: 1 });
@@ -1121,17 +1112,17 @@ addFriendlyNpc('squire', 'Squire', 'Sir Vyvin\'s nervous young squire in Falador
 addFriendlyNpc('thurgo', 'Thurgo', 'The last Imcando Dwarf — master smith and Redberry Pie fanatic!', 'dwarf', { wanderRadius: 1 });
 
 // Witch's Potion & Pirate's Treasure
-addFriendlyNpc('hetty', 'Hetty', 'A cackling dark witch living in Rimmington.', 'woman', { wanderRadius: 1 });
-addFriendlyNpc('redbeard_frank', 'Redbeard Frank', 'A weathered pirate dreaming of Karamjan Rum at Port Sarim.', 'barbarian', { wanderRadius: 2 });
-addFriendlyNpc('luthas', 'Luthas', 'Owner of the Musa Point Banana Plantation on Karamja.', 'man', { wanderRadius: 2 });
+addFriendlyNpc('hetty', 'Hetty', 'A cackling dark witch living in Rimmington.', 'witch', { wanderRadius: 1 });
+addFriendlyNpc('redbeard_frank', 'Redbeard Frank', 'A weathered pirate dreaming of Karamjan Rum at Port Sarim.', 'pirate_captain', { wanderRadius: 2 });
+addFriendlyNpc('luthas', 'Luthas', 'Owner of the Musa Point Banana Plantation on Karamja.', 'farmer', { wanderRadius: 2 });
 
 // Misthalin Mystery, The Corsair Curse, X Marks the Spot, Below Ice Mountain
 addFriendlyNpc('abigale', 'Abigale', 'A distressed woman by the spooky manor in Lumbridge Swamp.', 'woman', { wanderRadius: 1 });
-addFriendlyNpc('captain_tock', 'Captain Tock', 'Captain of the Corsair ship sailing between Port Sarim and Corsair Cove.', 'barbarian', { wanderRadius: 1, isShipCharter: true });
-addFriendlyNpc('arsen', 'Arsen the Thief', 'One of Captain Tock\'s corsairs at Corsair Cove.', 'highwayman', { wanderRadius: 2 });
-addFriendlyNpc('colin', 'Cabin Boy Colin', 'Keeps watch with a telescope at Corsair Cove.', 'man', { wanderRadius: 1 });
+addFriendlyNpc('captain_tock', 'Captain Tock', 'Captain of the Corsair ship sailing between Port Sarim and Corsair Cove.', 'pirate_captain', { wanderRadius: 1, isShipCharter: true });
+addFriendlyNpc('arsen', 'Arsen the Thief', 'One of Captain Tock\'s corsairs at Corsair Cove.', 'pirate', { wanderRadius: 2 });
+addFriendlyNpc('colin', 'Cabin Boy Colin', 'Keeps watch with a telescope at Corsair Cove.', 'sailor', { wanderRadius: 1 });
 addFriendlyNpc('gnocci', 'Gnocci the Cook', 'Ship\'s cook of the Corsair crew.', 'cook', { wanderRadius: 1 });
-addFriendlyNpc('veos', 'Veos', 'Captain from Great Kourend looking for a treasure hunter.', 'guide', { wanderRadius: 1 });
+addFriendlyNpc('veos', 'Veos', 'Captain from Great Kourend looking for a treasure hunter.', 'sailor', { wanderRadius: 1 });
 addFriendlyNpc('willow', 'Willow', 'Leader of the expedition to unlock the Ruins of Camdozaal!', 'woman', { wanderRadius: 2 });
 addFriendlyNpc('checkal', 'Checkal', 'Barbarian Village\'s strongest muscle-flexing specialist.', 'barbarian', { wanderRadius: 2 });
 addFriendlyNpc('burntof', 'Burntof', 'A dwarven locksmith enjoying ale at Falador\'s Rising Sun Inn.', 'dwarf', { wanderRadius: 1 });
@@ -1142,21 +1133,21 @@ addFriendlyNpc('harlan_melee_tutor', 'Harlan', 'Lumbridge Melee Combat Tutor —
 addFriendlyNpc('melee_tutor', 'Harlan', 'Lumbridge Melee Combat Tutor — hands out free training swords & shields!', 'guard', { wanderRadius: 1 });
 addFriendlyNpc('nemarti_ranged_tutor', 'Nemarti', 'Lumbridge Ranged Combat Tutor — hands out free training bows & arrows!', 'woman', { wanderRadius: 1 });
 addFriendlyNpc('ranged_tutor', 'Nemarti', 'Lumbridge Ranged Combat Tutor — hands out free training bows & arrows!', 'woman', { wanderRadius: 1 });
-addFriendlyNpc('mikasi_magic_tutor', 'Mikasi', 'Lumbridge Magic Combat Tutor — hands out 30 free Air & Mind runes!', 'dark_wizard', { wanderRadius: 1 });
-addFriendlyNpc('magic_tutor', 'Mikasi', 'Lumbridge Magic Combat Tutor — hands out 30 free Air & Mind runes!', 'dark_wizard', { wanderRadius: 1 });
+addFriendlyNpc('mikasi_magic_tutor', 'Mikasi', 'Lumbridge Magic Combat Tutor — hands out 30 free Air & Mind runes!', 'archmage', { wanderRadius: 1 });
+addFriendlyNpc('magic_tutor', 'Mikasi', 'Lumbridge Magic Combat Tutor — hands out 30 free Air & Mind runes!', 'archmage', { wanderRadius: 1 });
 
 addFriendlyNpc('gypsy_aris', 'Gypsy Aris', 'Fortune teller in Varrock Square who foretells the rise of Delrith!', 'woman', { wanderRadius: 0 });
-addFriendlyNpc('wyson_the_gardener', 'Wyson the gardener', 'Tends Falador Park and sells Woad leaves for 20 coins.', 'man', { wanderRadius: 3 });
+addFriendlyNpc('wyson_the_gardener', 'Wyson the gardener', 'Tends Falador Park and sells Woad leaves for 20 coins.', 'farmer', { wanderRadius: 3 });
 addFriendlyNpc('millie_miller', 'Millie Miller', 'Head miller at Mill Lane Mill north-west of Lumbridge.', 'woman', { wanderRadius: 2 });
 addFriendlyNpc('brother_jered', 'Brother Jered', 'Upstairs at Edgeville Monastery — blesses Silver Symbols into Holy Symbols!', 'monk', { wanderRadius: 2 });
 addFriendlyNpc('abbot_langley', 'Abbot Langley', 'Head of the Edgeville Monastery (31 Prayer to enter the 1st-floor guild).', 'monk', { wanderRadius: 2 });
-addFriendlyNpc('barfy_bill', 'Barfy Bill', 'Master canoe-maker beside the River Lum in Lumbridge!', 'man', { wanderRadius: 1 });
+addFriendlyNpc('barfy_bill', 'Barfy Bill', 'Master canoe-maker beside the River Lum in Lumbridge!', 'sailor', { wanderRadius: 1 });
 addFriendlyNpc('hairdresser', 'Hairdresser', 'Falador\'s stylish barber — haircuts & beards for 2,000 gp!', 'man', { wanderRadius: 1 });
-addFriendlyNpc('makeover_mage', 'Makeover Mage', 'Arcane stylist south-west of Falador — gender & skin makeovers!', 'dark_wizard', { wanderRadius: 1 });
+addFriendlyNpc('makeover_mage', 'Makeover Mage', 'Arcane stylist south-west of Falador — gender & skin makeovers!', 'archmage', { wanderRadius: 1 });
 addFriendlyNpc('count_check', 'Count Check', 'Polite vampyre in Lumbridge Graveyard who teleports you to the Stronghold of Security.', 'count_draynor', { wanderRadius: 1 });
 addFriendlyNpc('gertrude', 'Gertrude', 'Cat lover living west of Varrock near the Cooks\' Guild.', 'woman', { wanderRadius: 2 });
 addFriendlyNpc('head_chef', 'Head chef', 'Master of the Cooks\' Guild west of Varrock (32 Cooking + Chef\'s hat).', 'cook', { wanderRadius: 2 });
-addFriendlyNpc('martin_master_gardener', 'Martin the Master Gardener', 'Expert farmer standing beside Draynor Market.', 'man', { wanderRadius: 2 });
+addFriendlyNpc('martin_master_gardener', 'Martin the Master Gardener', 'Expert farmer standing beside Draynor Market.', 'farmer', { wanderRadius: 2 });
 
 // ============================================================================
 // MATERIALIZE IMMUTABLE NpcArchetype[] (typeIndex >= 200) & EXISTING PATCHES

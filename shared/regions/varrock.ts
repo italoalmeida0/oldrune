@@ -2125,9 +2125,10 @@ const VARROCK_NPC_SPAWNS: readonly NpcSpawnDef[] = [
   vsp('dark_wizard_lvl7', 460, 660, 0, 0), vsp('dark_wizard_lvl7', 468, 660, 0, 0),
   vsp('dark_wizard_lvl7', 460, 665, 0, 128), vsp('dark_wizard_lvl20', 468, 665, 0, 128), vsp('dark_wizard_lvl20', 464, 667, 0, 128),
 
-  // SE Varrock Woodland: Unicorns & Bears + Imp!
+  // SE Varrock Woodland: Unicorns, Bears, Grizzly Bear & Imp!
   vsp('unicorn', 492, 666, 0, 0), vsp('unicorn', 502, 670, 0, 192), vsp('unicorn', 496, 672, 0, 64),
   vsp('bear', 514, 676, 0, 0), vsp('bear', 524, 682, 0, 64), vsp('bear', 484, 678, 0, 192),
+  vsp('grizzly_bear', 506, 678, 0, 128),
   vsp('imp', 456, 676, 0, 0),
 
   // East Misthalin: Paterdomus Monks (P0 + P1 Drezel's Abbey Cell!), Digsite Workmen & Exam Centre Scholars
